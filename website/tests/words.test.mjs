@@ -236,8 +236,9 @@ test('advanced builtin audience does not change implicit availability or remove 
   assert.match(wordIndex(words, 'builtins'), /Retain.*authoring/s);
 });
 
-test('retained Function.Return declaration has a partial support boundary', async () => {
+test('Function.Return stays in application vocabulary without public call helpers', async () => {
   const { entries } = JSON.parse(await fs.readFile(new URL('../../docs/_meta/semantics.json', import.meta.url), 'utf8'));
+  assert.deepEqual(entries.filter(({ id }) => ['builtin:invoke', 'builtin:delegate'].includes(id)).map(({ name }) => name), []);
   const record = entries.find((entry) => entry.id === 'builtin:function.return');
   const source = record.doc.split('#')[0];
   const document = parseDocument(await fs.readFile(new URL(`../../${source}`, import.meta.url), 'utf8'));

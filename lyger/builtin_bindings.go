@@ -1,6 +1,8 @@
 package Lyger
 
 import (
+	"cmp"
+	"maps"
 	"strings"
 
 	"github.com/l-programming-language/l/lerrors"
@@ -21,43 +23,12 @@ func (c *Compilation) builtinRecord(name string) (*record, error) {
 		if unit.root == nil {
 			return nil, lerrors.Internal.Errorf("builtin source has no lexical environment")
 		}
-		binding, state, err := unit.root.lookupLocal([]byte(path[0]))
+		rec, err := c.localDefinition(unit.root, path)
 		if err != nil {
 			return nil, err
 		}
-		if state != lookupFound || binding == nil {
+		if rec == nil {
 			continue
-		}
-		rec, err := canonicalRecord(binding.Record, c.Semantics.Aliases)
-		if err != nil {
-			return nil, err
-		}
-		for _, member := range path[1:] {
-			var declared *record
-			for identity, candidate := range rec.members {
-				if strings.EqualFold(identity, rec.ID+"."+member) {
-					declared = candidate
-					break
-				}
-			}
-			if declared != nil {
-				rec, err = canonicalRecord(declared, c.Semantics.Aliases)
-				if err != nil {
-					return nil, err
-				}
-				continue
-			}
-			binding, _, err := c.resolver().lookupMember(rec, []byte(member))
-			if err != nil {
-				return nil, err
-			}
-			if binding == nil {
-				return nil, lerrors.InvalidConfiguration.Errorf("builtin definition %s is absent", name)
-			}
-			rec, err = canonicalRecord(binding.Record, c.Semantics.Aliases)
-			if err != nil {
-				return nil, err
-			}
 		}
 		declaration := c.Semantics.Declarations[rec]
 		if declaration == nil || declaration.source.Unit != unit {
@@ -69,72 +40,34 @@ func (c *Compilation) builtinRecord(name string) (*record, error) {
 }
 
 func (c *Compilation) instantiateBuiltin(name string, arguments map[string]DefinitionArgument) (DefinitionInstance, error) {
-	return c.instantiateDescribedBuiltin(name, nil, arguments)
-}
-
-func (c *Compilation) instantiateDescribedBuiltin(name string, descriptors []string, arguments map[string]DefinitionArgument) (DefinitionInstance, error) {
 	rec, err := c.builtinRecord(name)
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
-	return c.instantiateDefinition(rec, arguments, descriptors...)
+	return c.instantiateDefinition(rec, arguments)
 }
 
-// Selected definitions share named expansion, including Function members and
-// private dictionary operations with source-owned construction descriptors.
-func (c *Compilation) instantiateDefinition(rec *record, arguments map[string]DefinitionArgument, descriptors ...string) (result DefinitionInstance, resultErr error) {
-	if c.contractRecorder != nil {
-		defer func() {
-			if resultErr == nil {
-				c.contractRecorder.recordLowering(rec, result, arguments)
-			}
-		}()
-	}
+func (c *Compilation) instantiateDefinition(rec *record, arguments map[string]DefinitionArgument) (DefinitionInstance, error) {
+	return c.bindDefinition(rec, arguments, make(map[*record]bool), nil)
+}
+
+// Named builtin expansion uses the same selected source as a positional call.
+// Nested applications keep the caller's expansion and capture guards.
+func (c *Compilation) bindDefinition(rec *record, arguments map[string]DefinitionArgument, active, dynamic map[*record]bool) (DefinitionInstance, error) {
 	if len(c.definitionTemporaries) == 0 {
 		defer c.definitionScope()()
 	}
-	node, err := c.definitionConstruction(rec, descriptors...)
-	if err != nil {
-		return DefinitionInstance{}, err
-	}
 	used := make(map[string]bool)
-	bound, err := c.instantiateNamedConstruction(node, arguments, used, make(map[*record]bool), nil)
+	result, err := c.instantiateSourceCall(rec, nil, arguments, used, active, dynamic)
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
-	return bound, validateDefinitionArguments(rec, arguments, used)
-}
-
-// Result naming and construction use the same selected descriptor chain.
-func (c *Compilation) definitionConstruction(rec *record, descriptors ...string) (*constructionNode, error) {
-	node := &constructionNode{Definition: rec, Nominal: rec.ID}
-	for _, name := range descriptors {
-		modifier, err := c.builtinRecord(name)
-		if err != nil {
-			return nil, err
-		}
-		descriptor := c.Semantics.Descriptors[modifier]
-		if descriptor == nil {
-			return nil, lerrors.TypeMismatch.Errorf("%s is not a descriptor", name)
-		}
-		matched, err := c.applyDescriptor(node, descriptor, nominalIdentity{definition: rec}, make(map[*descriptorRule]bool), constructionConcrete, nil)
-		if err != nil {
-			return nil, err
-		}
-		if !matched {
-			return nil, lerrors.TypeMismatch.Errorf("%s does not describe %s", name, rec.ID)
-		}
-	}
-	return node, nil
-}
-
-func validateDefinitionArguments(rec *record, arguments map[string]DefinitionArgument, used map[string]bool) error {
 	for name := range arguments {
 		if !used[name] {
-			return lerrors.InvalidInput.Errorf("definition %s received unused argument %s", rec.ID, name)
+			return DefinitionInstance{}, lerrors.InvalidInput.Errorf("definition %s received unused argument %s", rec.ID, name)
 		}
 	}
-	return nil
+	return result, nil
 }
 
 func (c *Compilation) instantiateNamedObject(object *objectGram, arguments map[string]DefinitionArgument, used map[string]bool, active, dynamic map[*record]bool, values ...DefinitionArgument) (DefinitionInstance, error) {
@@ -158,7 +91,7 @@ func (c *Compilation) instantiateNamedObject(object *objectGram, arguments map[s
 }
 
 func (c *Compilation) namedObjectArgument(object *objectGram, arguments map[string]DefinitionArgument, used map[string]bool, active, dynamic map[*record]bool) (DefinitionArgument, bool, error) {
-	return c.definitionOperand(object, active, dynamic, func(child *objectGram) (DefinitionInstance, bool, error) {
+	return c.definitionOperand(object, nil, active, dynamic, func(child *objectGram) (DefinitionInstance, bool, error) {
 		instance, err := c.instantiateNamedObject(child, arguments, used, active, dynamic)
 		return instance, false, err
 	})
@@ -198,7 +131,8 @@ func (c *Compilation) instantiateConstruction(node *constructionNode, header def
 	}
 	var instance DefinitionInstance
 	if selected == len(wrappers) {
-		instance, err = c.instantiateSourceCall(node.Definition, arguments, local, used, active, dynamic)
+		binding := cmp.Or(node.binding, node.Definition)
+		instance, err = c.instantiateSourceCall(binding, arguments, local, used, active, dynamic)
 	} else if wrappers[selected] == nil {
 		instance, err = c.instantiateSourceDescriptor(node.Wrappers[selected], DefinitionInstance{}, arguments, node.Name, local, used, active, dynamic)
 	} else {
@@ -220,6 +154,13 @@ func (c *Compilation) instantiateConstruction(node *constructionNode, header def
 			instance, err = bindDefinitionResult(result, DefinitionArgument{Kind: definitionArgDefinition.String(), Definition: &instance})
 			if err != nil {
 				return DefinitionInstance{}, err
+			}
+		}
+		if instance.result != nil {
+			result.callable = instance.result.callable
+			if node.local != nil && result.callable != nil && c.locals != nil {
+				result.callable = &callableReference{binding: node.local, target: result.callable.target}
+				c.locals[node.local] = result
 			}
 		}
 		instance.result = &result
@@ -417,19 +358,16 @@ func (c *Compilation) atomArgument(argument DefinitionArgument) (DefinitionArgum
 				return DefinitionArgument{}, err
 			}
 		}
-		return definitionAtomListArgument(atoms...), nil
+		values := definitionAtomListArgument(atoms...)
+		values.tuple = argument.tuple
+		return values, nil
 	}
 	if argument.Definition == nil || argument.Definition.result != nil {
 		return argument, nil
 	}
-	if c.definitionValues[argument.Definition] {
-		return DefinitionArgument{}, lerrors.Cycle.Errorf("value binding must consume its operand composition")
+	if call := argument.Definition.call; call != nil && len(call.Outputs) != 1 {
+		return DefinitionArgument{}, lerrors.TypeMismatch.Errorf("Function operand requires one result, got %d", len(call.Outputs))
 	}
-	if c.definitionValues == nil {
-		c.definitionValues = make(map[*DefinitionInstance]bool)
-	}
-	c.definitionValues[argument.Definition] = true
-	defer delete(c.definitionValues, argument.Definition)
 	name := c.definitionLabel()
 	bound, err := bindDefinitionResult(definitionReferenceArgument(name), argument)
 	if err != nil {
@@ -447,9 +385,7 @@ func (c *Compilation) instantiateTemplate(template *DefinitionTemplate, argument
 		defer c.definitionScope()()
 	}
 	bindings := make(map[string]DefinitionArgument, len(arguments))
-	for name, argument := range arguments {
-		bindings[name] = argument
-	}
+	maps.Copy(bindings, arguments)
 	for _, slot := range template.Slots {
 		if template.metadataSlots[slot.Name] && (slot.Type == "" || slot.Type == "Atoms" || slot.Type == "Callable") {
 			argument, err := c.atomArgument(bindings[slot.Name])
@@ -465,6 +401,10 @@ func (c *Compilation) instantiateTemplate(template *DefinitionTemplate, argument
 		// forwarded through a named source action. Keep the bound identity;
 		// never recover a name from rendered AML.
 		if name := bindings[template.Slots[0].Name]; name.reference != "" {
+			if template.storedSlot != "" {
+				stored, _ := bindings[template.storedSlot].boundResult()
+				name.callable = stored.callable
+			}
 			instance.result = &name
 		}
 	}

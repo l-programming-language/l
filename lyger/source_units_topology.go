@@ -2,51 +2,52 @@ package Lyger
 
 import (
 	"fmt"
+	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/l-programming-language/l/lerrors"
 )
 
 // prepareSourceTopology connects the already resolved source graph. Classes are
 // modules, Objects remain files, and neither creates a runtime activation.
-// Compiler-owned roots contain only source structure or the entry delegation;
+// Compiler-owned roots contain only source structure or the entry call;
 // the original Object bodies are never flattened, moved, or reparsed.
 func (c *Compilation) prepareSourceTopology(app *App, book *book) error {
-	structural := len(app.Services) != 1
-	for _, service := range app.Services {
-		structural = structural || len(service.Classes) != 0 || len(service.Objects) != 1
-	}
-	if !structural {
+	if len(app.Services) == 1 && len(app.Services[0].Classes) == 0 && len(app.Services[0].Objects) == 1 {
 		return nil // Preserve the established ordinary one-file bundle interface.
 	}
 	if len(app.Services) != len(book.Chapters) {
 		return lerrors.Internal.Errorf("Rust source topology has inconsistent Services and Chapters")
 	}
 	used := map[string]bool{}
-	var mainObject *object
+	var main DefinitionArgument
 	var mainService *service
-	var mainPath []string
-	var visit func([]sourceMember, []string, *service) error
-	visit = func(members []sourceMember, prefix []string, service *service) error {
+	var visit func([]sourceMember, string, *service) error
+	visit = func(members []sourceMember, prefix string, service *service) error {
 		for _, member := range members {
 			if member.Object != nil {
 				object := member.Object
 				used[object.ID] = true
 				object.Module = &sourceModule{Name: sourceModuleName(object.ID), Visibility: "crate"}
-				for _, attribute := range object.Attributes {
-					if attribute.ID == "main" {
-						if mainObject != nil {
+				for _, function := range member.functions {
+					if function.Name == "main" {
+						if main.callable != nil {
 							return lerrors.InvalidInput.Errorf("Rust application %s has multiple main functions", app.buildName())
 						}
-						mainObject, mainService = object, service
-						mainPath = append(append([]string(nil), prefix...), object.Module.Name, "main")
+						if len(function.Inputs) != 0 || len(function.Outputs) != 0 {
+							return lerrors.InvalidInput.Errorf("main requires No Inputs and No Outputs")
+						}
+						mainService = service
+						main = definitionReferenceArgument(prefix + object.Module.Name + "::" + function.Name)
+						main.callable = &callableReference{entry: object, target: function}
 					}
 				}
 			} else if member.Class != nil {
 				group := member.Class
 				used[group.ID] = true
 				group.Module = &sourceModule{Name: sourceModuleName(group.ID), Visibility: "crate"}
-				if err := visit(group.members, append(append([]string(nil), prefix...), group.Module.Name), service); err != nil {
+				if err := visit(group.members, prefix+group.Module.Name+"::", service); err != nil {
 					return err
 				}
 			}
@@ -54,11 +55,11 @@ func (c *Compilation) prepareSourceTopology(app *App, book *book) error {
 		return nil
 	}
 	for _, service := range app.Services {
-		if err := visit(service.members, nil, service); err != nil {
+		if err := visit(service.members, "", service); err != nil {
 			return err
 		}
 	}
-	if mainObject == nil {
+	if main.callable == nil {
 		return lerrors.InvalidInput.Errorf("Rust application %s requires one main function", app.buildName())
 	}
 	allocate := func(base string) string {
@@ -86,7 +87,7 @@ func (c *Compilation) prepareSourceTopology(app *App, book *book) error {
 				return err
 			}
 			name := allocate("__l_class_" + sourceModuleName(group.ID))
-			root, content, err := c.sourceTopologyRoot(name, "")
+			root, content, err := c.sourceTopologyRoot(name, nil)
 			if err != nil {
 				return err
 			}
@@ -107,24 +108,21 @@ func (c *Compilation) prepareSourceTopology(app *App, book *book) error {
 			return err
 		}
 		var root *object
+		var entryCall *DefinitionArgument
 		kind, name := "lib", sourceModuleName(service.ID)
 		if service == mainService {
 			kind, name = "bin", app.buildName()
-			for _, direct := range service.Objects {
-				if direct == mainObject {
-					root = direct
-				}
+			if slices.Contains(service.Objects, main.callable.entry) {
+				root = main.callable.entry
+			} else {
+				entryCall = &main
 			}
 		}
 		if root == nil {
 			id := allocate("__l_service_" + sourceModuleName(service.ID))
-			delegation := ""
-			if service == mainService {
-				delegation = strings.Join(mainPath, "::")
-			}
 			var content *sentence
 			var err error
-			root, content, err = c.sourceTopologyRoot(id, delegation)
+			root, content, err = c.sourceTopologyRoot(id, entryCall)
 			if err != nil {
 				return err
 			}
@@ -139,15 +137,15 @@ func (c *Compilation) prepareSourceTopology(app *App, book *book) error {
 	return nil
 }
 
-func (c *Compilation) sourceTopologyRoot(name, delegation string) (*object, *sentence, error) {
+func (c *Compilation) sourceTopologyRoot(name string, entryCall *DefinitionArgument) (*object, *sentence, error) {
 	root := newRootObject(name)
 	content := &sentence{Name: name, Type: "Object", Words: []*w{{Type: "Word", Syllables: []*s{{Type: "Syllable", CompiledBytes: []byte("A")}}}}}
-	if delegation != "" {
-		call, err := c.instantiateBuiltin("Delegate", map[string]DefinitionArgument{"Target": definitionReferenceArgument(delegation)})
+	if entryCall != nil {
+		call, err := c.applyCallable(*entryCall, nil, make(map[*record]bool), nil)
 		if err != nil {
 			return nil, nil, err
 		}
-		body, err := c.instantiateBuiltin("Process", map[string]DefinitionArgument{"Definitions": {Kind: "Syllables", Syllables: []string{call.Expression}}})
+		body, err := c.instantiateBuiltin("Process", map[string]DefinitionArgument{"Definitions": {Kind: "Syllables", Syllables: []string{"BOM^" + call.Expression}}})
 		if err != nil {
 			return nil, nil, err
 		}
@@ -169,16 +167,8 @@ func (c *Compilation) sourceTopologyRoot(name, delegation string) (*object, *sen
 // reserve the encoding prefix too, so a native-looking source name cannot
 // collide with the encoding of a keyword or another non-identifier spelling.
 func sourceModuleName(name string) string {
-	valid := name != "" && name != "_" && !strings.HasPrefix(name, "__l_name_")
-	for index, char := range name {
-		valid = valid && (char == '_' || char >= 'a' && char <= 'z' || char >= 'A' && char <= 'Z' || index > 0 && char >= '0' && char <= '9')
-	}
-	for _, keyword := range strings.Fields("as break const continue crate else enum extern false fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait true type unsafe use where while async await dyn abstract become box do final gen macro override priv typeof unsized virtual yield try") {
-		if name == keyword {
-			valid = false
-		}
-	}
-	if valid {
+	if name != "_" && !strings.HasPrefix(name, "__l_name_") && !strings.HasPrefix(name, "r#") &&
+		utf8.RuneCountInString(name) == len(name) && validDefinitionNativeName(name) {
 		return name
 	}
 	return fmt.Sprintf("__l_name_%x", []byte(name))

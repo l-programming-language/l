@@ -8,7 +8,7 @@ Run from the repository root:
 scripts/l-check
 ```
 
-This invokes the existing supervised runner's `hello` stage. The **temporary hello-world gate** covers restored hello-world source/compiler tests, actual standalone App compilation and execution, runtime-effect rejection, selected core Print behavior and frozen logeme checks. Reports are written under `.harness/runs/ci-hello-*`.
+This invokes the supervised runner's `hello` stage. The **temporary hello-world gate** covers hello-world source/compiler tests, standalone App compilation and execution including [Greet](guide/definitions.md#call-a-function), runtime-effect rejection, selected core Print behavior and frozen logeme checks. Reports are written under `.harness/runs/ci-hello-*`.
 
 Require complete named outcomes, exact expected output and successful subprocess exits. Empty selections, skipped tests, stale artifacts, unavailable tools and malformed reports are not passes. Report generation, native compilation and execution separately where their outcomes differ.
 

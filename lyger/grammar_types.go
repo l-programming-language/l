@@ -1,6 +1,7 @@
 package Lyger
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/l-programming-language/l/lerrors"
@@ -134,22 +135,19 @@ func (sb *conditionGram) build() error {
 }
 
 func initConditionGram(sType string, tokens []*token, gram *grammar) (*conditionGram, error) {
-	var r conditionGram
+	r := &conditionGram{tokens: tokens, gram: gram}
 	if len(tokens) == 0 {
-		return &r, lerrors.Syntax.Errorf("error: condition initialized with empty slice of tokens")
+		return r, lerrors.Syntax.Errorf("error: condition initialized with empty slice of tokens")
 	}
-	r.tokens = tokens
 	if err := r.loadTyping(sType); err != nil {
-		return &r, err
+		return r, err
 	}
-	r.gram = gram
-	g, err := r.gram.getGrammeme(r.gType)
+	var err error
+	r.rule, err = gram.getGrammeme(r.gType)
 	if err != nil {
-		r.tokens = []*token{} // Unlike Predicate|Statement, clause tokens unused after build will be subtracted from slice
-		return &r, err
+		r.tokens = nil
 	}
-	r.rule = g
-	return &r, nil
+	return r, err
 }
 
 // conditionalGram holds data for the noun being acted in a statement
@@ -257,48 +255,25 @@ func (sb *conditionalGram) build() error {
 	return buildGrammarPrefix(sb.rule, sb.cType, &sb.tokens, sb.buildProcess, sb.getUnassociatedTokens)
 }
 
-// An If owns its prefix before Else; other conditional forms retain their tokens.
-func (sb *conditionalGram) trimTokens() error {
-	if len(sb.tokens) == 0 {
-		return lerrors.Syntax.Errorf("conditional must be initialized with a set of tokens")
-	}
-	if sb.tokens[0].tType == "evaluations.conditional.root" {
-		var condTokens []*token
-		for _, tok := range sb.tokens {
-			if tok.tType == "evaluations.exceptional.root" {
-				break
-			}
-			condTokens = append(condTokens, tok)
-		}
-		sb.tokens = condTokens
-	}
-	return nil
-}
-
 func initConditionalGram(sType string, tokens []*token, gram *grammar) (*conditionalGram, error) {
-	var r conditionalGram
+	r := &conditionalGram{tokens: tokens, gram: gram}
 	if len(tokens) == 0 {
-		return &r, lerrors.Syntax.Errorf("error: conditional initialized with empty slice of tokens")
+		return r, lerrors.Syntax.Errorf("error: conditional initialized with empty slice of tokens")
 	}
-	r.tokens = tokens
-	tErr := r.trimTokens()
-	if tErr != nil {
-		r.tokens = []*token{}
-		return &r, tErr
+	// An If owns only the prefix before Else.
+	if tokens[0].tType == "evaluations.conditional.root" {
+		if end := slices.IndexFunc(tokens, func(t *token) bool { return t.tType == "evaluations.exceptional.root" }); end >= 0 {
+			r.tokens = tokens[:end:end]
+		}
 	}
-	tErr = r.loadTyping(sType)
-	if tErr != nil {
-		r.tokens = []*token{} // Unlike Predicate|Statement, clause tokens unused after build will be subtracted from slice
-		return &r, tErr
+	err := r.loadTyping(sType)
+	if err == nil {
+		r.rule, err = gram.getGrammeme(r.gType)
 	}
-	r.gram = gram
-	g, err := r.gram.getGrammeme(r.gType)
 	if err != nil {
-		r.tokens = []*token{} // Unlike Predicate|Statement, clause tokens unused after build will be subtracted from slice
-		return &r, err
+		r.tokens = nil
 	}
-	r.rule = g
-	return &r, nil
+	return r, err
 }
 
 // Nominal nodes share lexical associations and selected forms. Their enclosing
@@ -662,13 +637,12 @@ func (sb *phraseGram) subTypeSwitch() string {
 				return "signature"
 			}
 		}
-		chkVal, _ := generalizePrepTokenType(sb.tokens[0].tType)
-		switch chkVal {
-		case "prepositions.conjoinment.objective":
+		switch {
+		case sb.tokens[0].hasRole("preposition", "conjoinment.objective"):
 			return "objective"
-		case "prepositions.definement.declarative":
+		case sb.tokens[0].hasRole("preposition", "definement.declarative"):
 			return "declarative"
-		case "prepositions.conjoinment.directive":
+		case sb.tokens[0].hasRole("preposition", "conjoinment.directive"):
 			return "directive"
 		default:
 			return "generic"
@@ -700,16 +674,13 @@ func (sb *phraseGram) getUnassociatedTokens() []*token {
 	if sb.subject != nil {
 		selected.add(sb.subject.tokens...)
 	}
-	if sb.obj != nil {
-		selected.add(sb.obj.tokens...)
-	}
 	if sb.phrase != nil {
 		selected.add(sb.phrase.tokens...)
 	}
 	for _, c := range sb.clauses {
 		selected.add(c.tokens...)
 	}
-	for _, object := range sb.objects {
+	for _, object := range sb.orderedObjects() {
 		selected.add(object.tokens...)
 	}
 	for _, subject := range sb.subjects {
@@ -815,22 +786,15 @@ func (sb *phraseGram) build() error {
 }
 
 func initPhraseGram(sType string, tokens []*token, gram *grammar) (*phraseGram, error) {
-	var r phraseGram
+	r := &phraseGram{tokens: tokens, gram: gram}
 	if len(tokens) == 0 {
-		return &r, lerrors.Syntax.Errorf("error: phrase initialized with empty slice of tokens")
+		return r, lerrors.Syntax.Errorf("error: phrase initialized with empty slice of tokens")
 	}
-	r.tokens = tokens
 	err := r.loadTyping(sType)
-	if err != nil {
-		return &r, err
+	if err == nil {
+		r.rule, err = gram.getGrammeme(r.gType)
 	}
-	r.gram = gram
-	g, err := r.gram.getGrammeme(r.gType)
-	if err != nil {
-		return &r, err
-	}
-	r.rule = g
-	return &r, nil
+	return r, err
 }
 
 // clauseGram holds data for the noun being acted in a statement
@@ -889,9 +853,11 @@ func (sb *clauseGram) loadTyping(sType string) error {
 	head := clauseHead(sb.tokens, form)
 	if head != nil && form != "" {
 		sb.verbForm = head.grammaticalForm(form)
-		// Source bindings own their declared morphology; configured native
-		// operation roles retain their existing grammar contract.
-		if len(parts) > 2 && head.binding != nil && sb.verbForm == nil {
+		// The configured executive root also serves as a passive.
+		if sb.verbForm == nil && form == "passive" && head.binding == nil && head.hasRole("verb", roleExecute.String()) {
+			sb.verbForm = head.grammaticalForm("root")
+		}
+		if len(parts) > 2 && sb.verbForm == nil {
 			return lerrors.Syntax.Errorf("%q has no declared %s form", head.rawBytes, form)
 		}
 	}
@@ -930,16 +896,13 @@ func (sb *clauseGram) getUnassociatedTokens() []*token {
 	if sb.predicate != nil {
 		selected.add(sb.predicate.tokens...)
 	}
-	if sb.obj != nil {
-		selected.add(sb.obj.tokens...)
-	}
 	if sb.phrase != nil {
 		selected.add(sb.phrase.tokens...)
 	}
 	for _, c := range sb.clauses {
 		selected.add(c.tokens...)
 	}
-	for _, object := range sb.objects {
+	for _, object := range sb.orderedObjects() {
 		selected.add(object.tokens...)
 	}
 	for _, value := range sb.values {
@@ -954,7 +917,22 @@ func (sb *clauseGram) getUnassociatedTokens() []*token {
 func (sb *clauseGram) gramSwitch(term grammarTerm) error {
 	switch {
 	case term.Kind == termGrammar && term.Family == familyValue:
-		return buildGrammarChildren(&sb.values, &sb.conjunctions, buildGrammarValues, term, sb.getUnassociatedTokens(), sb.gram)
+		// A constructed argument owns its prepositions. Leave the caller's
+		// result labels for PHRASE.RESULTS.
+		input := sb.getUnassociatedTokens()
+		for i, tok := range input {
+			if tok.hasRole("preposition", "definement.declarative") && i+1 < len(input) && input[i+1].isDeclare() {
+				input = input[:i]
+				break
+			}
+		}
+		if !slices.ContainsFunc(input, func(tok *token) bool { return tok.hasRole("adjective", "initialization") }) {
+			return buildGrammarChildren(&sb.values, &sb.conjunctions, buildGrammarValues, term, input, sb.gram)
+		}
+		term.Name = familyObject.String()
+		objects, conjunctions, err := buildBoundedGrammarObjects(term, input, sb.gram, grammarArity{})
+		sb.objects, sb.conjunctions = objects, append(sb.conjunctions, conjunctions...)
+		return err
 	case term.Kind == termGrammar && term.Family == familyPredicate:
 		return buildGrammarChild(&sb.predicate, initPredicateGram, term.Name, sb.getUnassociatedTokens(), sb.gram)
 	case term.Kind == termGrammar && term.Family == familySubject:
@@ -1020,15 +998,12 @@ func (sb *clauseGram) lexSwitch(term grammarTerm) error {
 		// belong to the operand ("Showing it's Output").
 		available := sb.getUnassociatedTokens()
 		if sb.verb != nil {
-			preceding := make(map[*token]bool)
-			for _, tok := range sb.tokens {
-				if tok == sb.verb {
-					break
-				}
-				preceding[tok] = true
+			prefix := sb.tokens
+			if i := slices.Index(prefix, sb.verb); i >= 0 {
+				prefix = prefix[:i]
 			}
 			end := 0
-			for end < len(available) && preceding[available[end]] {
+			for end < len(available) && slices.Contains(prefix, available[end]) {
 				end++
 			}
 			available = available[:end]
@@ -1059,8 +1034,17 @@ func (sb *clauseGram) buildProcess(casedStr string) error {
 func (sb *clauseGram) caseBuild() error {
 	cases := sb.rule.Cases
 	if strings.HasPrefix(sb.gType, "clause.generic.") && sb.gType != "clause.generic.passive" {
-		zeroWord := sb.verb != nil && sb.verb.binding != nil && sb.verb.binding.Record.Value != nil && sb.verb.binding.Record.Value.Lexeme != nil && len(sb.verb.binding.Record.Value.Lexeme.Inputs) == 0 && len(sb.getUnassociatedTokens()) == 0
-		if sb.verb != nil && ((sb.verb.binding != nil && sb.verb.binding.Record.isFunction()) || sb.verb.isFunctionReturn() && !sb.verb.inNativeFunction() || zeroWord) {
+		callable := false
+		if verb := sb.verb; verb != nil && verb.binding != nil {
+			rec, rest := verb.binding.Record, sb.getUnassociatedTokens()
+			owner := verb.scope.enclosingFunction(nil)
+			callable = rec.isFunction() || owner != nil && !owner.Native && owner.bindsReturn(verb) ||
+				len(rest) == 0 && rec.bindingWord() != nil && len(rec.bindingWord().Inputs) == 0
+			if rec.function != nil && rec.function.Native && rec.function.Constructor != nil {
+				callable = len(rec.function.Constructor.Inputs) == 0 || slices.ContainsFunc(rest, func(tok *token) bool { return tok.hasRole("preposition", "definement.declarative") })
+			}
+		}
+		if callable {
 			cases = map[string]string{"callable": cases["callable"]}
 		} else {
 			cases = withoutGrammarCase(cases, "callable")
@@ -1074,24 +1058,18 @@ func (sb *clauseGram) build() error {
 }
 
 func initClauseGram(sType string, tokens []*token, gram *grammar) (*clauseGram, error) {
-	var r clauseGram
+	r := &clauseGram{tokens: tokens, gram: gram}
 	if len(tokens) == 0 {
-		return &r, lerrors.Syntax.Errorf("error: clause initialized with empty slice of tokens")
+		return r, lerrors.Syntax.Errorf("error: clause initialized with empty slice of tokens")
 	}
-	r.tokens = tokens
-	tErr := r.loadTyping(sType)
-	if tErr != nil {
-		r.tokens = []*token{} // Unlike Predicate|Statement, clause tokens unused after build will be subtracted from slice
-		return &r, tErr
+	err := r.loadTyping(sType)
+	if err == nil {
+		r.rule, err = gram.getGrammeme(r.gType)
 	}
-	r.gram = gram
-	g, err := r.gram.getGrammeme(r.gType)
 	if err != nil {
-		r.tokens = []*token{} // Unlike Predicate|Statement, clause tokens unused after build will be subtracted from slice
-		return &r, err
+		r.tokens = nil
 	}
-	r.rule = g
-	return &r, nil
+	return r, err
 }
 
 // predicateGram holds data for the verb and objects acting on the subject
@@ -1144,12 +1122,7 @@ func (sb *predicateGram) gramSwitch(term grammarTerm) error {
 func (sb *predicateGram) lexSwitch(term grammarTerm) error {
 	switch {
 	case term.Kind == termLexical && term.POS == posConjunction:
-		conjunction, err := term.lexicalToken(sb.getUnassociatedTokens(), lexicalMatchClass)
-		if err != nil {
-			return err
-		}
-		sb.conjunction = conjunction
-		return nil
+		return term.associateLexicalToken(sb.getUnassociatedTokens(), &sb.conjunction, lexicalMatchClass)
 	case term.Kind == termLexical && term.POS == posAdverb:
 		return term.associateLexicalToken(sb.getUnassociatedTokens(), &sb.adverb, lexicalMatchClass)
 	case term.Kind == termLexical && term.POS == posVerb:
@@ -1206,36 +1179,32 @@ type statementGram struct {
 	gram         *grammar
 }
 
-// getPrimaryType returns the primary statement type from sType, statement. i.e. verbs.declarative.root -> declarative
-func (sg *statementGram) getPrimaryType() string {
-	parts := strings.Split(sg.sType, ".")
-	if len(parts) < 2 {
-		return ""
+// After the copula a Function root or actor first denotes a value.
+// Only the same selected word's declared passive can supply a retry.
+func (sg *statementGram) statementCases() (string, string) {
+	_, role, _ := strings.Cut(sg.sType, ".")
+	category, _, _ := strings.Cut(role, ".")
+	if category != "passive" {
+		return category, category
 	}
-	sStr := parts[1]
-	if sStr == "passive" {
-		pTok := false
-		for _, sToken := range sg.tokens {
-			if pTok {
-				if sToken.getPOS(true) == "adverb" || sToken.isPossessive() {
-					continue
-				}
-				// The same bound Function is a value after the copula and an
-				// invocation word at the head of an ordinary active clause.
-				if sToken.binding != nil && sToken.binding.Record.isFunction() && (sToken.binding.Form == "root" || sToken.binding.Form == "objective") {
-					return "assign"
-				}
-				if sToken.getPOS(false) == "verbs" {
-					return strings.Split(sToken.tType, ".")[1]
-				} else {
-					return "assign"
-				}
-			} else if sToken.getPOS(false) == "verbs" && strings.Contains(sToken.tType, ".passive.") {
-				pTok = true
-			}
+	for i, tok := range sg.tokens {
+		if !tok.hasRole("verb", "action.passive") {
+			continue
 		}
+		head := clauseHead(sg.tokens[i+1:], "")
+		if head == nil {
+			return "assign", "assign"
+		}
+		if b := head.binding; b != nil && b.Record.isFunction() && (b.Form == "root" || b.Form == "objective") {
+			if head.grammaticalForm("passive") != nil {
+				return "assign", "generic"
+			}
+			return "assign", "assign"
+		}
+		category, _, _ = strings.Cut(head.getCase(), ".")
+		break
 	}
-	return sStr
+	return category, category
 }
 
 // getUnassociatedTokens recursively returns a slice of ordered token currently unassigned to sub-grammar
@@ -1274,23 +1243,10 @@ func (sg *statementGram) gramSwitch(term grammarTerm) error {
 
 // build identifies and inits & builds pointers to subjectGram and predicateGram for subject and predicate
 func (sg *statementGram) build() error {
-	primary := sg.getPrimaryType()
-	fallback := primary
+	primary, fallback := sg.statementCases()
 	var active *tokenForm
 	if index, tok := firstVerb(sg.tokens); sg.gType == "statement.objective.imperative" && index > 0 && tok != nil && tok.binding != nil {
 		active = tok.grammaticalForm("active")
-	}
-	if primary == "assign" {
-		for index, tok := range sg.tokens {
-			if !tok.hasRole("verb", "action.passive") {
-				continue
-			}
-			head := clauseHead(sg.tokens[index+1:], "")
-			if head != nil && head.binding != nil && head.binding.Record.isFunction() && head.grammaticalForm("passive") != nil {
-				fallback = "generic"
-			}
-			break
-		}
 	}
 	if active == nil && fallback == primary {
 		return sg.buildCase(primary)

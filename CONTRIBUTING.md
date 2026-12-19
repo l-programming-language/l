@@ -18,9 +18,9 @@ Read the applicable scoped instructions before changing
 [Logiceme](logiceme/AGENTS.md), or [builtin assets](builtins/AGENTS.md).
 
 L, Lyger, and Logiceme are Go implementations. Lyger resolves source semantics
-and emits AML; Logiceme composes Rust source bundles from AML and canonical
-logeme resources. The current executable is one standalone App with core Print. Preserve these
-boundaries when choosing where a fix belongs.
+and emits AML. Logiceme composes Rust source bundles from AML and canonical
+logeme resources. The CLI builds one standalone App with typed Functions
+and core Print. Preserve these boundaries when choosing where a fix belongs.
 
 ## Work on a branch
 

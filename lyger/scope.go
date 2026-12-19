@@ -123,16 +123,13 @@ func (t *token) lexeme() *lexeme {
 	return nil
 }
 
-func (t *token) isFunctionReturn() bool {
-	if t == nil || t.binding == nil {
-		return false
-	}
-	for scope := t.scope; scope != nil; scope = scope.parent {
-		if scope.function != nil {
-			return scope.function.bindsReturn(t)
+func (s *lexicalScope) enclosingFunction(except *lStatement) *sourceFunction {
+	for ; s != nil; s = s.parent {
+		if f := s.function; f != nil && (except == nil || f.Header != except) {
+			return f
 		}
 	}
-	return false
+	return nil
 }
 
 func (t *token) hasRole(pos, role string) bool {
@@ -329,10 +326,6 @@ func (t *token) nativeRole() (nativeRole, bool) {
 // Native signatures bind source objects, including composed constructors. The
 // runtime Function value grammar separately owns ordered values/result labels.
 func (t *token) inNativeFunction() bool {
-	for scope := t.scope; scope != nil; scope = scope.parent {
-		if scope.function != nil {
-			return scope.function.Native
-		}
-	}
-	return false
+	f := t.scope.enclosingFunction(nil)
+	return f != nil && f.Native
 }

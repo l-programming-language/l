@@ -145,7 +145,7 @@ func recordHeader(rec *record, constructor, named bool) (definitionHeader, error
 	if rec == nil {
 		return definitionHeader{}, nil
 	}
-	if function := rec.function; function != nil && function.Native {
+	if function := rec.function; function != nil {
 		header := definitionHeader{fixed: true}
 		for _, input := range function.Constructor.Inputs {
 			header.parameters = append(header.parameters, definitionParameter{DefinitionSlot: DefinitionSlot{Name: input.Key}, Value: true})

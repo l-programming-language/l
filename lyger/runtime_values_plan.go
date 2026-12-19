@@ -12,6 +12,11 @@ func (p *orchestrationPlanner) runtimeOperand(source *instructionValue, flow orc
 		}
 		result.Elements = append(result.Elements, value)
 	}
+	if source.Kind == operandConstruct && source.Owner != nil {
+		var err error
+		result.Owner, err = p.value(source.Owner, flow)
+		return result, err
+	}
 	if source.Kind == operandRead {
 		var err error
 		result.Owner, err = p.value(source.Owner, flow)

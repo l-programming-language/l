@@ -253,11 +253,7 @@ func (c *Compilation) prepareDescriptor(stmt *lStatement, site registrationSite,
 		if obj.clause == nil {
 			return lerrors.Syntax.Errorf("descriptor %s has no target declaration", id)
 		}
-		targets := obj.clause.objects
-		if len(targets) == 0 && obj.clause.obj != nil {
-			targets = []*objectGram{obj.clause.obj}
-		}
-		for _, target := range targets {
+		for _, target := range obj.clause.orderedObjects() {
 			name, err := c.resolver().nominalIdentity(target.noun)
 			if err != nil {
 				return err
@@ -329,6 +325,11 @@ func (c *Compilation) prepareRegistration(stmt *lStatement, sites []registration
 			return statementRegistration{}, err
 		}
 		value := declaration.Record.Value
+		if object := site.valueObject(); object != nil && value.Primitive != nil && value.Primitive.Type == valueText && runtimeReadPhrase(object) == nil {
+			if err := c.bindText(value, object); err != nil {
+				return statementRegistration{}, err
+			}
+		}
 		if declaration.Alias == nil && value.Lexeme != nil && value.Lexeme.Value == "" && len(value.Lexeme.Actions) > 0 {
 			formals, err := sourceParametersIn(stmt, site.parameterTokens())
 			if err != nil {

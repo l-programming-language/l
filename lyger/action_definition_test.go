@@ -140,7 +140,7 @@ func TestActionGraphErrorsDoNotPartiallyLoad(t *testing.T) {
 		}
 	}
 	container := &lexeme{Root: "container"}
-	if err := container.loadSyncActions([]*lexeme{container}); err == nil {
+	if err := container.loadActions([]*lexeme{container}); err == nil {
 		t.Fatal("self-containing action sequence accepted")
 	}
 }

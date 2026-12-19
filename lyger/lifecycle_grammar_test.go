@@ -144,6 +144,11 @@ func TestLifecycleGrammarConfiguration(t *testing.T) {
 		}
 	})
 	t.Run("invalid-forms-and-complete-consumption", func(t *testing.T) {
+		for _, word := range []string{"Runner", "Runs", "Running", "Stopper", "Builder", "Awaits"} {
+			if _, err := parseConfiguredGrammar(t, "Worker is "+word, "verbs.passive.root"); err == nil || !strings.Contains(err.Error(), "passive") {
+				t.Errorf("expected a passive form error for %s, got %v", word, err)
+			}
+		}
 		for _, tc := range []struct{ source, role string }{
 			{"Await", "verbs.suspensive.root"}, {"Await Worker extra", "verbs.suspensive.root"}, {"Worker is awaited Worker", "verbs.passive.root"},
 			{"Awaiting Worker", "verbs.suspensive.applicative"}, {"Awaiter Worker", "verbs.suspensive.objective"},

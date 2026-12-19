@@ -114,31 +114,32 @@ func (l *lexeme) validateInputs() error {
 	return nil
 }
 
-// construct validates the action graph. It does not fabricate a
-// template from action names or resolve scoped references without their source.
-func (l *lexeme) construct() error {
-	active := make(map[*lexeme]bool)
-	var validate func(*lexeme) error
-	validate = func(current *lexeme) error {
-		if current == nil {
-			return lerrors.Internal.Errorf("action sequence contains a nil lexeme")
-		}
-		if active[current] {
-			return lerrors.Cycle.Errorf("action cycle at lexeme %q", current.Root)
-		}
-		if err := current.validateInputs(); err != nil {
+// Validate the graph before recursive cloning. A declaration can still have
+// open formals, so only construction checks bound input cardinality.
+func (l *lexeme) validateActions(active map[*lexeme]bool, bound bool) error {
+	if l == nil {
+		return lerrors.Internal.Errorf("action sequence contains a nil lexeme")
+	}
+	if active[l] {
+		return lerrors.Cycle.Errorf("action cycle at lexeme %q", l.Root)
+	}
+	if bound {
+		if err := l.validateInputs(); err != nil {
 			return err
 		}
-		active[current] = true
-		defer delete(active, current)
-		for i, action := range current.Actions {
-			if err := validate(action); err != nil {
-				return fmt.Errorf("lexeme %q action %d: %w", current.Root, i+1, err)
-			}
-		}
-		return nil
 	}
-	return validate(l)
+	active[l] = true
+	defer delete(active, l)
+	for i, action := range l.Actions {
+		if err := action.validateActions(active, bound); err != nil {
+			return fmt.Errorf("lexeme %q action %d: %w", l.Root, i+1, err)
+		}
+	}
+	return nil
+}
+
+func (l *lexeme) construct() error {
+	return l.validateActions(make(map[*lexeme]bool), true)
 }
 
 // getValueType returns the full lexeme type, i.e. lexeme.noun
@@ -238,71 +239,35 @@ func validFamilySpelling(spelling string) bool {
 	return !possessive && !strings.HasSuffix(spelling, ",") && spelling != "" && utf8.ValidString(spelling) && !strings.ContainsAny(spelling, ".\"`|") && strings.IndexFunc(spelling, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) < 0
 }
 
-// loadSyncActions keeps sibling actions in source order. Cloning prevents a
-// declaration from taking ownership of another definition's mutable use state.
-func (l *lexeme) loadSyncActions(actionSequence []*lexeme) error {
+// Retain independent sibling uses and publish only a complete sequence.
+func (l *lexeme) loadActions(sequence []*lexeme) error {
 	if l == nil {
 		return lerrors.Internal.Errorf("cannot load actions into a nil lexeme")
 	}
-	if len(actionSequence) == 0 {
-		return lerrors.InvalidInput.Errorf("synchronous action sequence is empty")
+	if len(sequence) == 0 {
+		return lerrors.InvalidInput.Errorf("action sequence is empty")
 	}
-	// Check graph structure before cloneUse, which recursively copies children.
 	active := map[*lexeme]bool{l: true}
-	var validate func(*lexeme) error
-	validate = func(action *lexeme) error {
-		if action == nil {
-			return lerrors.Internal.Errorf("action sequence contains a nil lexeme")
-		}
-		if active[action] {
-			return lerrors.Cycle.Errorf("action cycle at lexeme %q", action.Root)
-		}
-		active[action] = true
-		defer delete(active, action)
-		for _, child := range action.Actions {
-			if err := validate(child); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-	for _, action := range actionSequence {
-		if err := validate(action); err != nil {
+	actions := make([]*lexeme, len(sequence))
+	synchronous := len(sequence) == 1
+	for i, action := range sequence {
+		if err := action.validateActions(active, false); err != nil {
 			return err
-		}
-	}
-	actions := make([]*lexeme, len(actionSequence))
-	for i, action := range actionSequence {
-		actions[i] = action.cloneUse()
-	}
-	l.Actions, l.Synchronous = actions, true
-	return nil
-}
-
-// loadActions records the existing sequence policy separately from action order.
-func (l *lexeme) loadActions(actionSequence []*lexeme) error {
-	for _, action := range actionSequence {
-		if action == nil {
-			return lerrors.Internal.Errorf("action sequence contains a nil lexeme")
 		}
 		for _, adverb := range action.Adverbs {
 			if adverb == nil {
 				return lerrors.Internal.Errorf("lexeme %q has a nil action adverb", action.Root)
 			}
+			if adverb.tType == "adverbs.progression.root" {
+				if i != len(sequence)-1 {
+					return lerrors.Syntax.Errorf("progressive adverb cannot be used in middle of an action sequence")
+				}
+				synchronous = true
+			}
 		}
+		actions[i] = action.cloneUse()
 	}
-	seqType := "sync"
-	var err error
-	if len(actionSequence) > 1 {
-		seqType, err = checkActions(actionSequence)
-		if err != nil {
-			return err
-		}
-	}
-	if err = l.loadSyncActions(actionSequence); err != nil {
-		return err
-	}
-	l.Synchronous = seqType == "sync"
+	l.Actions, l.Synchronous = actions, synchronous
 	return nil
 }
 

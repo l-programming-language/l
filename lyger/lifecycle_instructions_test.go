@@ -44,7 +44,7 @@ func TestLifecycleInstructionCoordination(t *testing.T) {
 }
 
 func TestPassiveLifecycleTargets(t *testing.T) {
-	for _, operation := range []struct{ form, kind string }{{"built", "build"}, {"run", "run"}, {"stopped", "stop"}, {"awaited", "await"}} {
+	for _, operation := range []struct{ form, kind string }{{"built", "build"}, {"run", "run"}, {"ran", "run"}, {"stopped", "stop"}, {"awaited", "await"}} {
 		t.Run(operation.form, func(t *testing.T) {
 			r := requireSourceCompilation(t, instructionWorkerSource+fmt.Sprintf("Worker is %s.\n", operation.form), nil)
 			ops := requireLifecycleInstructions(t, r, []string{operation.kind})

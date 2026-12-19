@@ -1,6 +1,6 @@
 # Building and running L programs
 
-The current build supports one standalone App with a core Print body. Print accepts Text and writes it followed by one newline. The CLI compiles the actual App source bundle directly; no orchestrator or runtime is linked.
+The CLI compiles one standalone App directly from its source bundle. A Basic App can call [typed Functions](guide/definitions.md#call-a-function) and use core Print, which writes Text followed by one newline. No orchestrator or runtime is linked.
 
 ```sh
 l build main.l
@@ -17,7 +17,7 @@ Core loads directly from the embedded English resources. The root dictionary reg
 
 ## Supported source boundary
 
-Use one App and core Print with Text. Multiple Apps, additional Service libraries and runtime-dependent top-level effects reject. Source-level Build, Run, Stop, Await, Start/Execute, Show, Error/Output inspection, capture and continuations are unavailable. Retained declarations and recognized grammar do not authorize those effects.
+Functions can use Text, finite Number, Truth and [noncapturing Function parameters](spec/applicational-types.md#functions-properties-and-operations). Multiple Apps, additional Service libraries and runtime-dependent top-level effects reject. Source-level Build, Run, Stop, Await, Start/Execute, Show, Error/Output inspection, capture and continuations are unavailable.
 
 Keep unsupported effects explicit: the compiler must reject them rather than silently omit them or synthesize a runner. Runtime will be rebuilt in L.
 

@@ -1,6 +1,7 @@
 package Lyger
 
 import (
+	"maps"
 	"strings"
 
 	"github.com/l-programming-language/l/lerrors"
@@ -20,25 +21,43 @@ func (e *nativeInstructionComposer) instructions(body []*orchestrationInstructio
 		if err != nil {
 			return DefinitionInstance{}, current.Source.wrapError(err)
 		}
-		if instance.result != nil && instance.Expression == "" && instance.Words == nil {
-			return DefinitionInstance{}, current.Source.wrapError(lerrors.TypeMismatch.Errorf("a value reference is not an executable definition"))
-		}
-		for _, step := range definitionSteps(instance) {
-			if step.Words != nil {
-				if len(step.Words) != 1 {
-					return DefinitionInstance{}, current.Source.wrapError(lerrors.InvalidConfiguration.Errorf("definition composition requires one ordered word"))
-				}
-				step.Expression, step.Words = strings.Join(step.Words[0], "*"), nil
-			}
-			// An expression used as a statement still executes once. Frozen
-			// declaration forms own discarding its result and punctuation.
-			if form, err := definitionValueBindingForm(step); err == nil {
-				step.Expression = form + "{|Key: ~_~|}^(" + step.Expression + ")"
-			}
-			steps = append(steps, step)
+		steps, err = appendStatement(steps, instance)
+		if err != nil {
+			return DefinitionInstance{}, current.Source.wrapError(err)
 		}
 	}
 	return composeDefinitionSequence(steps), nil
+}
+
+// Only statement positions discard untyped native expressions. Calls with
+// declared outputs must bind them before entering the statement sequence.
+func (instance DefinitionInstance) checkStatement() error {
+	if instance.call != nil && len(instance.call.Outputs) != 0 {
+		return lerrors.TypeMismatch.Errorf("Function requires %d result names", len(instance.call.Outputs))
+	}
+	if instance.result != nil && instance.Expression == "" && instance.Words == nil {
+		return lerrors.TypeMismatch.Errorf("a value reference is not an executable definition")
+	}
+	return nil
+}
+
+func appendStatement(steps []DefinitionInstance, instance DefinitionInstance) ([]DefinitionInstance, error) {
+	if err := instance.checkStatement(); err != nil {
+		return nil, err
+	}
+	for _, step := range definitionSteps(instance) {
+		if step.Words != nil {
+			if len(step.Words) != 1 {
+				return nil, lerrors.InvalidConfiguration.Errorf("definition composition requires one ordered word")
+			}
+			step.Expression, step.Words = strings.Join(step.Words[0], "*"), nil
+		}
+		if form, err := definitionValueBindingForm(step); err == nil {
+			step.Expression = form + "{|Key: ~_~|}^(" + step.Expression + ")"
+		}
+		steps = append(steps, step)
+	}
+	return steps, nil
 }
 
 func (e *nativeInstructionComposer) instruction(current *orchestrationInstruction) (DefinitionInstance, error) {
@@ -51,6 +70,9 @@ func (e *nativeInstructionComposer) instruction(current *orchestrationInstructio
 		instance, _, err := e.compilation.instantiateStaticAction(source.Application, nil, e.active, e.dynamic)
 		return instance, err
 	}
+	if source.Kind == instructionCall && len(current.Actions) > 0 {
+		return e.instructions(current.Actions)
+	}
 	if source.Kind != instructionIf {
 		return DefinitionInstance{}, lerrors.Unsupported.Errorf("%s requires unavailable runtime execution", source.Kind)
 	}
@@ -58,10 +80,14 @@ func (e *nativeInstructionComposer) instruction(current *orchestrationInstructio
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
+	outer := e.compilation.locals
+	defer func() { e.compilation.locals = outer }()
+	e.compilation.locals = maps.Clone(outer)
 	then, err := e.instructions(current.Then)
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
+	e.compilation.locals = maps.Clone(outer)
 	otherwise, err := e.instructions(current.Else)
 	if err != nil {
 		return DefinitionInstance{}, err
@@ -84,7 +110,7 @@ func (e *nativeInstructionComposer) instruction(current *orchestrationInstructio
 }
 
 func (e *nativeInstructionComposer) condition(condition *orchestrationCondition) (DefinitionInstance, error) {
-	left, err := nativeConditionArgument(condition.Left)
+	left, err := e.nativeConditionArgument(condition.Left)
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
@@ -92,15 +118,14 @@ func (e *nativeInstructionComposer) condition(condition *orchestrationCondition)
 	if !ok {
 		return DefinitionInstance{}, lerrors.Internal.Errorf("invalid planned condition operator")
 	}
-	operands := []DefinitionArgument{left}
+	operands := []DefinitionArgument{left, {Kind: "Truth", Text: "true"}}
 	operator := "=="
-	operands = append(operands, DefinitionArgument{Kind: "Truth", Text: "true"})
 	if op != conditionTruth {
 		operator, ok = op.NativeOperator()
 		if !ok {
 			return DefinitionInstance{}, lerrors.Unsupported.Errorf("%s requires unavailable runtime execution", condition.Source.Operator)
 		}
-		right, err := nativeConditionArgument(condition.Right)
+		right, err := e.nativeConditionArgument(condition.Right)
 		if err != nil {
 			return DefinitionInstance{}, err
 		}
@@ -113,9 +138,12 @@ func (e *nativeInstructionComposer) condition(condition *orchestrationCondition)
 	return composeNativeAML("DE{|Ops: ~&[Op{Type: Calculate, Prefix: "+prefix+", Operator: "+operator+", Operands: &[<@Operands|Atoms@>]&}Op]&~|}", SourceSpan{}, map[string]DefinitionArgument{"Operands": definitionAtomListArgument(operands...)})
 }
 
-func nativeConditionArgument(value *orchestrationValue) (DefinitionArgument, error) {
+func (e *nativeInstructionComposer) nativeConditionArgument(value *orchestrationValue) (DefinitionArgument, error) {
 	if value == nil {
 		return DefinitionArgument{}, lerrors.Internal.Errorf("planned value is missing")
+	}
+	if local, ok := e.compilation.locals[value.Record]; ok {
+		return local, nil
 	}
 	if value.Source != nil && value.Source.Atom != nil {
 		return *value.Source.Atom, nil

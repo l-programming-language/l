@@ -24,6 +24,6 @@ Publication rejects unrelated existing destinations and symlinked companion dire
 
 ## Program failure after a successful build
 
-Successful compilation does not execute the program. Invoke the published path separately and record status, stdout and stderr. The supported App prints Text directly. Source-level lifecycle, captured Output and runtime Error inspection reject; there is no Await or Stop workaround.
+Successful compilation does not execute the program. Run the published path separately and record status, stdout and stderr. A Function declaration alone produces no output. Check that the App calls it. Source-level lifecycle, captured Output and runtime Error inspection reject.
 
 See the [build boundary](../cli-build.md#supported-source-boundary).

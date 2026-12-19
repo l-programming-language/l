@@ -11,9 +11,13 @@ import (
 // component. Nominal remains the source-defined type; function structure is
 // recognized from the bound definition when lowered.
 type constructionNode struct {
+	lifetime       string
+	signature      *runtimeTypeRef // checked ordinary Function, independent of native syntax
 	Nominal        string
 	Name           string
 	Definition     *record
+	binding        *record // original selection, before alias resolution
+	local          *record // lexical result of a named construction
 	Source         *objectGram
 	Children       []*constructionNode
 	Wrappers       []*descriptorRule
@@ -30,6 +34,18 @@ type constructionNode struct {
 // Preserve canonical runtime-capture diagnostics before rejecting a wrong-role
 // constructor in a deferred body. Both named and positional expansion use this.
 func (node *constructionNode) validateRole(dynamic map[*record]bool) error {
+	if node.Source != nil && node.Definition != nil && node.Definition.function != nil {
+		if node.Source.article.hasRole("article", "none") {
+			return lerrors.Unsupported.Errorf("No cannot qualify a Function call")
+		}
+		for p := node.Source.phrase; p != nil; p = p.phrase {
+			for _, prep := range p.prepositions {
+				if prep.hasRole("preposition", "conjoinment.objective") {
+					return lerrors.Unsupported.Errorf("unsupported Function operand read")
+				}
+			}
+		}
+	}
 	if err := node.Source.constructionRole(); err != nil {
 		rec := node.Definition
 		if rec != nil && (dynamic[rec] || rec.Value != nil && rec.Value.Runtime != nil) {
@@ -75,7 +91,7 @@ func (dst *constructionNode) mergeDescriptor(src *constructionNode) {
 		dst.Name = src.Name
 	}
 	if src.Definition != nil {
-		dst.Definition = src.Definition
+		dst.Definition, dst.binding = src.Definition, src.binding
 	}
 	dst.Children = append(dst.Children, src.Children...)
 	dst.Wrappers = append(dst.Wrappers, src.Wrappers...)
@@ -112,7 +128,8 @@ func (c *Compilation) constructObjectMode(obj *objectGram, active map[*descripto
 	}
 	node := &constructionNode{Nominal: nominal, Source: obj}
 	if obj.noun.binding != nil {
-		node.Definition, err = canonicalRecord(obj.noun.binding.Record, c.Semantics.Aliases)
+		node.binding = obj.noun.binding.Record
+		node.Definition, err = canonicalRecord(node.binding, c.Semantics.Aliases)
 		if err != nil {
 			return nil, err
 		}

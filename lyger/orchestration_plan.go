@@ -140,17 +140,21 @@ func planOrchestration(semantics *semanticProgram) (*orchestrationPlan, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &orchestrationPlanner{semantics: semantics, plan: &orchestrationPlan{Identities: make(map[*record]uint64)}, dynamic: dynamic, shared: make(map[*record]*orchestrationStorage), active: make(map[*App]bool), apps: make(map[*App]bool)}
-	p.plan.Root = p.newBlock(nil)
+	p := newOrchestrationPlanner(semantics, dynamic)
 	if err := p.prepareCaptureLayouts(); err != nil {
 		return nil, err
 	}
-	body, _, err := p.instructions(semantics.Instructions, newOrchestrationFlow())
+	p.plan.Root.Body, _, err = p.instructions(semantics.Instructions, newOrchestrationFlow())
 	if err != nil {
 		return nil, err
 	}
-	p.plan.Root.Body = body
 	return p.plan, nil
+}
+
+func newOrchestrationPlanner(semantics *semanticProgram, dynamic map[*record]bool) *orchestrationPlanner {
+	p := &orchestrationPlanner{semantics: semantics, plan: &orchestrationPlan{Identities: make(map[*record]uint64)}, dynamic: dynamic, shared: make(map[*record]*orchestrationStorage), active: make(map[*App]bool), apps: make(map[*App]bool)}
+	p.plan.Root = p.newBlock(nil)
+	return p
 }
 
 func (p *orchestrationPlanner) newBlock(scope *lexicalScope) *orchestrationBlock {

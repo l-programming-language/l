@@ -7,7 +7,7 @@ description: Run and interpret the current repository gate, frozen logeme checks
 
 Read [current root instructions](../../../AGENTS.md#temporary-acceptance) and the [development guide](../../../docs/development-harness.md). During the core-only reset, `scripts/l-check` runs the temporary hello-world gate through the existing supervised runner. Do not run or claim the retired full gate as a completion requirement.
 
-The selected checks cover original hello-world source/compiler behavior, real standalone App compilation and execution, explicit rejection of runtime effects, selected core Print authority, and frozen logeme assets. Require complete named outcomes, exact expected output, and successful subprocess exit. An empty selection, skipped test, malformed report, stale artifact or unavailable tool is not a pass.
+The selected checks cover original hello-world source/compiler behavior, real standalone App compilation and execution including [Greet](../../../demo/greet/main.l), explicit rejection of runtime effects, selected core Print authority, and frozen logeme assets. Require complete named outcomes, exact expected output, and successful subprocess exit. An empty selection, skipped test, malformed report, stale artifact or unavailable tool is not a pass.
 
 Only `builtins/segments/` and `builtins/templates/` remain protected. Their bytes, interfaces and hash expectations must stay unchanged. Other fixtures can change within the authorized reset. Replace assertions that enforce retired words or invalid L; retain useful runtime observations through valid replacement callers. Do not regenerate an oracle just to hide a defect.
 

@@ -78,7 +78,7 @@ func TestSourceCompositionConstructsNativeFunction(t *testing.T) {
 
 func TestStaticFunctionOwnsInvocation(t *testing.T) {
 	source := "    Publicly create \"Echo|-es|-ed|-ing|-er\" as a Generic Function with Inputs of \"value\" as `f64` and Outputs of `f64`.\nReturn Value.\n\n" +
-		"Create \"Supply|-s|-ed|-ing|-er\" for Processing a New Echoer of 2.\n"
+		"    Publicly create \"Supply|--ies|--ied|-ing|--ier\" as a Generic `supply` Function with No Inputs and Outputs of `f64`.\nReturn a New Echoer of 2.\n"
 	c := compileDefinitionSource(t, source, "static.l")
 	declaration, err := c.ComposeDefinition("Echo")
 	if err != nil {

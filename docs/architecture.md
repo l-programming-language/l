@@ -1,6 +1,6 @@
 # Architecture of `l`
 
-L, Lyger and Logiceme are implemented in Go. Lyger resolves source semantics and emits AML; Logiceme renders Rust from selected source definitions and frozen logeme assets. The current CLI compiles one standalone App with core Print. Runtime and authored standard libraries are absent.
+L, Lyger and Logiceme are implemented in Go. Lyger resolves source semantics and emits AML. Logiceme renders Rust from selected source definitions and frozen logeme assets. The CLI compiles one standalone App with typed Functions and core Print. Runtime and authored standard libraries are absent.
 
 ## Language and compiler responsibilities
 
@@ -69,7 +69,9 @@ Dot-qualified names are not valid authored L. Use grammatical possessives or exp
 
 Basic constructs an App around the Main Service/Object/Function composition supplied by core. The CLI validates one standalone App and compiles that App's actual source bundle. Multiple Apps, additional Service libraries and runtime-dependent top-level effects reject.
 
-Retained Service, Class, Object and callable structures describe ownership and native topology; they do not introduce a runtime or a second process. The App executable runs directly.
+Lyger emits a separate body for each referenced [Function](spec/definitions.md#process-function-and-return). A nested entry retains its owning Object and checked Main signature. Lyger selects the private call template from the same provider as core. A generated module path alone cannot authorize an authored call.
+
+For [source signatures](../lyger/runtime_types.go), Lyger lowers Text to borrowed `&str`, Number to `f64`, Truth to `bool` and noncapturing Function parameters to typed function pointers. When a Text result could borrow from several Text inputs, the signature shares a lifetime across them. Without a Text input, a Text result must outlive the call as `&'static str`.
 
 ## Frontend diagnostics and results
 
@@ -91,4 +93,4 @@ Only the eighteen Rust segments and four templates are protected during the rese
 
 ## Runtime test boundary
 
-There is no Runtime implementation in the current distribution. The temporary gate observes standalone Print and rejection of runtime effects. Historical runtime tests and their old passing results are not current acceptance claims.
+There is no Runtime implementation in the current distribution. The temporary gate observes standalone Print, calls to Greet and rejection of runtime effects. Historical runtime results do not establish current support.

@@ -15,29 +15,12 @@ func determineGlyphType(defString string) string {
 		return "Sentence"
 	} else if strings.HasPrefix(defString, "`[") && strings.HasSuffix(defString, "]`") {
 		return "Word"
-	} else {
-		return "Syllable"
 	}
+	return "Syllable"
 }
 
-func trimSuffix(s, suffix string) string {
-	return strings.TrimSuffix(s, suffix)
-}
-
-// newCacheUuid
 func newCacheUuid() string {
-	cUuid := utilities.GenerateUuid()
-	return "`" + cUuid + "`"
-}
-
-// inStringSlice checks if a string slice contains a string
-func inStringSlice(chkSlice []string, chk string) bool {
-	for _, c := range chkSlice {
-		if c == chk {
-			return true
-		}
-	}
-	return false
+	return "`" + utilities.GenerateUuid() + "`"
 }
 
 // removeFileStamp inputs l bytes and removes file stamps
@@ -53,51 +36,36 @@ func newLineStamp(lineNum int, fileName string) []byte {
 
 // bytesToBool
 func bytesToBool(b []byte) bool {
-	if string(b) == "true" || string(b) == "?true?" {
-		return true
-	}
-	return false
+	return string(b) == "true" || string(b) == "?true?"
 }
 
 // checkType inputs a token byte slice and determines which (if any) explicit data type/category it is
 func checkType(tBytes []byte) (string, storageKind) {
-	primitives := []string{"null", "text", "number", "truth", "bytes", "thing", "pointer"}
-	applicatives := []string{"app", "service", "class", "object", "attribute", "definition"}
-	iteratives := []string{"list", "map", "dictionary"}
-	lexemes := []string{"noun", "verb", "adverb", "adjective"}
-	tStr := strings.ToLower(string(tBytes))
-	if inStringSlice(primitives, tStr) {
-		return strings.ToUpper(tStr[:1]) + tStr[1:], storagePrimitive
+	name := strings.ToLower(string(tBytes))
+	var category storageKind
+	switch name {
+	case "null", "text", "number", "truth", "bytes", "thing", "pointer":
+		category = storagePrimitive
+	case "app", "service", "class", "object", "attribute", "definition":
+		category = storageApplicative
+	case "list", "map", "dictionary":
+		category = storageIterative
+	case "noun", "verb", "adverb", "adjective":
+		category = storageLexeme
+	default:
+		return "Unknown", storageUnknown
 	}
-	if inStringSlice(applicatives, tStr) {
-		return strings.ToUpper(tStr[:1]) + tStr[1:], storageApplicative
-	}
-	if inStringSlice(iteratives, tStr) {
-		return strings.ToUpper(tStr[:1]) + tStr[1:], storageIterative
-	}
-	if inStringSlice(lexemes, tStr) {
-		return strings.ToUpper(tStr[:1]) + tStr[1:], storageLexeme
-	}
-	return "Unknown", storageUnknown
+	return strings.ToUpper(name[:1]) + name[1:], category
 }
 
 // isText checks if input bytes is text
 func isText(tBytes []byte) bool {
-	tStr := string(tBytes)
-	if tStr != "" && tStr != "`" {
-		if tStr[0:1] == "`" && tStr[len(tStr)-1:] == "`" {
-			return true
-		}
-	}
-	return false
+	return len(tBytes) >= 2 && tBytes[0] == '`' && tBytes[len(tBytes)-1] == '`'
 }
 
 // isTruth checks if input bytes is a bool
 func isTruth(tBytes []byte) bool {
-	if string(tBytes) == "false" || string(tBytes) == "true" {
-		return true
-	}
-	return false
+	return string(tBytes) == "false" || string(tBytes) == "true"
 }
 
 // isNum checks if input bytes is a number
@@ -108,13 +76,7 @@ func isNum(tBytes []byte) bool {
 
 // isID checks if input bytes is an ID
 func isID(tBytes []byte) bool {
-	tStr := string(tBytes)
-	if tStr != "" && tStr != `"` && !strings.Contains(tStr, " ") {
-		if tStr[0:1] == `"` && tStr[len(tStr)-1:] == `"` {
-			return true
-		}
-	}
-	return false
+	return len(tBytes) >= 2 && tBytes[0] == '"' && tBytes[len(tBytes)-1] == '"' && !strings.Contains(string(tBytes), " ")
 }
 
 // cleanTokenBytes inputs the byte slice of a token and cleans it, i.e. lower case, no spaces, etc.
@@ -154,14 +116,7 @@ func tokenMatch(primeSlice []*token, subSlice []*token) (bool, []int) {
 		return false, []int{0, 0}
 	}
 	for start := 0; start+len(subSlice) <= len(primeSlice); start++ {
-		match := true
-		for offset, tok := range subSlice {
-			if primeSlice[start+offset] != tok {
-				match = false
-				break
-			}
-		}
-		if match {
+		if slices.Equal(primeSlice[start:start+len(subSlice)], subSlice) {
 			return true, []int{start, start + len(subSlice) - 1}
 		}
 	}
@@ -178,19 +133,6 @@ func tokenReducer(primeSlice []*token, subSlice []*token) []*token {
 	result := make([]*token, 0, len(primeSlice)-len(subSlice))
 	result = append(result, primeSlice[:positions[0]]...)
 	return append(result, primeSlice[positions[1]+1:]...)
-}
-
-// generalizePrepTokenType inputs a token's tType and removes postfix lexical type, i.e. '.root' or '.passive'
-func generalizePrepTokenType(tType string) (string, string) {
-	lexicalTypes := []string{"root", "plural", "active", "passive", "applicative", "object", "null", "alt"}
-	for _, lt := range lexicalTypes {
-		chkStr := "." + lt
-		if strings.Contains(tType, chkStr) {
-			genType := strings.Replace(tType, chkStr, "", -1)
-			return genType, lt
-		}
-	}
-	return tType, ""
 }
 
 // identifyConditionalSequences inputs a slice of tokens and uses 'else' and 'if' to identify conditional sequences
@@ -237,45 +179,13 @@ func identifyConditionSequences(tokens []*token) ([][]*token, []*token, error) {
 			conjunctions = append(conjunctions, t)
 			reSequences = append(reSequences, curSequence)
 			curSequence = []*token{}
-		} else {
-			if t.conjoined {
-				curSequence = append(curSequence, t)
-				reSequences = append(reSequences, curSequence)
-				break
-			} else {
-				curSequence = append(curSequence, t)
-				if ind == len(tokens)-1 {
-					reSequences = append(reSequences, curSequence)
-					curSequence = []*token{}
-				}
-			}
+			continue
+		}
+		curSequence = append(curSequence, t)
+		if t.conjoined || ind == len(tokens)-1 {
+			reSequences = append(reSequences, curSequence)
+			break
 		}
 	}
 	return reSequences, conjunctions, nil
-}
-
-// isDeclarativeGrammar inputs a grammeme sType and determines if declarative for use in declaration memory
-func isDeclarativeGrammar(sType string) bool {
-	if strings.Contains(sType, ".declarative") || strings.Contains(sType, ".definitive") ||
-		strings.Contains(sType, ".descriptive") {
-		return true
-	}
-	return false
-}
-
-// checkActions inputs a slice of lexeme action sequence and determines sequence type and whether there's an error
-func checkActions(actionSequence []*lexeme) (string, error) {
-	seqType := "async"
-	for ind, actionLex := range actionSequence {
-		if slices.ContainsFunc(actionLex.Adverbs, func(tok *token) bool {
-			return tok.tType == "adverbs.progression.root"
-		}) {
-			if ind == len(actionSequence)-1 {
-				seqType = "sync"
-			} else {
-				return "", lerrors.Syntax.Errorf("progressive adverb cannot be used in middle of an action sequence")
-			}
-		}
-	}
-	return seqType, nil
 }

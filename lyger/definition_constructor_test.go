@@ -2,9 +2,7 @@ package Lyger
 
 import (
 	"errors"
-	"path/filepath"
 
-	nativetest "github.com/l-programming-language/l/internal/testsupport/native"
 	"github.com/l-programming-language/l/lerrors"
 	"strings"
 	"testing"
@@ -20,7 +18,7 @@ func TestLeadingCompositionGroup(t *testing.T) {
 		"W^((BOD^E*MOB^KY)*BOD^E)": "W^(BOD^E*MOB^KY*BOD^E)",
 		"(MOB^KY*BOD^E)":           "MOB^KY*BOD^E",
 	} {
-		got, err := normalizeDefinitionGroups(source)
+		got, _, err := normalizeDefinitionGroups(source)
 		if err != nil || got != want {
 			t.Fatalf("normalize %q: %q, %v; want %q", source, got, err, want)
 		}
@@ -108,29 +106,11 @@ func TestSourceWrapperOwnership(t *testing.T) {
 				"Create \"Receipt\" as a New Tracked Transmitter of Context and Value.\nReturn Receipt.\n"
 			c := compileDefinitionSource(t, source, "wrapper-ownership.l")
 			observer := test.functions + ` #[path="src/wrapper_ownership.rs"] mod generated; fn main() { ` + test.observer + ` }`
-			if !test.reject {
-				testNativeDefinitionLibrary(t, c, "Exercise", "wrapper_ownership", observer)
-				return
+			rejection := ""
+			if test.reject {
+				rejection = "use of moved value"
 			}
-			aml, err := c.ComposeLibrary("Exercise", "wrapper_ownership")
-			if err != nil {
-				t.Fatal(err)
-			}
-			bundle, err := Logiceme.NewLogicemeService(c.Gram.resources).Evaluate(aml)
-			if err != nil {
-				t.Fatal(err)
-			}
-			files := make(map[string][]byte)
-			for index, name := range bundle.MapArrays[0] {
-				files[strings.TrimPrefix(name, "/")] = bundle.ByteArrays[0][index]
-			}
-			files["observe.rs"] = []byte(observer)
-			directory := nativetest.Materialize(t, files)
-			tools := nativetest.Toolchain(t)
-			_, diagnostic, err := nativetest.BuildPrerequisite.Run(t, tools.Rustc, directory, nativetest.CleanEnvironment(tools.Rustc), "--edition=2024", "observe.rs", "-o", filepath.Join(directory, "observe"))
-			if err == nil || !strings.Contains(string(diagnostic), "use of moved value") {
-				t.Fatalf("wrapper must not clone a consumed operand: %v: %s", err, diagnostic)
-			}
+			checkNativeLibrary(t, c, "Exercise", "wrapper_ownership", observer, rejection)
 		})
 	}
 }
@@ -502,25 +482,7 @@ func TestNamedCallableKeyIsOperand(t *testing.T) {
 func TestTransparentOwnedValueIsNotCloned(t *testing.T) {
 	source := "Define \"Acquire|-s|---sitive|--ing\" as `<DEF>KY{|Key: ~crate::acquire~|}<DEF>`.\nDefine \"Transmit|-s|-ted|-ting|-ter\" to `<DEF><@Value@><DEF>`.\nDefine \"Finish|-es|-ed|-ing|-er\" to `<DEF>KY{|Key: ~crate::finish~, Inputs: ~&[<@Original@>, <@Receipt@>]&~|}<DEF>`.\nDefine \"Tracked\" as a New Adjective describing any Transmitter.\nIt describes any Transmitter as a New Finisher of any Thing and any Transmitter.\n\n    Publicly create \"Exercise|-s|-d|--ing|-r\" as a Generic Function with No Inputs and Outputs of `String`.\nReturn a New Tracked Transmitter of a New Acquire.\n"
 	c := compileDefinitionSource(t, source, "transparent-owned.l")
-	aml, err := c.ComposeLibrary("Exercise", "transparent_owned")
-	if err != nil {
-		t.Fatal(err)
-	}
-	bundle, err := Logiceme.NewLogicemeService(c.Gram.resources).Evaluate(aml)
-	if err != nil {
-		t.Fatal(err)
-	}
-	files := make(map[string][]byte)
-	for index, name := range bundle.MapArrays[0] {
-		files[strings.TrimPrefix(name, "/")] = bundle.ByteArrays[0][index]
-	}
-	files["observe.rs"] = []byte(`pub fn acquire()->String{String::from("value")}pub fn finish(_:String,value:String)->String{value}#[path="src/transparent_owned.rs"]mod generated;fn main(){let _ = generated::exercise();}`)
-	directory := nativetest.Materialize(t, files)
-	tools := nativetest.Toolchain(t)
-	_, diagnostic, err := nativetest.BuildPrerequisite.Run(t, tools.Rustc, directory, nativetest.CleanEnvironment(tools.Rustc), "--edition=2024", "observe.rs", "-o", filepath.Join(directory, "observe"))
-	if err == nil || !strings.Contains(string(diagnostic), "use of moved value") {
-		t.Fatalf("transparent operand was cloned or evaluated again: %v: %s", err, diagnostic)
-	}
+	checkNativeLibrary(t, c, "Exercise", "transparent_owned", `pub fn acquire()->String{String::from("value")}pub fn finish(_:String,value:String)->String{value}#[path="src/transparent_owned.rs"]mod generated;fn main(){let _ = generated::exercise();}`, "use of moved value")
 }
 
 // Retain existing characterization entry points while production uses the shared binder.

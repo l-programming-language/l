@@ -39,7 +39,7 @@ func TestDefinitionChildAndSiblingGrouping(t *testing.T) {
 		"W^((MOB^KY*OB))":                       "W^(MOB^KY*OB)",
 		"W^(MOB{|Key: ~value~|}^KY*(OB*BOD^E))": "W^(MOB{|Key: ~value~|}^KY*OB*BOD^E)",
 	} {
-		got, err := normalizeDefinitionGroups(source)
+		got, _, err := normalizeDefinitionGroups(source)
 		if err != nil || got != want {
 			t.Fatalf("grouping %q: got %q, want %q: %v", source, got, want, err)
 		}
@@ -47,6 +47,11 @@ func TestDefinitionChildAndSiblingGrouping(t *testing.T) {
 }
 
 func testNativeDefinitionLibrary(t *testing.T, c *Compilation, name, filename, observer string) {
+	t.Helper()
+	checkNativeLibrary(t, c, name, filename, observer, "")
+}
+
+func checkNativeLibrary(t *testing.T, c *Compilation, name, filename, observer, rejection string) {
 	t.Helper()
 	aml, err := c.ComposeLibrary(name, filename)
 	if err != nil {
@@ -65,6 +70,12 @@ func testNativeDefinitionLibrary(t *testing.T, c *Compilation, name, filename, o
 	tools := nativetest.Toolchain(t)
 	binary := filepath.Join(directory, "observe")
 	_, diagnostic, err := nativetest.BuildPrerequisite.Run(t, tools.Rustc, directory, nativetest.CleanEnvironment(tools.Rustc), "--edition=2024", "observe.rs", "-o", binary)
+	if rejection != "" {
+		if err == nil || !strings.Contains(string(diagnostic), rejection) {
+			t.Fatalf("expected native rejection %q: %v: %s", rejection, err, diagnostic)
+		}
+		return
+	}
 	if err != nil {
 		t.Fatalf("native nested composition: %v: %s", err, diagnostic)
 	}

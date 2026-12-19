@@ -6,6 +6,65 @@ import (
 	"github.com/l-programming-language/l/lerrors"
 )
 
+// A static Text construction forwards one whole operand. Keep its token,
+// binding and formal identity intact through nested constructors.
+func (object *objectGram) textOperand() (*objectGram, error) {
+	for object.noun.tType == "type.primitive.text" && runtimeInitialization(object) {
+		p := object.phrase
+		if object.article.hasRole("article", "none") || len(object.adjectives) != 1 || object.name != nil || object.clause != nil ||
+			p != nil && (len(p.prepositions) != 1 || !p.prepositions[0].hasRole("preposition", "definement.definitive") || p.phrase != nil || len(p.clauses) != 0) {
+			return nil, lerrors.Unsupported.Errorf("unsupported Text construction or runtime read")
+		}
+		inputs := p.orderedObjects()
+		if len(inputs) != 1 {
+			return nil, lerrors.TypeMismatch.Errorf("Text construction requires one value")
+		}
+		object = inputs[0]
+	}
+	return object, nil
+}
+
+func (object *objectGram) checkScalar() error {
+	if object.article.hasRole("article", "none") || object.name != nil || object.phrase != nil || object.clause != nil {
+		return lerrors.Unsupported.Errorf("unsupported qualifier or read on scalar operand %q", object.noun.rawBytes)
+	}
+	for _, adjective := range object.adjectives {
+		if !adjective.isPossessive() {
+			return lerrors.Unsupported.Errorf("unsupported scalar modifier %q", adjective.rawBytes)
+		}
+	}
+	return nil
+}
+
+// Fold only immutable Text. Preserve the expression for runtime assignments,
+// including references to conditionally declared values behind aliases.
+func (c *Compilation) bindText(value *entry, object *objectGram) error {
+	input, err := object.textOperand()
+	if err != nil {
+		return err
+	}
+	if err := input.checkScalar(); err != nil {
+		return err
+	}
+	if input.noun.binding != nil {
+		rec, err := c.resolver().reference(input.noun)
+		if err != nil {
+			return err
+		}
+		if source := c.Semantics.Declarations[rec]; source != nil && len(source.sGram.predicate.conditionals) != 0 {
+			value.Runtime = &runtimeReference{Expression: object}
+			return nil
+		}
+	}
+	if input != object && input.noun.mem.Runtime == nil {
+		if input.noun.tType != "primitive.text" {
+			return lerrors.TypeMismatch.Errorf("Text construction requires Text")
+		}
+		value.bindFrom(input.noun.mem)
+	}
+	return nil
+}
+
 func runtimeObjectKind(object *objectGram) (valueType, bool, error) {
 	if object == nil || object.noun == nil {
 		return valueInvalid, false, nil

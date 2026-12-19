@@ -8,7 +8,7 @@ compiler diagnosis and word authoring/review for vocabulary design.
 Core loads directly from `builtins/<language>/core.l`. The bundled dictionary
 registry is empty. Preserve selected-provider isolation and source ownership;
 do not restore Storage, prelude or other removed libraries to satisfy old tests.
-The current CLI build boundary is one standalone App using core Print.
+The CLI builds one standalone App with core Print and [typed Functions](../docs/spec/applicational-types.md#functions-properties-and-operations).
 
 ## Frontend boundaries
 
@@ -24,8 +24,10 @@ Keep lexical POS, inflection role, storage category and value type distinct.
 Enforce the [complete-family contract](../docs/spec/definitions.md#inflection-declarations)
 and [authored-name/alias rules](../docs/spec/names-and-scope.md#possessives-and-member-lookup)
 at source registration and binding, including private, core and imported declarations.
-Trace Function-value storage separately from newly named invocation verbs. Validate
-alias inheritance against the canonical root and selected role through every chain.
+Distinguish reference storage from calls. Check the caller's verb family before
+following aliases, including actor construction. Resolve private Invoke from the
+selected core by Callable/Atoms roles. Keep each action step separate and
+consume all declared Function outputs in order.
 Preserve configured JSON grammar, literal/native/template bytes and internal identities;
 do not add spelling-specific exceptions or source rewrites.
 Preserve original spans, source order, literal bytes, typed origins and paragraph

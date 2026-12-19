@@ -197,8 +197,12 @@ func (c *Compilation) publishRegistration(stmt *lStatement, prepared statementRe
 		c.Semantics.Descriptors[descriptor.Record] = descriptor
 	}
 	for index, function := range prepared.functions {
-		if function.Native && function.Constructor.Name == "" {
-			function.Constructor.Name = sourceModuleName(strings.ToLower(function.Record.ID))
+		if function.Constructor.Name == "" {
+			name := strings.ToLower(function.Record.ID)
+			if name == "main" && !function.Native {
+				name = "__l_name_main"
+			}
+			function.Constructor.Name = sourceModuleName(name)
 		}
 		function.Record.function = function
 		c.Semantics.Returns[returns[index]] = true

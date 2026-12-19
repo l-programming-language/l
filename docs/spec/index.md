@@ -1,6 +1,6 @@
 # L Language Specification
 
-This reference describes retained source syntax and compiler contracts. The current executable boundary is one standalone App with core Print accepting Text. The standard libraries and Runtime have been removed; configured grammar or a native template does not make their former behavior available.
+This reference describes source syntax and compiler contracts. One standalone App can call [typed Functions](applicational-types.md#functions-properties-and-operations) and print Text. Standard libraries and Runtime are absent.
 
 ## Scope and conformance
 

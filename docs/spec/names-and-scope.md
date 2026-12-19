@@ -10,33 +10,13 @@ Quoted labels declare names. Grammar and resolved values determine whether a dec
 
 Four spaces before a paragraph's first code line open a private scope. A physical blank line outside comments or literals ends it. Parent bindings remain visible unless shadowed; private sibling bindings do not.
 
-Public/Publicly publish the selected declaration into its source unit's root without exposing other private members or changing canonical identity.
-
-### Public
-
-[Public in the Word Glossary](../reference/word-glossary.md#word-builtin-public).
-
-### Publicly
-
-[Publicly in the Word Glossary](../reference/word-glossary.md#word-builtin-publicly).
+<a id="public"></a>[Public](../reference/word-glossary.md#word-builtin-public) and <a id="publicly"></a>[Publicly](../reference/word-glossary.md#word-builtin-publicly) publish the selected declaration into its source unit's root without exposing other private members or changing canonical identity.
 
 ## Pronouns
 
-It, this and that bind the last subject defined in their original paragraph. Mentioning an operand does not change the subject. A new paragraph has no inherited antecedent. In the [basic program](../guide/first-program.md), `The App` selects the App just created.
+<a id="it"></a>[It](../reference/word-glossary.md#word-grammar-word-it), <a id="this"></a>[this](../reference/word-glossary.md#word-grammar-word-this) and <a id="that"></a>[that](../reference/word-glossary.md#word-grammar-word-that) bind the last subject defined in their original paragraph. Mentioning an operand does not change the subject. A new paragraph has no inherited antecedent. In the [basic program](../guide/first-program.md), `The App` selects the App just created.
 
 A source action can bind a pronoun to its typed argument. Imported occurrences retain their own paragraph provenance rather than replacing the caller's antecedent.
-
-### It
-
-[It in the Word Glossary](../reference/word-glossary.md#word-grammar-word-it).
-
-### This
-
-[This in the Word Glossary](../reference/word-glossary.md#word-grammar-word-this).
-
-### That
-
-[That in the Word Glossary](../reference/word-glossary.md#word-grammar-word-that).
 
 ## Possessives and member lookup
 
@@ -48,7 +28,7 @@ An alias retains its target's identity, members, signature and descriptor applic
 
 A lexical alias may inherit forms only when it removes qualification and retains the unchanged canonical root of an already complete, validated family. For example, selecting a qualified Print root under the unqualified name Print can retain that family. A renamed alias must declare the complete family for its role. An alias selected from an actor form needs an explicit noun family, even when the alias keeps the actor's spelling. Alias chains are checked against the canonical family and selected role, so an intermediate alias cannot turn a rename or actor selection into qualification removal.
 
-These rules apply to import aliases and local lexical aliases. They do not require inflections on ordinary value bindings. A Function value can be stored or forwarded under one value label; creating a new invocation name requires the [explicit verb family](definitions.md#declaration-roles-and-identity).
+These rules apply to imports and local aliases. Check the caller's binding before following its target. For a zero-input Function Read, `a New Reader` calls Read through its declared actor. `Use Reader as "Task|-s|-like|-ing".` gives Task a noun family, so `a New Task` cannot call Read. The declaration `Use Read as "Fetch|-es|-ed|-ing|-er".` permits calls through Fetch or Fetcher. A single label can still hold or forward a reference.
 
 ## Evaluation and definite assignment
 

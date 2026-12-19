@@ -1,6 +1,6 @@
 # Define vocabulary and behavior
 
-Give each word a coherent meaning and explicit inputs, results and effects. This is compiler and source-authoring guidance; the supported executable remains one standalone App with core Print.
+Give each word a coherent meaning and explicit inputs, results and effects.
 
 ## Compose a source action
 
@@ -8,11 +8,15 @@ Give each word a coherent meaning and explicit inputs, results and effects. This
 
 Pipe-delimited labels declare the family's actual forms. Nouns require four forms and verbs require five, including source actions and named Function invocations. `"Print|-s|-ed|-ing|-er"` gives Print, Prints, Printed, Printing and Printer. Expand every suffix and ensure at least one derived form differs from the root case-insensitively. Missing, empty, malformed, surplus or all-identical families reject. See the [complete-family contract](../spec/definitions.md#inflection-declarations) and [inflection rules](../spec/lexical-structure.md#vocabulary-and-inflection).
 
-## Give a result-bearing operation a Function
+## Call a Function
 
-A Function provides an explicit typed callable boundary and Return. A source action expands a composition, while a Process supplies a body to another composition. Choose the form according to the meaning and dataflow. Do not imply capture or runtime support merely because a callable record exists.
+<a id="give-a-result-bearing-operation-a-function"></a>
 
-Declare the five forms when naming a Function invocation. Storing or forwarding an existing Function value under a single value label does not create a new invocation name. Ordinary values, parameter and result labels, and non-callable App names keep single labels.
+<!-- example:greet -->
+
+The indented paragraph declares Greet once. Its body runs only when called. The App uses the active form Greets twice, so the program prints Ada and Bea on separate lines. Each call passes one Text to the same Function. Print expands inside that Function.
+
+Greet declares No Outputs. For a Function that returns a value, bind the result, pass it on or return it. See [result lists and Function parameters](../spec/applicational-types.md#functions-properties-and-operations) and the [actor form](native-definitions.md#apply-a-selected-native-function).
 
 ## Organize words by meaning and grammatical role
 

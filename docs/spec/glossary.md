@@ -36,7 +36,7 @@ For these terms in actual L, read the [annotated basic program](grammar.md#read-
 | Main | Canonical builtin descriptor selecting the bounded runnable entry construction |
 | Basic | Builtin descriptor composing an App around a Main Service |
 | Process | Source-defined composition of supplied operation/body syllables |
-| Function | Source-defined callable composition, distinct from native Func metadata |
+| Function | Typed verb with a Process body and a declared result contract |
 
 The [App example](applicational-types.md#create-and-execute-an-app) constructs Basic and prints Text directly. Runtime orchestration, invocation capture and continuations are unavailable; see [execution](execution.md).
 

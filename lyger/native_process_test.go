@@ -1,12 +1,8 @@
 package Lyger
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
-
-	nativetest "github.com/l-programming-language/l/internal/testsupport/native"
-	Logiceme "github.com/l-programming-language/l/logiceme"
 )
 
 const processPatternSource = "Define \"Dispatch|-es|-ed|-ing|-er\" to `<DEF>BOG^GI{|Key: ~<@Value@>~|}^(<@Payloadcase@>*<@Vacancy@>)<DEF>`.\n" +
@@ -58,25 +54,7 @@ func TestTypedProcessInputRejectsDoubleMove(t *testing.T) {
 func requireProcessNativeRejection(t *testing.T, source, diagnosticFragment string) {
 	t.Helper()
 	c := compileDefinitionSource(t, source, "process-input.l")
-	aml, err := c.ComposeLibrary("Exercise", "process_input")
-	if err != nil {
-		t.Fatal(err)
-	}
-	bundle, err := Logiceme.NewLogicemeService(c.Gram.resources).Evaluate(aml)
-	if err != nil {
-		t.Fatal(err)
-	}
-	files := make(map[string][]byte)
-	for index, name := range bundle.MapArrays[0] {
-		files[strings.TrimPrefix(name, "/")] = bundle.ByteArrays[0][index]
-	}
-	files["observe.rs"] = []byte(`pub fn fallback()->String{String::new()}pub fn consume(_:String){}#[path="src/process_input.rs"]mod generated;fn main(){let _=generated::exercise(None);}`)
-	directory := nativetest.Materialize(t, files)
-	tools := nativetest.Toolchain(t)
-	_, diagnostic, err := nativetest.BuildPrerequisite.Run(t, tools.Rustc, directory, nativetest.CleanEnvironment(tools.Rustc), "--edition=2024", "observe.rs", "-o", filepath.Join(directory, "observe"))
-	if err == nil || !strings.Contains(string(diagnostic), diagnosticFragment) {
-		t.Fatalf("typed Process lost native checking: %v: %s", err, diagnostic)
-	}
+	checkNativeLibrary(t, c, "Exercise", "process_input", `pub fn fallback()->String{String::new()}pub fn consume(_:String){}#[path="src/process_input.rs"]mod generated;fn main(){let _=generated::exercise(None);}`, diagnosticFragment)
 }
 
 func TestStructuredProcessBindingArity(t *testing.T) {

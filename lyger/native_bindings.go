@@ -25,6 +25,7 @@ func bindDefinitionResult(name, value DefinitionArgument) (DefinitionInstance, e
 		span = original.Span
 	}
 	value, before := value.boundResult()
+	name.callable = value.callable
 	expression := "OB{|Key: ~<@Name|Label@>~, Value: ~<@Value@>~|}"
 	if value.Definition != nil {
 		form, err := definitionValueBindingForm(*value.Definition)
@@ -48,31 +49,13 @@ func bindDefinitionResult(name, value DefinitionArgument) (DefinitionInstance, e
 // Inspect the AML root, not rendered source. Sibling statements and declarations
 // do not acquire an implicit last value. The backend validates child roles.
 func definitionValueBindingForm(instance DefinitionInstance) (string, error) {
-	expression, err := normalizeDefinitionGroups(instance.Expression)
+	expression, siblings, err := normalizeDefinitionGroups(instance.Expression)
 	if err != nil {
 		return "", err
 	}
 	expression = strings.TrimSpace(expression)
-	depth := 0
-	for i := 0; i < len(expression); i++ {
-		if strings.HasPrefix(expression[i:], "{|") {
-			end, err := definitionMetadataEnd(expression, i)
-			if err != nil {
-				return "", err
-			}
-			i = end + 1
-			continue
-		}
-		switch expression[i] {
-		case '(':
-			depth++
-		case ')':
-			depth--
-		case '*':
-			if depth == 0 {
-				return "", lerrors.TypeMismatch.Errorf("composition requires an explicit result binding")
-			}
-		}
+	if siblings {
+		return "", lerrors.TypeMismatch.Errorf("composition requires an explicit result binding")
 	}
 	end := 0
 	for end < len(expression) && expression[end] >= 'A' && expression[end] <= 'Z' {

@@ -57,7 +57,7 @@ func TestDefinitionLifetimeFraming(t *testing.T) {
 		t.Fatalf("lifetime field framing: %#v, %v", got, err)
 	}
 	for _, malformed := range []string{`E{|Statement: ~r##"unterminated"#~|}`, `E{|Statement: ~"unterminated~|}`} {
-		if _, err := normalizeDefinitionFunctions(malformed); err == nil || !errors.Is(err, lerrors.Syntax) {
+		if _, _, err := normalizeDefinitionGroups(malformed); err == nil || !errors.Is(err, lerrors.Syntax) {
 			t.Errorf("missing classified unterminated literal: %q: %v", malformed, err)
 		}
 	}

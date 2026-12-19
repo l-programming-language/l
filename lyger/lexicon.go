@@ -115,15 +115,12 @@ func (t *token) getCase() string {
 
 // getPOS parses part of speech from tType
 func (t *token) getPOS(trim bool) string {
-	if t.tType == "primitive.unknown" {
-		return "unknown"
-	}
-	if t.tType == "nouns.NotFound.possessive" {
+	if t.tType == "primitive.unknown" || t.tType == "nouns.NotFound.possessive" {
 		return "unknown"
 	}
 	rawPOS, _, _ := strings.Cut(t.tType, ".")
 	if trim {
-		return trimSuffix(rawPOS, "s")
+		return strings.TrimSuffix(rawPOS, "s")
 	}
 	return rawPOS
 }

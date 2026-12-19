@@ -98,49 +98,43 @@ func (s registrationSite) declaration() (extractedDeclaration, error) {
 	return extracted, nil
 }
 
-// Clauses nested in a value or directive still have their own modifier scope.
-// The singular object field aliases objects[0]; visit each clause only once.
-func nestedDeclarationClauses(subject *subjectGram, object *objectGram, objects []*objectGram, phrase *phraseGram) []*clauseGram {
+// Clauses nested in a value or directive own their modifiers. Visit each
+// operand once, even when a singular field also aliases the first object.
+func (s registrationSite) nestedClauses() []*clauseGram {
 	var clauses []*clauseGram
-	seen := make(map[*clauseGram]bool)
-	add := func(clause *clauseGram) {
-		if clause != nil && !seen[clause] {
-			seen[clause] = true
-			clauses = append(clauses, clause)
-		}
-	}
 	var visitPhrase func(*phraseGram)
 	visitObject := func(object *objectGram) {
 		if object == nil {
 			return
 		}
-		add(object.clause)
+		if object.clause != nil {
+			clauses = append(clauses, object.clause)
+		}
 		visitPhrase(object.phrase)
 	}
 	visitPhrase = func(phrase *phraseGram) {
-		if phrase == nil {
-			return
+		for ; phrase != nil; phrase = phrase.phrase {
+			clauses = append(clauses, phrase.clauses...)
+			if phrase.subject != nil {
+				visitPhrase(phrase.subject.phrase)
+			}
+			for _, object := range phrase.orderedObjects() {
+				visitObject(object)
+			}
 		}
-		for _, clause := range phrase.clauses {
-			add(clause)
-		}
-		if phrase.subject != nil {
-			visitPhrase(phrase.subject.phrase)
-		}
-		visitObject(phrase.obj)
-		for _, object := range phrase.objects {
-			visitObject(object)
-		}
-		visitPhrase(phrase.phrase)
 	}
-	if subject != nil {
-		visitPhrase(subject.phrase)
-	}
-	visitObject(object)
-	for _, object := range objects {
+	for _, object := range s.clause.orderedObjects() {
 		visitObject(object)
 	}
-	visitPhrase(phrase)
+	if s.clause != nil {
+		visitPhrase(s.clause.phrase)
+	}
+	if s.subject != nil {
+		visitPhrase(s.subject.phrase)
+	}
+	if s.predicate != nil {
+		visitObject(s.predicate.obj)
+	}
 	return clauses
 }
 
@@ -153,17 +147,13 @@ func (sg *statementGram) walkRegistration(visit func(registrationSite, []*token,
 	var walk func(registrationSite, []*token, []*clauseGram, []*conditionalGram, bool) error
 	walk = func(site registrationSite, tokens []*token, clauses []*clauseGram, conditions []*conditionalGram, register bool) error {
 		direct := append([]*clauseGram(nil), clauses...)
-		var nested []*clauseGram
+		nested := site.nestedClauses()
 		if site.clause != nil {
-			clause := site.clause
-			direct = append(direct, clause.clauses...)
-			nested = append(nested, nestedDeclarationClauses(nil, clause.obj, clause.objects, clause.phrase)...)
+			direct = append(direct, site.clause.clauses...)
 		}
-		nested = append(nested, nestedDeclarationClauses(site.subject, nil, nil, nil)...)
 		if site.predicate != nil {
 			direct = append(direct, site.predicate.clauses...)
 			conditions = append(conditions, site.predicate.conditionals...)
-			nested = append(nested, nestedDeclarationClauses(nil, site.predicate.obj, nil, nil)...)
 		}
 		var supplemental []registrationSite
 		parameters := make(map[*subjectGram]bool)
@@ -191,14 +181,8 @@ func (sg *statementGram) walkRegistration(visit func(registrationSite, []*token,
 			for _, object := range site.clause.orderedObjects() {
 				signatures(object)
 			}
-		}
-		if site.clause != nil && site.clause.verb != nil && site.clause.verb.binding != nil && site.clause.verb.binding.Record.isFunction() {
-			for _, phrase := range site.clause.phrases {
-				if phrase.gType == "phrase.results" {
-					for _, result := range phrase.subjects {
-						supplemental = append(supplemental, registrationSite{subject: result, resultOf: site.clause})
-					}
-				}
+			for _, result := range site.clause.resultLabels() {
+				supplemental = append(supplemental, registrationSite{subject: result, resultOf: site.clause})
 			}
 		}
 		own := tokens
@@ -247,6 +231,22 @@ func (sg *statementGram) walkRegistration(visit func(registrationSite, []*token,
 func (sg *statementGram) registrationSites() ([]registrationSite, error) {
 	var sites []registrationSite
 	err := sg.walkRegistration(func(site registrationSite, own []*token, register bool) error {
+		// A directive owns its modifiers even when expansion is deferred.
+		// Conditions and descriptor alternatives have separate semantics.
+		if clause := site.clause; clause != nil {
+			for _, adverb := range clause.adverbs {
+				if adverb.getPOS(true) == "adverb" && adverb.tType != "adverbs.progression.root" && !adverb.hasRole("adverb", publicVisibilityRole) {
+					return lerrors.Unsupported.Errorf("unsupported action modifier %q", adverb.rawBytes)
+				}
+			}
+		}
+		if !site.isDescriptor() {
+			for _, tok := range own {
+				if tok.hasRole("conjunction", "exclusive") {
+					return lerrors.Unsupported.Errorf("alternative actions or operands are unsupported")
+				}
+			}
+		}
 		if !register {
 			return nil
 		}

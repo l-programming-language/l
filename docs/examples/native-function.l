@@ -2,4 +2,4 @@
 Return Value.
 
     Publicly create "Exercise|-s|-d|--ing|-r" as a Generic `exercise` Function with No Inputs and Outputs of `f64`.
-Return a New Invoker of Read and 7.
+Return a New Reader of 7.

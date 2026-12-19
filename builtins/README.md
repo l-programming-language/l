@@ -37,11 +37,10 @@ IO, Formatting and Runtime have been removed for reconstruction in L; their
 former words and generated/native support are not available.
 
 Native source definitions bind typed operands through existing AML fields.
-Source-level recognition alone does not establish executable support. The
-[current build boundary](../docs/cli-build.md) is a standalone App with core
-Print. Existing process-operation `.def` resources remain compiler inputs but
-cannot execute without a future L-owned Runtime. Their presence does not widen
-that boundary or authorize a hardcoded substitute.
+The [current build boundary](../docs/cli-build.md) covers one standalone App
+with typed Functions and core Print. The compiler selects the private core call
+definition for KY. Process-operation `.def` resources remain compiler inputs
+but cannot execute without a future L-owned Runtime.
 
 ## Verified compositions
 
@@ -166,8 +165,9 @@ Declaring a lifetime does not imply that callers may explicitly supply it: the
 native suite retains E0794 for a late-bound function lifetime. Empty generic
 structs retain their declared fields exactly and may receive E0392 for unused
 parameters. The compiler inserts no `PhantomData`. E0107 verifies that excess
-call arguments are not removed. No lifetime inference, cloning, borrowing,
-`'static`, capture policy, argument inference or implicit default is introduced.
+call arguments are not removed. Templates neither clone nor borrow operands and
+infer no lifetimes, arguments, default values or capture policy. [Lyger](../docs/architecture.md#application-structure-and-execution)
+supplies the borrow lifetimes for L Text signatures.
 
 The four assets use conditional suffixes, explicit forwarding and Inputs
 declarations. Preparation installs canonical

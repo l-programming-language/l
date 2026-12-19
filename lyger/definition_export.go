@@ -25,32 +25,26 @@ func (c *Compilation) exportedRecord(name string) (*record, error) {
 	if c.Error != nil {
 		return nil, c.Error
 	}
-	path := strings.Split(name, ".")
-	binding, _, err := c.Scope.Root.lookupLocal([]byte(path[0]))
-	if err != nil {
-		return nil, err
-	}
-	if binding == nil {
+	rec, err := c.localDefinition(c.Scope.Root, strings.Split(name, "."))
+	if err == nil && rec == nil {
 		return nil, lerrors.UnresolvedReference.Errorf("definition %s is not exported", name)
 	}
-	rec, err := canonicalRecord(binding.Record, c.Semantics.Aliases)
-	if err != nil {
+	return rec, err
+}
+
+// The unit owns the root. Each later name is resolved only on its owner.
+func (c *Compilation) localDefinition(root *lexicalScope, path []string) (*record, error) {
+	binding, _, err := root.lookupLocal([]byte(path[0]))
+	for _, member := range path[1:] {
+		if err != nil || binding == nil {
+			return nil, err
+		}
+		binding, _, err = c.resolver().lookupMember(binding.Record, []byte(member))
+	}
+	if err != nil || binding == nil {
 		return nil, err
 	}
-	for _, member := range path[1:] {
-		binding, _, err = c.resolver().lookupMember(rec, []byte(member))
-		if err != nil {
-			return nil, err
-		}
-		if binding == nil {
-			return nil, lerrors.UnresolvedReference.Errorf("definition %s is not exported", name)
-		}
-		rec, err = canonicalRecord(binding.Record, c.Semantics.Aliases)
-		if err != nil {
-			return nil, err
-		}
-	}
-	return rec, nil
+	return canonicalRecord(binding.Record, c.Semantics.Aliases)
 }
 
 func (c *Compilation) composeExport(rec *record) (DefinitionInstance, error) {
@@ -58,7 +52,7 @@ func (c *Compilation) composeExport(rec *record) (DefinitionInstance, error) {
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
-	if function := rec.function; function != nil && function.Native {
+	if function := rec.function; function != nil {
 		return c.functionDefinition(function, make(map[*record]bool), nil)
 	}
 	bound, err := c.instantiateCall(rec, nil, make(map[*record]bool))

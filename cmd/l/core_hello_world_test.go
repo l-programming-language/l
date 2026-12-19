@@ -21,11 +21,55 @@ import (
 )
 
 func TestCoreHelloWorld(t *testing.T) {
+	greet, err := os.ReadFile("../../demo/greet/main.l")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, test := range []struct{ name, source, output string }{
+		{"natural", string(greet), "Ada\nBea\n"},
+		{"wrapper", strings.ReplaceAll(strings.Replace(string(greet), "Create \"Demo", "Create \"Relay|-s|-ed|-ing|-er\" for Greeting any Text.\nCreate \"Demo", 1), "App Greets", "App Relays"), "Ada\nBea\n"},
+		{"callback", `    Publicly create "Echo|-es|-ed|-ing|-er" as a New Function with Inputs of "Value" as Text and Outputs of Text.
+Return Value.
+
+    Publicly create "Apply|--ies|--ied|-ing|--ier" as a New Function with Inputs of "Replay|-s|-ed|-ing|-er" as Echo and "Message" as Text and No Outputs.
+Replay Message as "Nested".
+Print Nested.
+
+    Publicly create "Pair|-s|-ed|-ing|-er" as a New Function with No Inputs and Outputs of Text and Number.
+Print ` + "`once`" + `.
+Return ` + "`done`" + ` and 7.
+
+    Publicly create "Select|-s|-ed|-ing|-or" as a New Function with No Inputs and Outputs of Echo.
+Return Echo.
+
+    Publicly create "Deliver|-s|-ed|-ing|-er" as a New Function with Inputs of "Message" as Text and No Outputs.
+Echo a New Echoer of Message as "Reply".
+Apply a New Selector and Reply.
+
+Use Echo as "Reflect|-s|-ed|-ing|-or".
+Create "Demo" as a New Basic App.
+The App Pairs as "Reply" and "Count".
+Demo Selects as "Relay|-s|-ed|-ing|-er".
+Demo Relays Reply as "Forwarded".
+Demo Applies Reflect and Forwarded.
+Demo Applies a New Selector and Reply.
+Demo Prints a New Echoer of Reply.
+Demo Echoes a New Echoer of Reply as "Again".
+Demo Delivers Again.
+`, "once\ndone\ndone\ndone\ndone\n"},
 		{"active-overlap", "Create \"Fold|-|-ed|-ing|-er\" for Printing any Text.\nCreate \"Overlap\" as a New Basic App.\nOverlap Fold `first`.\nThe App Fold `second`.\n", "first\nsecond\n"},
 		{"literal", "Create \"Hello\" as a New Basic App.\nThe App Prints `Hello World!`.\n", "Hello World!\n"},
 		{"binding", "\"message\" is `Rain, \"quoted\" snow 雪!`.\nCreate \"Weather\" as a New Basic App.\nThe App Prints message.\n", "Rain, \"quoted\" snow 雪!\n"},
 		{"ordered", "Create \"Lines\" as a New Basic App.\nThe App Prints `first` and then Prints `second`.\n", "first\nsecond\n"},
+		{"constructed-text", "Create \"Relay|-s|-ed|-ing|-er\" for Printing a New Text of any Text.\n" +
+			"Use Print as \"Display|-s|-ed|-ing|-er\".\nCreate \"Lines\" as a New Basic App.\n" +
+			"Lines Prints a New Text of `  snow 雪*\nsecond line  ` and then Displays a New Text of ``.\n" +
+			"Lines Relays a New Text of a New Text of `nested`.\n", "  snow 雪*\nsecond line  \n\nnested\n"},
+		{"declared-text", "Define \"first\" as a New Text of `  \\\\雪  `.\nUse first as \"copy\".\n" +
+			"\"second\" is a New Text of copy.\nCreate \"Lines\" as a New Basic App.\n" +
+			"Lines Prints second and then Prints a New Text of copy.\n", "  \\\\雪  \n  \\\\雪  \n"},
+		{"borrowed-text", "    Publicly create \"Relay|-s|-ed|-ing|-er\" as a Generic `relay` Function with Inputs of \"Message\" as `&str` and No Outputs.\n" +
+			"Print a New Text of Message.\n\nCreate \"Lines\" as a New Basic App.\nLines Relays `borrowed 雪`.\n", "borrowed 雪\n"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			directory := t.TempDir()
@@ -89,7 +133,16 @@ func assertCoreBundle(t *testing.T, generated *generatedProgram) {
 
 func TestCoreHelloWorldRejectsRuntimeEffects(t *testing.T) {
 	for _, action := range []string{
-		"Build Hello.", "Run Hello.", "Stop Hello.", "Await Hello.", "Execute Hello.",
+		"Build Hello.", "Run Hello.", "Stop Hello.", "Await Hello.", "Start Hello.", "Execute Hello.",
+		"Hello Prints a New Text from Hello's Output.", "Hello Prints a New Text of Hello's Output.",
+		"Hello Prints Text from Hello's Output.", "Hello Prints No Text.", "Hello Prints No `hidden`.",
+		"Hello Not Prints `hidden`.", "Hello is Not Printed `hidden`.", "Hello Less Prints `hidden`.",
+		"Hello Prints `left` or Prints `right`.", "Hello Prints `left` and then Not Prints `right`.",
+		"Use Print as \"Display|-s|-ed|-ing|-er\".\nHello Not Displays `hidden`.",
+		"Create \"Relay|-s|-ed|-ing|-er\" for Not Printing any Text.\nHello Relays `hidden`.",
+		"Create \"Relay|-s|-ed|-ing|-er\" for Printing any Text or then Printing it.\nHello Relays `hidden`.",
+		"Create \"Relay|-s|-ed|-ing|-er\" for Printing any Text.\nHello Relays a New Text from Hello's Output.",
+		"Create \"Relay|-s|-ed|-ing|-er\" for Printing any Text from Hello's Output.\nHello Relays `hidden`.",
 		"Show Hello's Output.", "Show `outside`.", "Exit.",
 		"Create \"Second\" as a New Basic App.\nThe App Prints `second`.",
 	} {

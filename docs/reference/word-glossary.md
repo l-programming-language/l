@@ -5,17 +5,13 @@ tableOfContents:
 
 # Word Glossary
 
-This catalog covers configured grammar and the declarations retained in core.
-Only one standalone App with a Text Print body is the supported executable
-boundary. A configured spelling or retained native template does not establish
-runtime support. Storage, IO, Formatting and Runtime are not bundled.
+This catalog covers configured grammar and externally addressable core declarations.
+One standalone App can use typed Functions and Print. Storage, IO, Formatting and Runtime are not bundled.
 
 [Native Words](words.md) indexes these meanings. Internal dotted identities in
 metadata are not authored L syntax; use grammatical possessives in source.
 
-Source definitions below are inspected declarations. They are not execution
-certificates. See the [first program](../guide/first-program.md) for the supported
-complete example.
+These definitions document declarations. For complete programs, see [Hello World](../guide/first-program.md) and [Greet](../guide/definitions.md#call-a-function).
 
 ## A
 
@@ -75,7 +71,7 @@ Declare a variable argument or nominal target in a supported source signature or
 
 <!-- word:type:app -->
 
-Own the source composition of one standalone executable. The supported body uses core Print with Text.
+Own the source composition of one standalone executable, including Print and Function calls.
 
 <!-- word-definition:type:app -->
 
@@ -209,16 +205,6 @@ Name the implementation attached to a constructed element or lexical word.
 
 <!-- word-definition:type:definition -->
 
-## Delegate
-
-<a id="word-builtin-delegate"></a>
-
-<!-- word:builtin:delegate -->
-
-Call an explicitly selected native target without supplying an argument list.
-
-<!-- word-definition:builtin:delegate -->
-
 ## Describe
 
 <a id="word-builtin-describe"></a>
@@ -337,11 +323,13 @@ Select the source of an import or a checked typed value read.
 
 <!-- word:builtin:function -->
 
-Declare a Function source template with typed inputs and outputs. The retained core template does not provide the removed runtime callable machinery.
+Define a verb with typed inputs, outputs and a Process body that runs when called.
 
 <!-- word-definition:builtin:function -->
 
-Function owns its selected [Return](#functionreturn) definition. The root [Invoke](#word-builtin-invoke) verb applies a checked native-backed source Function and is not a Function member. See [Function construction and ownership](../spec/definitions.md#process-function-and-return).
+In [Greet](../guide/definitions.md#call-a-function), the App uses Greets twice. The same Function receives a different message each time. A [named call](../spec/applicational-types.md#functions-properties-and-operations) requires a complete verb family. Consume each declared output or use No Outputs for a standalone action.
+
+**Partial support.** Text, finite Number, Truth and noncapturing typed Function parameters can be used in a Basic App. Execution requiring captured environments remains unavailable.
 
 ## Generic
 
@@ -422,24 +410,6 @@ Identify the destination of a supported insertion or update.
 Name an ordered Function parameter or a typed binding supplied to a structured Process.
 
 <!-- word-definition:builtin:input -->
-
-## Invoke
-
-<a id="word-builtin-invoke"></a>
-
-<!-- word:builtin:invoke -->
-
-Apply a selected native-backed source Function to its ordered argument atoms through the core native call template.
-
-<!-- word-definition:builtin:invoke -->
-
-**Usage:** Core loads this root verb without an import. In native authoring, the first operand selects a [Callable](../spec/definitions.md#typed-slots), and the remaining operands supply its checked argument count, including zero arguments. The selected binding must carry its own complete verb family and resolve to a native-backed source Function. A complete verb alias or copy qualifies. A single value label, noun alias, Text containing a native name or path, and an ordinary runtime Function value do not.
-
-**Example:** The [native invocation fragment](../guide/native-definitions.md#apply-a-selected-native-function) uses the actor form Invoker inside a native-backed Function body, with one argument and a returned result.
-
-**Behavior:** Callable and the following terminal Atoms slot are paired by their roles and order. Their labels do not select behavior. Target selection preserves canonical source ownership, and arguments bind once in source order. The action form executes the call and discards its result; the actor form Invoker supplies the result as an expression. This native-authoring operation supplies no runtime callbacks, lifecycle or capture support.
-
-**Compose with:** [Function](#word-builtin-function) supplies the selected callable's signature and body. [Function's Return](#functionreturn) remains constructor-specific and returns from that selected Function.
 
 ## Is
 
@@ -665,15 +635,19 @@ Write Text followed by exactly one newline through the core native output call.
 
 <!-- example:basic -->
 
+Print also accepts a Text parameter inside a [Function](#function). Negated Print, No Text and alternative actions joined by Or reject. See [sequencing](../spec/control-flow.md#sequencing-and-evaluation-order).
+
 ## Process
 
 <a id="word-builtin-process"></a>
 
 <!-- word:builtin:process -->
 
-Compose an ordered source body from existing instantiated definition expressions.
+Compose an ordered body of statements, including calls inside a [Function](#function).
 
 <!-- word-definition:builtin:process -->
+
+**Partial support.** [Process inputs](../spec/definitions.md#process-function-and-return) bind within their body. A Process has no callable outputs or runtime capture support.
 
 ## Public
 
@@ -723,11 +697,11 @@ Provide the retained native Arc clone template. The declaration does not restore
 
 <!-- word:builtin:function.return -->
 
-Provide the retained native return template for a selected Function definition. This declaration alone does not establish executable runtime Function support.
+Return the declared results from the enclosing Function in order.
 
 <!-- word-definition:builtin:function.return -->
 
-Return belongs to the selected Function constructor and binds after its source results are checked. The root [Invoke](#word-builtin-invoke) verb has separate ownership and does not change that return contract.
+**Partial support.** Return checks the [declared outputs](../spec/applicational-types.md#functions-properties-and-operations) of the selected Function, including through expanded actions. See [Exercise](../guide/native-definitions.md#apply-a-selected-native-function) for a returned call. Execution with runtime captures remains unavailable.
 
 ## Run
 
@@ -795,9 +769,11 @@ Recognize a configured reductive action without a general supported removal inst
 
 <!-- word:type:text -->
 
-Name a Text literal or typed Text binding. Core Print accepts Text and writes its bytes followed by one newline.
+Name a Text literal or typed Text binding. Core Print appends one newline.
 
 <!-- word-definition:type:text -->
+
+**Partial support.** [Static construction](../spec/values.md#text) preserves one Text operand's bytes, including empty Text. Conversions and runtime Output reads reject.
 
 ## Than
 

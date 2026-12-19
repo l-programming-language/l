@@ -324,6 +324,8 @@ test('rendered source preserves L, shell, Rust and literal AML', async ({ page }
   }));
   for (const [route, fixture, start, end] of [
     ['/docs/spec/definitions/', '../builtins/eng/core.l', 2, 5],
+    ['/docs/guide/definitions/', '../demo/greet/main.l', 0, undefined],
+    ['/docs/guide/native-definitions/', '../docs/examples/native-function.l', 0, undefined],
     ['/docs/guide/first-program/', '../demo/basic/main.l', 0, undefined],
   ] as const) {
     await page.goto(route);

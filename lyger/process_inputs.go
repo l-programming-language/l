@@ -268,24 +268,7 @@ func (c *Compilation) annotateProcessInputs(body DefinitionInstance, inputs []De
 	if len(annotations) == 0 {
 		return body, nil
 	}
-	steps := append([]DefinitionInstance(nil), annotations...)
-	for _, step := range definitionSteps(body) {
-		steps = appendDefinitionSequence(steps, step)
-	}
-	expressions := make([]string, len(steps))
-	for index, step := range steps {
-		expressions[index] = step.Expression
-	}
-	var bindings []DefinitionBinding
-	var dependencies []DefinitionInstance
-	for _, annotation := range annotations {
-		bindings = append(bindings, annotation.Bindings...)
-		dependencies = append(dependencies, annotation.Dependencies...)
-	}
-	body.Bindings = append(bindings, body.Bindings...)
-	body.Dependencies = append(dependencies, body.Dependencies...)
-	body.Expression, body.sequence, body.before = strings.Join(expressions, "*"), steps, nil
-	return body, nil
+	return composeDefinitionSequence(append(annotations, definitionSteps(body)...)), nil
 }
 
 func scopedDefinitionArguments(template *DefinitionTemplate, args []DefinitionArgument) ([]DefinitionArgument, error) {

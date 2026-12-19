@@ -1,6 +1,8 @@
 package Lyger
 
 import (
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/l-programming-language/l/lerrors"
@@ -64,6 +66,30 @@ func runtimeRecord(tok *token, typ runtimeTypeRef, statement *lStatement) (*reco
 	return rec, nil
 }
 
+func (clause *clauseGram) operands() []*objectGram {
+	args := clause.orderedObjects()
+	args = args[:len(args):len(args)]
+	add := func(values []*valueGram) {
+		for _, value := range values {
+			args = append(args, &objectGram{nominalGram: value.nominalGram})
+		}
+	}
+	add(clause.values)
+	for _, phrase := range clause.phrases {
+		add(phrase.values)
+	}
+	return args
+}
+
+func (clause *clauseGram) resultLabels() []*subjectGram {
+	for _, phrase := range clause.phrases {
+		if phrase.gType == "phrase.results" {
+			return phrase.subjects
+		}
+	}
+	return nil
+}
+
 func (c *Compilation) prepareFunctionSite(statement *lStatement, site registrationSite, prepared *statementRegistration) (bool, error) {
 	if site.parameter {
 		return true, nil
@@ -77,34 +103,33 @@ func (c *Compilation) prepareFunctionSite(statement *lStatement, site registrati
 		if rec == nil {
 			return true, lerrors.TypeMismatch.Errorf("invocation requires a source Function")
 		}
-		signature, err := recordRuntimeType(rec)
+		labels := call.resultLabels()
+		index := slices.Index(labels, site.subject)
+		count := 0
+		var result *record
+		if fn := rec.function; fn != nil && fn.Native {
+			count = len(fn.Constructor.Outputs)
+			result, err = nativeReferenceRecord(statement, site.subject.noun, "")
+		} else if rec.isFunction() && rec.runtimeType != nil {
+			outputs := rec.runtimeType.Outputs
+			count = len(outputs)
+			if count == len(labels) {
+				result, err = runtimeRecord(site.subject.noun, outputs[index], statement)
+			}
+		}
 		if err != nil {
 			return true, err
 		}
-		if signature.Kind != valueFunction {
-			return true, lerrors.TypeMismatch.Errorf("invocation requires a source Function")
+		if count != len(labels) {
+			return true, lerrors.TypeMismatch.Errorf("Function %s returns %d values, got %d result names", rec.ID, count, len(labels))
 		}
-		var labels []*subjectGram
-		for _, phrase := range call.phrases {
-			if phrase.gType == "phrase.results" {
-				labels = append(labels, phrase.subjects...)
+		for _, prior := range labels[:index] {
+			if strings.EqualFold(prior.noun.declarationRoot(), result.ID) {
+				return true, lerrors.DuplicateDeclaration.Errorf("duplicate declaration %s in Function results", result.ID)
 			}
 		}
-		if len(labels) != len(signature.Outputs) {
-			return true, lerrors.TypeMismatch.Errorf("Function %s returns %d values, got %d result names", rec.ID, len(signature.Outputs), len(labels))
-		}
-		for i, label := range labels {
-			if label != site.subject {
-				continue
-			}
-			result, err := runtimeRecord(label.noun, signature.Outputs[i], statement)
-			if err != nil {
-				return true, err
-			}
-			prepared.declarations = append(prepared.declarations, extractedDeclaration{Token: label.noun, Record: result})
-			return true, nil
-		}
-		return true, lerrors.Internal.Errorf("Function result has no ordered position")
+		prepared.declarations = append(prepared.declarations, extractedDeclaration{Token: site.subject.noun, Record: result})
+		return true, nil
 	}
 	object := site.valueObject()
 	if object == nil || object.noun == nil || object.noun.binding == nil || site.isDescriptor() {
@@ -193,6 +218,9 @@ func (c *Compilation) prepareFunctionSite(statement *lStatement, site registrati
 			if err != nil {
 				return true, err
 			}
+			if input.Type == "&str" {
+				parameter.definitionArgument.Kind = definitionArgText.String()
+			}
 			prepared.declarations = append(prepared.declarations, extractedDeclaration{Token: token, Record: parameter})
 		}
 		prepared.functions = append(prepared.functions, function)
@@ -201,7 +229,7 @@ func (c *Compilation) prepareFunctionSite(statement *lStatement, site registrati
 	value := initEntry("Function", storageApplicative)
 	value.Applicative.Function.Source = function
 	value.Runtime = &runtimeReference{Source: statement}
-	rec := &record{ID: strings.SplitN(strings.Trim(string(target.rawBytes), `"`), "|", 2)[0], Type: "applicative.function", Value: value, word: word}
+	rec := &record{ID: word.Root, Type: "applicative.function", Value: value, word: word}
 	function.Record = rec
 	prepared.declarations = append(prepared.declarations, extractedDeclaration{Token: target, Record: rec})
 	seen := make(map[string]bool)
@@ -240,13 +268,28 @@ func (c *Compilation) prepareFunctionSite(statement *lStatement, site registrati
 	}
 	signature := function.signature()
 	rec.runtimeType = &signature
+	node.signature = &signature
+	node.InputsDefined, node.OutputsDefined = true, true
+	inputs, outputs, lifetime := signature.nativeSignature("'a")
+	node.lifetime = lifetime
+	for i, input := range function.Inputs {
+		node.Inputs = append(node.Inputs, DefinitionProperty{Key: sourceModuleName(strings.ToLower(input.Record.ID)), Type: inputs[i]})
+	}
+	node.Outputs = outputs
 	prepared.functions = append(prepared.functions, function)
 	return true, nil
 }
 
 func (b *instructionBuilder) functionOperation(clause *clauseGram, ctx instructionContext, kind instructionKind) ([]*instruction, error) {
 	current := ctx.newInstruction(kind)
-	current.SourceToken = clause.verb
+	current.SourceToken, current.Application = clause.verb, clause
+	for _, object := range clause.operands() {
+		operand, err := b.objectValue(object, ctx)
+		if err != nil {
+			return nil, err
+		}
+		current.Arguments = append(current.Arguments, operand)
+	}
 	if kind == instructionReturn {
 		if ctx.function == nil {
 			return nil, lerrors.InvalidInput.Errorf("Return requires a Function activation")
@@ -259,24 +302,6 @@ func (b *instructionBuilder) functionOperation(clause *clauseGram, ctx instructi
 			return nil, lerrors.TypeMismatch.Errorf("Return belongs to a different Function constructor contract")
 		}
 		current.Function = ctx.function
-		for _, value := range clause.values {
-			operand, err := b.nominalValue(value.noun, value.tokens, ctx)
-			if err != nil {
-				return nil, err
-			}
-			current.Arguments = append(current.Arguments, operand)
-		}
-		// A Return authored in a source action retains ordinary object grammar;
-		// its formal objects resolve through the caller's scoped arguments.
-		if len(clause.values) == 0 {
-			for _, object := range clause.orderedObjects() {
-				operand, err := b.objectValue(object, ctx)
-				if err != nil {
-					return nil, err
-				}
-				current.Arguments = append(current.Arguments, operand)
-			}
-		}
 		if err := checkFunctionValues("Return", ctx.function.Outputs, current.Arguments); err != nil {
 			return nil, err
 		}
@@ -299,30 +324,12 @@ func (b *instructionBuilder) functionOperation(clause *clauseGram, ctx instructi
 		if signature.Kind != valueFunction {
 			return nil, lerrors.TypeMismatch.Errorf("invocation requires Function, got %s", signature.Kind)
 		}
-		for _, value := range clause.values {
-			operand, err := b.nominalValue(value.noun, value.tokens, ctx)
+		for _, label := range clause.resultLabels() {
+			result, err := b.tokenValue(label.noun, ctx)
 			if err != nil {
 				return nil, err
 			}
-			current.Arguments = append(current.Arguments, operand)
-		}
-		for _, phrase := range clause.phrases {
-			for _, value := range phrase.values {
-				operand, err := b.nominalValue(value.noun, value.tokens, ctx)
-				if err != nil {
-					return nil, err
-				}
-				current.Arguments = append(current.Arguments, operand)
-			}
-			if phrase.gType == "phrase.results" {
-				for _, label := range phrase.subjects {
-					result, err := b.tokenValue(label.noun, ctx)
-					if err != nil {
-						return nil, err
-					}
-					current.Results = append(current.Results, result)
-				}
-			}
+			current.Results = append(current.Results, result)
 		}
 		if err := checkFunctionValues("invocation", signature.Inputs, current.Arguments); err != nil {
 			return nil, err
@@ -493,15 +500,9 @@ func inferredSignatureCases(cases map[string]string) map[string]string {
 	return withoutGrammarCase(cases, "signature")
 }
 func withoutGrammarCase(cases map[string]string, excluded ...string) map[string]string {
-	result := make(map[string]string, len(cases))
-	for name, rule := range cases {
-		omit := false
-		for _, explicit := range excluded {
-			omit = omit || name == explicit
-		}
-		if !omit {
-			result[name] = rule
-		}
+	result := maps.Clone(cases)
+	for _, name := range excluded {
+		delete(result, name)
 	}
 	return result
 }

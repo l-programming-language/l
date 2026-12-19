@@ -7,7 +7,7 @@ this file adds the asset-specific boundaries.
 
 ## Source and asset ownership
 
-Only `eng/core.l` remains as authored builtin L. It loads directly and includes Print, composed through Process and a private single-call native output leaf. Storage and prelude are deleted; all standard-library authored/native/generated resources are deleted. Do not restore them or implement their policies in Go/Rust. The existing explicit embedding list selects only retained resources.
+Only `eng/core.l` remains as authored builtin L. It loads directly. Print uses Process and a private output leaf. The compiler selects private Invoke for checked Function calls through KY. Keep Return on the selected Function. Storage, prelude and standard libraries are absent. Do not restore them or implement their policies in Go/Rust.
 
 Core obeys the same [complete-family](../docs/spec/definitions.md#inflection-declarations)
 and [authored-name/alias](../docs/spec/names-and-scope.md#possessives-and-member-lookup)

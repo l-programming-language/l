@@ -15,9 +15,9 @@ type Compilation struct {
 	definitionTemporaries  []int
 	definitionReserved     map[string]bool
 	definitionStatements   int
-	definitionValues       map[*DefinitionInstance]bool
 	definitionDescriptors  map[*descriptorRule]bool
 	definitionReturn       sourceReturnContext
+	locals                 map[*record]DefinitionArgument
 	Gram                   *grammar
 	MainBytes              []byte
 	MainPath               string

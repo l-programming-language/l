@@ -16,7 +16,7 @@ Source-level lifecycle effects reject during the reset. Start and Execute remain
 
 ## Invocations and ordering
 
-The supported program runs its Print body directly. There is no enclosing invocation scheduler. The compiler must preserve source ordering and reject unsupported effects instead of dropping them.
+The App owns its ordered statements, including Print and [Function calls](applicational-types.md#functions-properties-and-operations). Declaring or passing a Function leaves its body untouched. Each call runs its own body. The compiler rejects unsupported effects instead of dropping them.
 
 ## Continuations and activation
 

@@ -1,8 +1,6 @@
 package Lyger
 
 import (
-	"strings"
-
 	"github.com/l-programming-language/l/lerrors"
 )
 
@@ -18,8 +16,7 @@ func (c *Compilation) directiveComposition(object *objectGram, inherited []Defin
 		body, err := c.composeInstructions(instructions, active, dynamic)
 		return body, false, err
 	}
-	var body DefinitionInstance
-	var expressions []string
+	var steps []DefinitionInstance
 	forwarded := false
 	var compose func([]*clauseGram) error
 	compose = func(clauses []*clauseGram) error {
@@ -39,16 +36,11 @@ func (c *Compilation) directiveComposition(object *objectGram, inherited []Defin
 			if err != nil {
 				return err
 			}
-			if instance.result != nil && instance.Expression == "" && instance.Words == nil {
-				return lerrors.TypeMismatch.Errorf("source action requires an executable definition")
-			}
 			forwarded = forwarded || used
-			for _, step := range definitionSteps(instance) {
-				expressions = append(expressions, step.Expression)
-				body.sequence = append(body.sequence, step)
+			steps, err = appendStatement(steps, instance)
+			if err != nil {
+				return err
 			}
-			body.Bindings = append(body.Bindings, instance.Bindings...)
-			body.Dependencies = append(body.Dependencies, instance.Dependencies...)
 			if err := compose(clause.clauses); err != nil {
 				return err
 			}
@@ -56,8 +48,7 @@ func (c *Compilation) directiveComposition(object *objectGram, inherited []Defin
 		return nil
 	}
 	err := compose(object.directivePhrase().clauses)
-	body.Expression = strings.Join(expressions, "*")
-	return body, forwarded, err
+	return composeDefinitionSequence(steps), forwarded, err
 }
 
 // A directive supplies an ordered composition to its selected constructor.
@@ -86,13 +77,7 @@ func (c *Compilation) directiveInstructions(object *objectGram) ([]*instruction,
 	if owner == nil {
 		return nil, true, lerrors.Internal.Errorf("directive has no source statement")
 	}
-	ctx := instructionContext{statement: owner.Statement, order: owner.Order}
-	for scope := owner.Scope; scope != nil; scope = scope.parent {
-		if scope.function != nil {
-			ctx.function = scope.function
-			break
-		}
-	}
+	ctx := instructionContext{statement: owner.Statement, order: owner.Order, function: owner.Scope.enclosingFunction(nil)}
 	if ctx.function == nil || !ctx.function.Native {
 		return nil, true, lerrors.Unsupported.Errorf("directive composition requires a Function with native metadata operands")
 	}

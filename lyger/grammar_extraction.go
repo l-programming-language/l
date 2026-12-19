@@ -1,7 +1,6 @@
 package Lyger
 
 import (
-	"bytes"
 	"strings"
 
 	"github.com/l-programming-language/l/lerrors"
@@ -13,38 +12,17 @@ func (sb *subjectGram) recordID() string {
 }
 
 func nominalRecordID(article, noun *token, adjectives []*token) string {
-	reID := ""
-	if article != nil {
-		if article.tType == "articles.variable.root" {
-			reID += "*"
-		}
+	var parts []string
+	if article != nil && article.tType == "articles.variable.root" {
+		parts = append(parts, "*")
 	}
 	for _, adj := range valueModifiers(adjectives) {
-		if reID == "" {
-			reID += string(adj.rawBytes)
-		} else {
-			reID += "." + string(adj.rawBytes)
-		}
+		parts = append(parts, string(adj.rawBytes))
 	}
 	if noun != nil {
-		implicitRoot := noun.getImplicitRoot()
-		if reID == "" {
-			reID += strings.Replace(implicitRoot, `"`, ``, -1)
-		} else {
-			reID += "." + strings.Replace(implicitRoot, `"`, ``, -1)
-		}
+		parts = append(parts, strings.ReplaceAll(noun.getImplicitRoot(), `"`, ""))
 	}
-	return reID
-}
-
-// getDeclareLabel returns a declaration label for a new variable, i.e. "Execute|-s|-d|--ing|--or" or "Objective"
-func (sb *subjectGram) getDeclareLabel() (string, error) {
-	if sb.noun != nil {
-		if bytes.Contains(sb.noun.rawBytes, []byte(`"`)) {
-			return string(sb.noun.rawBytes), nil
-		}
-	}
-	return "", lerrors.Syntax.Errorf("%s", "subject noun value not declarative: "+string(sb.noun.rawBytes))
+	return strings.Join(parts, ".")
 }
 
 // isLexical determines whether the declaration supplies a lexical definition.
@@ -174,12 +152,8 @@ func (sb *objectGram) getValue(lexical bool) (*entry, string, error) {
 			return lexEnt, "lexeme.generic", nil
 		}
 		return sb.noun.mem, "primitive.text", nil
-	case "number":
-		return sb.noun.mem, "primitive.number", nil
-	case "truth":
-		return sb.noun.mem, "primitive.truth", nil
-	case "null":
-		return sb.noun.mem, "primitive.null", nil
+	case "number", "truth", "null":
+		return sb.noun.mem, "primitive." + sb.cType, nil
 	case "type", "type_argument":
 		if sb.noun.mem.Type == storageLexeme {
 			value := &entry{}
@@ -189,20 +163,19 @@ func (sb *objectGram) getValue(lexical bool) (*entry, string, error) {
 			value.Lexeme.Type = "generic"
 			return value, value.Lexeme.getValueType(), nil
 		}
-		id := sb.noun.mem.ID
-		if sb.article != nil && sb.article.tType == "articles.variable.root" {
-			id = "*"
-		}
-		if id != "" {
-			id += "."
-		}
-		id += strings.ToLower(stored.Type.String())
 		if sb.phrase != nil {
 			ent, entType, err := sb.phrase.getValue(lexical)
 			if err != nil {
 				return nil, "", err
 			}
-			ent.ID = id
+			prefix := sb.noun.mem.ID
+			if sb.article != nil && sb.article.tType == "articles.variable.root" {
+				prefix = "*"
+			}
+			if prefix != "" {
+				prefix += "."
+			}
+			ent.ID = prefix + strings.ToLower(stored.Type.String())
 			return ent, entType, nil
 		}
 		if !lexical {
@@ -282,7 +255,7 @@ func (sb *clauseGram) getValue() (*entry, string, error) {
 	if sb == nil {
 		return nil, "", lerrors.Internal.Errorf("cannot extract value from a nil clause")
 	}
-	if isDeclarativeGrammar(sb.sType) && sb.cType == "adjective" && sb.sType == "clause.descriptive.active" {
+	if sb.cType == "adjective" && sb.sType == "clause.descriptive.active" {
 		if sb.obj == nil {
 			return nil, "", lerrors.Internal.Errorf("descriptive clause requires an object value")
 		}
@@ -300,10 +273,10 @@ func (sb *clauseGram) getValue() (*entry, string, error) {
 }
 
 func (sb *subjectGram) finishDeclaration(rec *record) error {
-	label, err := sb.getDeclareLabel()
-	if err != nil {
-		return err
+	if sb.noun == nil || !sb.noun.isDeclare() {
+		return lerrors.Syntax.Errorf("declaration requires a quoted label")
 	}
+	label := string(sb.noun.rawBytes)
 	switch rec.Value.Type {
 	case storageLexeme:
 		var err error

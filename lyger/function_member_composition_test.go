@@ -3,85 +3,68 @@ package Lyger
 import (
 	"bytes"
 	"errors"
+	"os"
 	"strings"
 	"testing"
-	"testing/fstest"
 
 	"github.com/l-programming-language/l/lerrors"
 	Logiceme "github.com/l-programming-language/l/logiceme"
 )
 
 func TestComposedFunctionMembers(t *testing.T) {
-	for _, variant := range []string{"selected", "changed", "missing return component", "missing invoke component", "missing invocation arguments", "unused invocation argument", "missing core invoke", "program invoke cannot replace missing core"} {
-		t.Run(variant, func(t *testing.T) {
+	const invocation = "Define \"Invoke|-s|-d|--ing|--er\" to `<DEF>KY{|Key: ~(<@Target|Callable@>)~, Inputs: ~&[<@Arguments|Atoms@>]&~|}<DEF>`."
+	const private = "Create \"Invoke|-s|-d|--ing|--er\" for Forwarding a New Application."
+	const composed = "Define \"Application|-s|---ve|--------ying\" as `<DEF>KY{|Key: ~(/* composed_invoke */ <@Target|Callable@>)~, Inputs: ~&[<@Arguments|Atoms@>]&~|}<DEF>`.\n" +
+		"Define \"Forward|-s|-ed|-ing|-er\" to `<DEF><@Expression@><DEF>`.\n" + private
+	const returned = "Define \"Finish|-es|-ed|-ing|-er\" to `<DEF>BOD^E{|Statement: ~return /* composed_return */ <@Statement@>;~|}<DEF>`.\nCreate Function's \"Return|-s|-ed|-ing|-er\" for Processing a New Finisher."
+	const program = "Create \"Words\" as a Dictionary.\n\n" +
+		"    Publicly create Words's \"Mark|-s|-ed|-ing|-er\" as a Generic `mark` Function with No Inputs and No Outputs.\nPrint `called`.\n\n" +
+		"    Publicly create Words's \"Echo|-es|-ed|-ing|-er\" as a Generic `echo` Function with Inputs of \"value\" as `f64` and Outputs of `f64`.\nWords's Mark.\nReturn Value.\n\n" +
+		"    Publicly create Words's \"Supply|--ies|--ied|-ing|--ier\" as a Generic `supply` Function with No Inputs and Outputs of `f64`.\nReturn a New Words's Echoer of 3.\n"
+	for _, tc := range []struct {
+		name, old, replacement, want string
+		kind                         error
+	}{
+		{"selected", "", "", "", nil},
+		{"changed", "composed_", "changed_", "", nil},
+		{"renamed", "Target|Callable", "Callee|Callable", "", nil},
+		{"missing return component", `Define "Finish`, `Define "Conclude`, "no Return definition", nil},
+		{"missing invoke component", `Define "Forward`, `Define "Relay`, "Forward", nil},
+		{"missing invocation arguments", ", Inputs: ~&[<@Arguments|Atoms@>]&~", "", "Callable", lerrors.Syntax},
+		{"untyped target", "Target|Callable", "Target", "Callable and Atoms", lerrors.InvalidConfiguration},
+		{"misplaced target", "Key: ~(/* composed_invoke */", "Receiver: ~(", "Callable", lerrors.Syntax},
+		{"misplaced arguments", "Inputs: ~&[<@Arguments|Atoms@>]&~", "Receiver: ~&[<@Arguments|Atoms@>]&~", "Callable", lerrors.Syntax},
+		{"duplicated arguments", "<@Arguments|Atoms@>", "<@Arguments|Atoms@>, <@Arguments|Atoms@>", "Callable", lerrors.Syntax},
+		{"missing core invoke", private, "", "builtin definition Invoke is absent", lerrors.InvalidConfiguration},
+		{"program invoke cannot replace missing core", private, "", "builtin definition Invoke is absent", lerrors.InvalidConfiguration},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			files := dictionaryIndexFilesystem(t)
-			const core = "builtins/eng/core.l"
-			source := string(files[core].Data)
-			source = strings.Replace(source, "Define any Function's \"Return|-s|-ed|-ing|-er\" to `<DEF>BOD^E{|Statement: ~return <@Statement@>;~|}<DEF>`.", "Define \"Finish|-es|-ed|-ing|-er\" to `<DEF>BOD^E{|Statement: ~return /* composed_return */ <@Statement@>;~|}<DEF>`.\nCreate Function's \"Return|-s|-ed|-ing|-er\" for Processing a New Finisher.", 1)
-			const invocation = "Define \"Invoke|-s|-d|--ing|--er\" to `<DEF>KY{|Key: ~(<@Target|Callable@>)~, Inputs: ~&[<@Arguments|Atoms@>]&~|}<DEF>`."
-			if strings.Count(source, invocation) != 1 {
-				t.Fatal("composition fixture requires the selected core Invoke definition")
-			}
-			source = strings.Replace(source, invocation, "Define \"Application|-s|---ve|--------ying\" as `<DEF>KY{|Key: ~(/* composed_invoke */ <@Target|Callable@>)~, Inputs: ~&[<@Arguments|Atoms@>]&~|}<DEF>`.\nDefine \"Forward|-s|-ed|-ing|-er\" to `<DEF><@Expression@><DEF>`.\nCreate \"Invoke|-s|-d|--ing|--er\" for Forwarding a New Application.", 1)
-			if variant == "changed" {
-				source = strings.ReplaceAll(source, "composed_", "changed_")
-			}
-			for name, prefix := range map[string]string{"missing return component": `Define "Finish`, "missing invoke component": `Define "Forward`} {
-				if variant == name {
-					lines := strings.Split(source, "\n")
-					for i, line := range lines {
-						if strings.HasPrefix(line, prefix) {
-							lines[i] = ""
-						}
-					}
-					source = strings.Join(lines, "\n")
+			core := files["builtins/eng/core.l"]
+			source := string(core.Data)
+			for _, line := range strings.Split(source, "\n") {
+				if strings.HasPrefix(line, `Define any Function's "Return`) {
+					source = strings.Replace(source, line, returned, 1)
 				}
 			}
-			if variant == "missing invocation arguments" || variant == "unused invocation argument" {
-				source = strings.Replace(source, ", Inputs: ~&[<@Arguments|Atoms@>]&~", "", 1)
+			source = strings.Replace(source, invocation, composed, 1)
+			if tc.old != "" {
+				source = strings.ReplaceAll(source, tc.old, tc.replacement)
 			}
-			if variant == "unused invocation argument" {
-				// An ordinary metadata target remains a valid template, so the
-				// compiler-supplied Arguments binding must be rejected as unused.
-				source = strings.Replace(source, "<@Target|Callable@>", "<@Target@>", 1)
+			if tc.name == "renamed" {
+				source = strings.ReplaceAll(source, "Arguments|Atoms", "Values|Atoms")
 			}
-			missingCore := variant == "missing core invoke" || variant == "program invoke cannot replace missing core"
-			if missingCore {
-				source = strings.Replace(source, "Create \"Invoke|-s|-d|--ing|--er\" for Forwarding a New Application.", "", 1)
+			core.Data = []byte(source)
+			caller := program
+			if tc.name == "renamed" || strings.HasPrefix(tc.name, "program") {
+				caller = invocation + "\n\n" + caller
 			}
-			files[core] = &fstest.MapFile{Data: []byte(source)}
-			program := "Create \"Words\" as a Dictionary.\n\n    Publicly create Words's \"Echo|-es|-ed|-ing|-er\" as a Generic `echo` Function with Inputs of \"value\" as `f64` and Outputs of `f64`.\nReturn Value.\n\n    Publicly create Words's \"Supply|--ies|--ied|-ing|--ier\" as a Generic `supply` Function with No Inputs and Outputs of `f64`.\nReturn a New Words's Echo of 3.\n"
-			if variant == "program invoke cannot replace missing core" {
-				program = invocation + "\n\n" + program
-			}
-			c := NewLygerService(Options{Resources: files}).NewCompilation([]byte(program), "members.l")
+			c := NewLygerService(Options{Resources: files}).NewCompilation([]byte(caller), "members.l")
 			c.Make()
-			var aml []byte
-			err := c.Error
-			if err == nil {
-				aml, err = c.ComposeLibrary("Words", "members")
-			}
-			if missingCore {
-				if !errors.Is(err, lerrors.InvalidConfiguration) || !strings.Contains(err.Error(), "builtin definition Invoke is absent") {
-					t.Fatalf("missing selected core Invoke must reject without a fallback: %v", err)
-				}
-				return
-			}
-			if variant == "missing invocation arguments" {
-				if !errors.Is(err, lerrors.Syntax) || !strings.Contains(err.Error(), "Callable") || !strings.Contains(err.Error(), "Atoms") {
-					t.Fatalf("Callable without terminal Arguments must reject its typed shape: %v", err)
-				}
-				return
-			}
-			if variant == "missing return component" || variant == "missing invoke component" {
-				if err == nil {
-					t.Fatal("missing composition component compiled with a fallback")
-				}
-				return
-			}
-			if variant == "unused invocation argument" {
-				if !errors.Is(err, lerrors.InvalidInput) || !strings.Contains(err.Error(), "unused argument Arguments") {
-					t.Fatalf("unused invocation argument: %v", err)
+			aml, err := c.ComposeLibrary("Words", "members")
+			if tc.want != "" {
+				if err == nil || tc.kind != nil && !errors.Is(err, tc.kind) || !strings.Contains(err.Error(), tc.want) {
+					t.Fatalf("expected %s, got %v", tc.want, err)
 				}
 				return
 			}
@@ -93,15 +76,69 @@ func TestComposedFunctionMembers(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, marker := range []string{"composed_return", "composed_invoke"} {
-				if variant == "changed" {
+				if tc.name == "changed" {
 					marker = strings.Replace(marker, "composed_", "changed_", 1)
 				}
-				if !bytes.Contains(aml, []byte(marker)) || !strings.Contains(generatedRustSource(bundle), marker) {
-					t.Fatalf("selected composition %s missing", marker)
+				if !bytes.Contains(aml, []byte(marker)) || strings.Count(generatedRustSource(bundle), marker) != 2 {
+					t.Fatalf("selected composition %s missing or duplicated", marker)
 				}
 			}
-			if !bytes.Equal(files[core].Data, []byte(source)) {
+			if !bytes.Equal(core.Data, []byte(source)) {
 				t.Fatal("composition mutated selected definitions")
+			}
+		})
+	}
+}
+
+func TestCheckedFunctionTarget(t *testing.T) {
+	const declarations = nativeFamilyFunction + "Use Reader as \"Task|-s|-like|-ing\".\n" +
+		"Define \"Forward|-s|-ed|-ing|-er\" to `<DEF><@Value@><DEF>`.\n" +
+		"Define \"Hold|-s|----eld|-ing|-er\" to `<DEF>OB{|Key: ~<@Name|Label@>~, Value: ~<@Value@>~|}<DEF>`.\n"
+	const stored = "Create \"Stored\" as a New Holder of Task.\n"
+	const spaced = "Define \"Keep|-s|----ept|-ing|-er\" to `<DEF>OB{|Key : ~<@Name|Label@>~, Value: ~<@Value@>~|}<DEF>`.\n"
+	const copies = "Create \"Forwarded\" as a New Forwarder of Task.\nCreate \"Spaced\" as a New Keeper of Task.\n"
+	for _, key := range []string{"Key: ~(<@Value@>)~", "Key : ~<@Value@>~", "Key: ~<@Value|Atoms@>~", "Key: ~(/* mark, call */ <@Value@>)~"} {
+		for _, target := range []string{"Task", "Read", "a New Forwarder of Task", "Stored", "Forwarded", "Spaced"} {
+			source := declarations + spaced + "Define \"Relay|-s|-ed|-ing|-er\" to `<DEF>KY{|" + key + "|}<DEF>`.\n" + exerciseHeader + stored + copies + "Return a New Relayer of " + target + ".\n"
+			c := compileDefinitionSource(t, source, "unchecked.l")
+			if _, err := c.ComposeDefinition("Exercise"); !errors.Is(err, lerrors.TypeMismatch) || !strings.Contains(err.Error(), "Callable") {
+				t.Errorf("unchecked Function target %s %s: %v", key, target, err)
+			}
+		}
+	}
+	source := declarations + "\n    Publicly create \"Save|-s|-d|--ing|-r\" as a Generic `save` Function with No Inputs and Outputs of `fn()->f64`.\n" + stored + "Return Stored.\n"
+	testNativeDefinitionLibrary(t, compileDefinitionSource(t, source, "saved.l"), "Save", "saved", `#[path="src/saved.rs"]mod generated;fn main(){let f=generated::save();assert_eq!(f(),7.0);}`)
+}
+
+func TestNestedEntrySelectsInvoke(t *testing.T) {
+	source, err := os.ReadFile("test/classes/recursive.l")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, variant := range []string{"selected", "missing", "input", "output"} {
+		t.Run(variant, func(t *testing.T) {
+			files := dictionaryIndexFilesystem(t)
+			core := files["builtins/eng/core.l"]
+			old, replacement := "<@Target|Callable@>", "/* entry */ <@Callee|Callable@>"
+			switch variant {
+			case "missing":
+				old, replacement = "Invoke|-s", "Apply|--ies"
+			case "input":
+				old, replacement = "No Inputs", "Inputs of \"Value\" as `f64`"
+			case "output":
+				old, replacement = "No Outputs", "Outputs of `f64`"
+			}
+			core.Data = bytes.Replace(core.Data, []byte(old), []byte(replacement), 1)
+			c := NewLygerService(Options{Resources: files}).NewCompilation(source, "recursive.l")
+			c.Make()
+			if variant != "selected" {
+				if c.Error == nil || !strings.Contains(c.Error.Error(), map[string]string{"missing": "Invoke", "input": "main", "output": "main"}[variant]) {
+					t.Fatalf("invalid nested entry: %v", c.Error)
+				}
+				return
+			}
+			if c.Error != nil || bytes.Count(c.ASMBytes, []byte("BOM^KY{|Key: ~(/* entry */ outer::middle::leaf::main::main)~")) != 1 {
+				t.Fatalf("missing selected tail call: %v\n%s", c.Error, c.ASMBytes)
 			}
 		})
 	}

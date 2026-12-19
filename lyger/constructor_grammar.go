@@ -39,15 +39,8 @@ func definitionGrammarSignature(tok *token, constructor, named bool) (grammarAri
 	if tok == nil || tok.binding == nil || tok.binding.Record == nil {
 		return grammarArity{}, nil
 	}
-	if !constructor {
-		for scope := tok.scope; scope != nil; scope = scope.parent {
-			if function := scope.function; function != nil {
-				if function.Native && function.bindsReturn(tok) {
-					return grammarArity{Count: len(function.Constructor.Outputs), Fixed: true}, nil
-				}
-				break
-			}
-		}
+	if function := tok.scope.enclosingFunction(nil); !constructor && function != nil && function.Native && function.bindsReturn(tok) {
+		return grammarArity{Count: len(function.Constructor.Outputs), Fixed: true}, nil
 	}
 	header, err := recordHeader(tok.binding.Record, constructor, named)
 	return header.arity(), err

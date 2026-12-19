@@ -1,6 +1,7 @@
 package Lyger
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/l-programming-language/l/lerrors"
@@ -16,23 +17,8 @@ type runtimeTypeRef struct {
 }
 
 func (a runtimeTypeRef) equal(b runtimeTypeRef) bool {
-	if a.Kind != b.Kind || a.Definition != b.Definition || (a.Element == nil) != (b.Element == nil) || len(a.Inputs) != len(b.Inputs) || len(a.Outputs) != len(b.Outputs) {
-		return false
-	}
-	if a.Element != nil && !a.Element.equal(*b.Element) {
-		return false
-	}
-	for i := range a.Inputs {
-		if !a.Inputs[i].equal(b.Inputs[i]) {
-			return false
-		}
-	}
-	for i := range a.Outputs {
-		if !a.Outputs[i].equal(b.Outputs[i]) {
-			return false
-		}
-	}
-	return true
+	return a.Kind == b.Kind && a.Definition == b.Definition && (a.Element == b.Element || a.Element != nil && b.Element != nil && a.Element.equal(*b.Element)) &&
+		slices.EqualFunc(a.Inputs, b.Inputs, runtimeTypeRef.equal) && slices.EqualFunc(a.Outputs, b.Outputs, runtimeTypeRef.equal)
 }
 
 func canonicalRuntimeType(ref runtimeTypeRef, aliases map[*record]*record) (runtimeTypeRef, error) {
@@ -142,4 +128,46 @@ func sourceTypeFromObject(object *objectGram) (runtimeTypeRef, error) {
 		}
 	}
 	return result, nil
+}
+
+// Only closed scalar signatures can cross the standalone Function boundary.
+// Other signatures retain their language types for semantic checking.
+func (t runtimeTypeRef) nativeSignature(scope string) (inputs, outputs []string, lifetime string) {
+	hasText := func(t runtimeTypeRef) bool { return t.Kind == valueText }
+	text := "&str"
+	if slices.ContainsFunc(t.Outputs, hasText) {
+		if first := slices.IndexFunc(t.Inputs, hasText); first < 0 {
+			text = "&'static str"
+		} else if slices.ContainsFunc(t.Inputs[first+1:], hasText) {
+			lifetime = scope
+			text = "&" + scope + " str"
+		}
+	}
+	typ := func(t runtimeTypeRef) string {
+		switch t.Kind {
+		case valueText:
+			return text
+		case valueNumber:
+			return "f64"
+		case valueTruth:
+			return "bool"
+		case valueFunction:
+			in, out, lt := t.nativeSignature(scope + "a")
+			if slices.Contains(in, "") || slices.Contains(out, "") {
+				return ""
+			}
+			if lt != "" {
+				lt = "for<" + lt + "> "
+			}
+			return lt + "fn(" + strings.Join(in, ", ") + ") -> (" + strings.Join(out, ", ") + ")"
+		}
+		return ""
+	}
+	for _, input := range t.Inputs {
+		inputs = append(inputs, typ(input))
+	}
+	for _, output := range t.Outputs {
+		outputs = append(outputs, typ(output))
+	}
+	return inputs, outputs, lifetime
 }

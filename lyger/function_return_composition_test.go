@@ -128,7 +128,7 @@ func TestFunctionInvocationUsesEnclosingReturnComposition(t *testing.T) {
 	if strings.Count(string(files[core].Data), invocation) != 1 {
 		t.Fatal("invocation fixture requires the selected core Invoke definition")
 	}
-	files[core] = &fstest.MapFile{Data: []byte(strings.Replace(string(files[core].Data), invocation, "Key: ~(/* selected invocation */ <@Target|Callable@>)~", 1))}
+	files[core] = &fstest.MapFile{Data: []byte(strings.Replace(string(files[core].Data), invocation, "Key: ~(/* selected invocation */ <@Callee|Callable@>)~", 1))}
 	source := "Define \"Alternate|-s|-ive|--ing\" as `<DEF>FW{|Func{Key: <@Name|Text@>, Inputs: <@Inputs|Props@>, Outputs: <@Outputs|Texts@>}Func|}^(<@Process@>)<DEF>`.\n" +
 		"Define any Alternate's \"Return|-s|-ed|-ing|-er\" to `<DEF>BOD^E{|Statement: ~return /* callee */ <@Statement@>;~|}<DEF>`.\n\n" +
 		"    Publicly create \"Finish|-es|-ed|-ing|-er\" as a Generic `supply` Alternate with Inputs of \"value\" as `f64` and Outputs of `f64`.\nReturn Value.\n\n" +

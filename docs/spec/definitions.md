@@ -4,27 +4,15 @@ L extends vocabulary through declarations, source actions, descriptors and nativ
 
 ## Create, Define, and Describe
 
-Create introduces a supported value or lexical action. Define supplies a value or native-backed definition. Describe associates an adjective with nominal targets and constructor/wrapper rules. Active/passive grammar and resolved ownership determine the declaration site.
+<a id="create"></a>[Create](../reference/word-glossary.md#word-builtin-create) introduces a value or lexical action. <a id="define"></a>[Define](../reference/word-glossary.md#word-builtin-define) supplies a value or native-backed definition. <a id="describe"></a>[Describe](../reference/word-glossary.md#word-builtin-describe) associates an adjective with nominal targets and constructor or wrapper rules. Active/passive grammar and resolved ownership determine the declaration site.
 
 Declarations retain tokens, formal identities, bindings, descriptor targets and source spans. Publication validates relationships before committing. Expansion creates use-specific instances without mutating prototypes.
-
-### Create
-
-[Create in the Word Glossary](../reference/word-glossary.md#word-builtin-create).
-
-### Define
-
-[Define in the Word Glossary](../reference/word-glossary.md#word-builtin-define).
-
-### Describe
-
-[Describe in the Word Glossary](../reference/word-glossary.md#word-builtin-describe).
 
 ### Declaration roles and identity
 
 In the maintained English grammar, `Define "Word|-s|-like|-ing" as` followed by a complete backtick-delimited `<DEF>…<DEF>` literal declares a noun lexical definition. `Define "Act|-s|-ed|-ing|-or" to` with such a literal declares a verb lexical definition. `Create "Act|-s|-ed|-ing|-or" for ...` declares a source action. These illustrative headers require an appropriate body. The declaration form determines the family: `as` also participates in value bindings and Function construction, so it does not universally mean noun registration. Complete framing alone does not establish that the native body is valid.
 
-A named Function declaration binds an invocation verb and requires its complete five-form family, including through a selected source constructor. Ordinary source Functions retain Function value storage while exposing that verb's morphology; native/generic Functions use lexical definition records. The invocation word and value share canonical identity. A Function value may be stored or forwarded under a single ordinary value label, but that label does not declare a new invocation word. Invoking a copy requires its own five-form family, even through inert modifiers or signature phrases. Explicit adjective descriptors register their nominal targets and construction rules separately.
+A named Function declares a five-form verb, including through a selected source constructor. Its value and verb share canonical identity. A plain label may store or forward the value. Calls through parameters, copies and aliases require a complete verb family on the selected binding, even through actor construction, inert modifiers or signature phrases. Explicit adjective descriptors register their nominal targets and construction rules separately.
 
 Keep lexical family, grammatical role at use, storage category and canonical identity distinct. A verb's objective form serves as an actor noun. A new noun alias selected from that actor needs its own explicit noun family and retains the actor's nominal role without changing the verb. Only [qualification removal under the unchanged canonical root](names-and-scope.md#aliases-and-canonical-identity) inherits an already validated family. Passive forms do not become descriptors or actor constructors. New/Generic construction requires a nominal role, a Function's root constructor, or a root reference with an applied descriptor targeting its canonical actor. Arbitrary modifiers do not supply that role.
 
@@ -44,7 +32,7 @@ One leading hyphen appends a suffix. Each additional hyphen removes one trailing
 
 Ordinary value, parameter and result labels, and names of non-callable applicational values such as Apps, do not declare word families and may remain single names. Their exemption does not make an incomplete noun or verb declaration valid. Function-value storage follows the distinction in [declaration roles](#declaration-roles-and-identity); renaming an invocation or selecting an actor alias requires an explicit complete family under the [alias rules](names-and-scope.md#aliases-and-canonical-identity).
 
-`Start|-s|-ed|-ing|-er` produces Start, Starts, Started, Starting and Starter. `Execute|-s|-d|--ing|--or` trims the final e for Executing/Executor. Source-action and Function clauses require the requested declared form on their selected identity. Configured native operations retain their grammar-owned forms, including passive `Worker is run`. Inflection does not publish private helpers or change ownership.
+`Start|-s|-ed|-ing|-er` produces Start, Starts, Started, Starting and Starter. `Execute|-s|-d|--ing|--or` trims the final e for Executing/Executor. The requested role must belong to the selected word, including configured operations. In passive position Run admits `Worker is run` and `Worker is Ran`. Runner, Runs and Running reject there. Neither grammatical form permits running a worker in a standalone App.
 
 ## Descriptors and constructors
 
@@ -52,25 +40,15 @@ When the selected construction header starts with an unscoped Label, that slot n
 
 Descriptors bind nominal identities to ordered construction rules. A source noun can bind typed formals and fixed operands to another constructor, with explicit fixed operands. A replacement constructs directly from those operands. A wrapper explicitly names the base result and retains its evaluation. Matching rules apply in authored order. Same-named private declarations remain distinct, and aliases preserve identity. Missing constructors and recursive expansion reject.
 
-The [authoring guide](../guide/definitions.md#compose-a-source-action) describes source actions and grammatical design. New selects construction, Generic participates in source composition and Public controls visibility. None infers Rust lifetimes or generic arguments.
+The [authoring guide](../guide/definitions.md#compose-a-source-action) describes source actions and grammatical design. <a id="new"></a>[New](../reference/word-glossary.md#word-builtin-new) selects construction, <a id="generic"></a>[Generic](../reference/word-glossary.md#word-builtin-generic) participates in source composition and Public controls visibility. None infers Rust lifetimes or generic arguments.
 
 Main constructs a Function inside an Object inside a Service. Basic supplies that Main Service to an App. These rules define `New Basic App`.
-
-### New
-
-[New in the Word Glossary](../reference/word-glossary.md#word-builtin-new).
-
-### Generic
-
-[Generic in the Word Glossary](../reference/word-glossary.md#word-builtin-generic).
 
 ## Process, Function, and Return
 
 <!-- example:definitions-callable-core -->
 
-Process composes ordered Syllables through W. Function supplies FW/Func metadata: Name, typed Inputs, output types and an instantiated Process. Source Function declarations use this selected definition too. Function-local Return binds its selected constructor's member after checking source results.
-
-[Invoke](../reference/word-glossary.md#word-builtin-invoke) is a core root verb, separate from Function construction. Native-backed source Function calls use the selected core Invoke definition and its Callable/Atoms contract. Its actor form Invoker can supply a call expression in a native composition. An ordinary runtime Function value is not a Callable target, and invocation does not restore runtime orchestration or callbacks.
+Process composes ordered Syllables through W. The selected Function definition supplies FW with its name, typed inputs, output types and a Process. Each call evaluates its arguments once in source order and uses the compiler's private core Invoke definition through KY. No form of that definition is available to authors. A local homonym cannot redirect calls. Return binds the selected Function constructor's member after checking [source results](applicational-types.md#functions-properties-and-operations). A Return in an expanded action belongs to its enclosing Function.
 
 A structured Process can declare typed Inputs for a selected pattern or iteration body. The [Process contract](../reference/word-glossary.md#word-builtin-process) specifies scope, cardinality and native type/borrow checking. The [native guide](../guide/native-definitions.md#keep-branch-data-inside-its-process) explains their ownership. A Process has no callable outputs or capture runtime.
 
@@ -103,7 +81,7 @@ A body may be one expression, a JSON string array representing a word, or an arr
 | Props | Typed native property records |
 | Texts | Ordered native type/output text collection |
 | Type | Native type atom or selected source type declaration, retaining its dependency |
-| Callable | Selected binding with a complete verb family, resolved to a native-backed source Function |
+| Callable | Checked Function target selected through a complete verb family |
 | Atoms | Ordered scalar/name/reference arguments, never an executable body |
 | Label | Validated result identifier, distinct from an assignment target |
 | Definition | Instantiated definition with identity and grouping |
@@ -112,7 +90,7 @@ Native Thing slots accept Text, Number, Truth and Null without converting them t
 
 Type, Callable, Atoms and Label are frontend roles using existing AML metadata. Nested constructors bind results once, in operand order, before the consuming word. Composition slots retain their selected definitions. Native and ordinary Functions share body lowering and bind their own invocation words. Dependencies retain canonical source ownership.
 
-A template using Callable has exactly two ordered slots: Callable followed by terminal Atoms. Their declared roles and order establish the pair, regardless of labels. The Atoms operand count must match the selected Function's inputs, including zero-input and multiple-input signatures. Callable resolves a source binding, not Text containing a Rust name or path. Canonical resolution does not replace the requirement that the original selected binding have a complete verb family: complete verb aliases and copies qualify, while single-label storage and noun aliases do not. The resolved target must be a native-backed source Function, so this role does not admit ordinary runtime Function values. The [native guide](../guide/native-definitions.md#apply-a-selected-native-function) shows the core Invoke application.
+A Callable template requires exactly two ordered slots, Callable followed by terminal Atoms. Declare the Callable as the KY target. Slot roles determine the pair even in inherited headers. Atoms must match the selected input count, including zero. Text containing a Rust path cannot supply a Callable. An untyped slot cannot authorize a Function call. Native pointer operands retain their native types. See the [native example](../guide/native-definitions.md#apply-a-selected-native-function).
 
 Definition arguments use a finite binary64 encoder.
 It emits the shortest round-trip decimal with an explicit `_f64` suffix,

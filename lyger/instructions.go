@@ -147,13 +147,7 @@ func (b *instructionBuilder) tokenValue(tok *token, ctx instructionContext) (*in
 	if actual, err := b.argumentValue(tok, ctx); actual != nil || err != nil {
 		return actual, err
 	}
-	if _, ok := b.scopes.Pronouns[tok]; ok {
-		return b.symbolValue(tok)
-	}
-	if tok.binding != nil {
-		return b.symbolValue(tok)
-	}
-	if tok.isDeclare() {
+	if _, ok := b.scopes.Pronouns[tok]; ok || tok.binding != nil || tok.isDeclare() {
 		return b.symbolValue(tok)
 	}
 	if tok.mem != nil && tok.mem.Type == storagePrimitive && tok.mem.Primitive != nil && tok.mem.Primitive.Type != valueUnknown && tok.mem.Primitive.Type != valueNone {
@@ -227,6 +221,25 @@ func (b *instructionBuilder) objectValue(object *objectGram, ctx instructionCont
 	}
 	if actual, err := b.argumentValue(object.noun, ctx); actual != nil || err != nil {
 		return actual, err
+	}
+	if runtimeInitialization(object) && object.noun.binding != nil && object.noun.binding.Record.isFunction() && runtimeReadPhrase(object) == nil {
+		target, err := b.tokenValue(object.noun, ctx)
+		if err != nil {
+			return nil, err
+		}
+		sig := target.RuntimeType
+		if !object.noun.binding.Record.hasInvocationFamily() || len(sig.Outputs) != 1 {
+			return nil, lerrors.TypeMismatch.Errorf("actor operand requires a verb with one result")
+		}
+		result := &instructionValue{Kind: operandConstruct, Type: sig.Outputs[0].Kind, RuntimeType: sig.Outputs[0], Owner: target, Token: object.noun}
+		for _, child := range constructorOperands(object) {
+			v, err := b.objectValue(child, ctx)
+			if err != nil {
+				return nil, err
+			}
+			result.Elements = append(result.Elements, v)
+		}
+		return result, checkFunctionValues("invocation", sig.Inputs, result.Elements)
 	}
 	if role, native := object.noun.nativeRole(); native && role == roleError && object.phrase != nil && runtimeReadPhrase(object) == nil {
 		payload, err := b.phraseValue(object.phrase, ctx)
@@ -317,7 +330,7 @@ func (b *instructionBuilder) clauses(clauses []*clauseGram, ctx instructionConte
 
 func (b *instructionBuilder) clause(clause *clauseGram, ctx instructionContext) ([]*instruction, error) {
 	site := registrationSite{subject: clause.subject, predicate: clause.predicate, clause: clause}
-	if ctx.function != nil && ctx.function.Native {
+	if ctx.function != nil && (ctx.function.Native || b.staticOperation(clause)) {
 		var current *instruction
 		if clause.subject != nil && clause.subject.noun != nil && clause.subject.noun.isDeclare() {
 			rec := b.semantics.Subjects[clause.subject.noun]
@@ -548,6 +561,31 @@ func (b *instructionBuilder) passivePut(subject *subjectGram, clauses []*clauseG
 		instructions = append(instructions, following...)
 	}
 	return instructions, nil
+}
+
+// Process-backed operations have no outer orchestration effects. Keep their
+// original operands intact for typed composition inside the Function.
+func (b *instructionBuilder) staticOperation(clause *clauseGram) bool {
+	if clause.verb == nil || clause.verb.binding == nil || clause.subject != nil {
+		return false
+	}
+	rec, err := canonicalRecord(clause.verb.binding.Record, b.semantics.Aliases)
+	if err != nil || rec == nil || rec.isFunction() || b.semantics.Returns[rec] {
+		return false
+	}
+	shape, err := b.semantics.selectedDefinition(rec)
+	if err != nil || shape.site == nil {
+		return false
+	}
+	if rec.function != nil || shape.template != nil {
+		return true
+	}
+	for _, action := range shape.site.actionClauses() {
+		if action.verb != nil && action.verb.binding != nil && action.verb.binding.Record.bindingWord() != nil && action.verb.binding.Record.bindingWord().Value != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func (b *instructionBuilder) customCall(clause *clauseGram, ctx instructionContext) ([]*instruction, error) {
@@ -784,6 +822,15 @@ func (b *instructionBuilder) statement(statement *lStatement, ctx instructionCon
 			following, err := b.clauses(statement.sGram.clauses, ctx)
 			return append(instructions, following...), false, err
 		}
+		if noun := subject.noun; noun != nil && noun.binding != nil && noun.binding.Record.Value.Applicative != nil && noun.binding.Record.Value.Applicative.App != nil {
+			if ctx.function != nil && noun.binding.Record.storageScope != ctx.function.Scope {
+				return nil, false, lerrors.Unsupported.Errorf("a Function cannot add statements to an outer App")
+			}
+			return nil, false, nil
+		}
+		if subject.noun != nil && subject.noun.tType == "type.applicative.app" {
+			return nil, false, nil
+		}
 		if len(predicate.clauses) > 0 && predicate.clauses[0].verb != nil && predicate.clauses[0].verb.binding != nil && predicate.clauses[0].verb.binding.Record.isFunction() {
 			instructions, err := b.clauses(predicate.clauses, ctx)
 			return instructions, false, err
@@ -913,13 +960,7 @@ func buildInstructions(statements []*lStatement, scopes *scopePlan, semantics *s
 			return nil, ordered.Source.wrapError(lerrors.Internal.Errorf("instruction lowering requires successful statement grammar"))
 		}
 		// Headers execute in the enclosing activation; child scopes inherit their Function.
-		var function *sourceFunction
-		for scope := ordered.Scope; scope != nil; scope = scope.parent {
-			if scope.function != nil && statement != scope.function.Header {
-				function = scope.function
-				break
-			}
-		}
+		function := ordered.Scope.enclosingFunction(statement)
 		ctx := instructionContext{statement: statement, order: ordered.Order, function: function}
 		header := ordered.Scope.function != nil && statement == ordered.Scope.function.Header
 		if ordered.IncomingSubjectToken != nil {
@@ -934,7 +975,7 @@ func buildInstructions(statements []*lStatement, scopes *scopePlan, semantics *s
 			return nil, ordered.Source.wrapError(err)
 		}
 		if unit := statement.source.Unit; ctx.function == nil && unit != nil && unit.Kind != SourceProgram {
-			forbidden := len(instructions) > 0 || otherwise
+			forbidden := (len(instructions) > 0 && !(header && len(instructions) == 1 && instructions[0].Kind == instructionFunction)) || otherwise
 			for _, rec := range statement.records {
 				kind, err := instructionType(rec)
 				if err != nil {

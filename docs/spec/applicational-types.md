@@ -1,6 +1,6 @@
 # Applicational Types
 
-These categories describe source and generated-code organization. The supported executable is one standalone App with a core Print body.
+These categories describe source and generated-code organization. One standalone App can use core Print and typed Functions.
 
 | Category | Meaning |
 | --- | --- |
@@ -52,17 +52,23 @@ Preserve canonical ownership through construction and native projection. Classes
 
 ## Functions, Properties, and Operations
 
-Core [Function](../reference/word-glossary.md#word-builtin-function) supplies callable metadata and a Process body. Preserve ordered typed inputs/results, canonical invocation identity and once-only evaluation. Return belongs to its selected Function and is distinct from whole-program Exit.
+Declaring a [Function](../reference/word-glossary.md#word-builtin-function) defines a verb with typed inputs, outputs and a Process body. Only a call executes that body. A [Basic App](../guide/definitions.md#call-a-function) can call Functions over Text, finite Number and Truth and pass noncapturing Functions with matching signatures.
 
-Core [Invoke](../reference/word-glossary.md#word-builtin-invoke) is a separate root verb for native-backed source Function application. Its frontend-only Callable slot requires the selected binding's complete verb family and a resolved native-backed source Function. Single-label storage, noun aliases and ordinary runtime Function values are not Callable targets. See the [typed-slot contract](definitions.md#typed-slots).
+For example, suppose Echo accepts and returns Text. Apply can declare `"Replay|-s|-ed|-ing|-er" as Echo` and `"Message" as Text` as its inputs. Given Echo and a message, `Replay Message as "Nested".` calls the supplied Function. `Return Nested.` forwards its result. A single label can hold a Function reference. Calling it requires a [verb family on the selected binding](names-and-scope.md#aliases-and-canonical-identity).
 
-A named Function invocation requires a complete five-form verb family. A single ordinary label can store or forward a Function value without introducing a new invocation name. Non-callable applicational names, including App names, remain ordinary labels. See [declaration roles and identity](definitions.md#declaration-roles-and-identity).
+Every declared output needs a consumer. Binding counts as consumption. These rules also apply through aliases, parameters and expanded actions.
 
-Native Func/Prop/Op records follow the [logeme contracts](../../builtins/README.md). They do not supply source-level capture, process transport or automatic lifetime inference.
+| Declared outputs | Call in a compatible body |
+| --- | --- |
+| No Outputs | Use the call as an action. |
+| One Number | For a zero-input Read, `Read as "Result".` binds it and `Return a New Reader.` forwards it. `Read.` rejects. |
+| Text and Number | For Pair returning its two inputs, ``Pair `hello` and 7 as "Message" and "Count".`` binds both results of one call. `Return Message and Count.` forwards both in declaration order. |
+
+Supply all result labels in order, each once. A single result can also feed a compatible operand. Every continuing path must return the declared results with matching types. A native tuple or explicit unit declared as one output still needs one consumer. See the [native records](../../builtins/README.md) for Func, Prop and Op.
 
 ### Construct a Function in an Object
 
-Core Main composes a Function inside an Object inside a Service, while Basic composes the App. Its Function has no inputs or outputs and receives the selected Process body. See [core](../../builtins/eng/core.l) and [definitions](definitions.md).
+Core Main composes a Function inside an Object inside a Service, while Basic composes the App. A nested entry calls the selected Main once in its owning module. Main takes no inputs, declares No Outputs and receives the selected Process body. See [core](../../builtins/eng/core.l) and [definitions](definitions.md).
 
 ## Sources and witnesses
 

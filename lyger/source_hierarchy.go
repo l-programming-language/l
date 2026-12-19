@@ -9,8 +9,9 @@ import (
 // sourceMember preserves the ordering of file wrappers and nested Classes.
 // It has no relationship to lexical scope, runtime activation or value ownership.
 type sourceMember struct {
-	Object *object
-	Class  *class
+	Object    *object
+	Class     *class
+	functions []*constructionNode
 }
 
 // amlSourceMember is the matching ordered content projection. The typed slices
@@ -55,7 +56,7 @@ func (c *Compilation) lowerSourceMembers(nodes []*constructionNode, body []Defin
 			for _, dependency := range selected {
 				appendDefinitionWords(file, dependency)
 			}
-			members = append(members, sourceMember{Object: obj})
+			members = append(members, sourceMember{Object: obj, functions: node.Children})
 			contents = append(contents, amlSourceMember{Sentence: file})
 		case "class":
 			group := &class{ID: node.Name, Meta: map[string]string{"Type": rootComponentType, "Package": packageName, "Location": rootServiceLocation, "Parent": parent}}
@@ -65,18 +66,13 @@ func (c *Compilation) lowerSourceMembers(nodes []*constructionNode, body []Defin
 				return nil, nil, fmt.Errorf("lower class %q: %w", node.Name, err)
 			}
 			group.members, content.members = children, childContents
-			for _, child := range children {
+			for i, child := range children {
 				if child.Object != nil {
 					group.Objects = append(group.Objects, child.Object)
+					content.sentences = append(content.sentences, childContents[i].Sentence)
 				} else {
 					group.Children = append(group.Children, child.Class)
-				}
-			}
-			for _, child := range childContents {
-				if child.Sentence != nil {
-					content.sentences = append(content.sentences, child.Sentence)
-				} else {
-					content.children = append(content.children, child.Text)
+					content.children = append(content.children, childContents[i].Text)
 				}
 			}
 			members = append(members, sourceMember{Class: group})
@@ -105,92 +101,51 @@ func appendDefinitionWords(file *sentence, definition DefinitionInstance) {
 	}
 }
 
-// orderedSourceMembers keeps older flat internal callers valid while making an
-// explicitly ordered graph authoritative and checking its typed projections.
 func orderedSourceMembers(objects []*object, classes []*class, members []sourceMember) ([]sourceMember, error) {
-	if members == nil {
-		for _, obj := range objects {
-			members = append(members, sourceMember{Object: obj})
-		}
-		for _, group := range classes {
-			members = append(members, sourceMember{Class: group})
-		}
-	}
-	objectSet, classSet := make(map[*object]bool), make(map[*class]bool)
-	for _, obj := range objects {
-		if obj == nil || objectSet[obj] {
-			return nil, lerrors.InvalidInput.Errorf("nil or duplicate Object membership")
-		}
-		objectSet[obj] = true
-	}
-	for _, group := range classes {
-		if group == nil || classSet[group] {
-			return nil, lerrors.InvalidInput.Errorf("nil or duplicate Class membership")
-		}
-		classSet[group] = true
-	}
-	for _, member := range members {
-		if (member.Object == nil) == (member.Class == nil) {
-			return nil, lerrors.InvalidInput.Errorf("source member requires exactly one Object or Class")
-		}
-		if member.Object != nil {
-			if !objectSet[member.Object] {
-				return nil, lerrors.InvalidInput.Errorf("Object order disagrees with membership")
-			}
-			delete(objectSet, member.Object)
-		} else {
-			if !classSet[member.Class] {
-				return nil, lerrors.InvalidInput.Errorf("Class order disagrees with membership")
-			}
-			delete(classSet, member.Class)
-		}
-	}
-	if len(objectSet) != 0 || len(classSet) != 0 {
-		return nil, lerrors.InvalidInput.Errorf("source order omits members")
-	}
-	return members, nil
+	return orderedMembers(objects, classes, members,
+		func(file *object, group *class) sourceMember { return sourceMember{Object: file, Class: group} },
+		func(member sourceMember) (*object, *class) { return member.Object, member.Class })
 }
 
 func orderedAMLSourceMembers(sentences []*sentence, texts []*text, members []amlSourceMember) ([]amlSourceMember, error) {
-	if members == nil {
-		for _, file := range sentences {
-			members = append(members, amlSourceMember{Sentence: file})
-		}
-		for _, group := range texts {
-			members = append(members, amlSourceMember{Text: group})
-		}
-	}
-	fileSet, textSet := make(map[*sentence]bool), make(map[*text]bool)
-	for _, file := range sentences {
+	return orderedMembers(sentences, texts, members,
+		func(file *sentence, group *text) amlSourceMember { return amlSourceMember{Sentence: file, Text: group} },
+		func(member amlSourceMember) (*sentence, *text) { return member.Sentence, member.Text })
+}
+
+// Both graph and AML preserve identity and interleaving. Only flat catalogs
+// without an explicit order derive their member sequence from the two lists.
+func orderedMembers[F, G, M any](files []*F, groups []*G, members []M, pair func(*F, *G) M, parts func(M) (*F, *G)) ([]M, error) {
+	flat := members == nil
+	fileSet, groupSet := make(map[*F]bool), make(map[*G]bool)
+	for _, file := range files {
 		if file == nil || fileSet[file] {
-			return nil, lerrors.InvalidInput.Errorf("nil or duplicate Sentence membership")
+			return nil, lerrors.InvalidInput.Errorf("nil or duplicate %T membership", file)
 		}
 		fileSet[file] = true
-	}
-	for _, group := range texts {
-		if group == nil || textSet[group] {
-			return nil, lerrors.InvalidInput.Errorf("nil or duplicate Text membership")
+		if flat {
+			members = append(members, pair(file, nil))
 		}
-		textSet[group] = true
+	}
+	for _, group := range groups {
+		if group == nil || groupSet[group] {
+			return nil, lerrors.InvalidInput.Errorf("nil or duplicate %T membership", group)
+		}
+		groupSet[group] = true
+		if flat {
+			members = append(members, pair(nil, group))
+		}
 	}
 	for _, member := range members {
-		if (member.Sentence == nil) == (member.Text == nil) {
-			return nil, lerrors.InvalidInput.Errorf("content member requires exactly one Sentence or Text")
+		file, group := parts(member)
+		if (file == nil) == (group == nil) || !fileSet[file] && !groupSet[group] {
+			return nil, lerrors.InvalidInput.Errorf("%T order disagrees with membership", member)
 		}
-		if member.Sentence != nil {
-			if !fileSet[member.Sentence] {
-				return nil, lerrors.InvalidInput.Errorf("Sentence order disagrees with membership")
-			}
-			delete(fileSet, member.Sentence)
-		} else {
-			if !textSet[member.Text] {
-				return nil, lerrors.InvalidInput.Errorf("Text order disagrees with membership")
-			}
-			delete(textSet, member.Text)
-		}
+		delete(fileSet, file)
+		delete(groupSet, group)
 	}
-	if len(fileSet) != 0 || len(textSet) != 0 {
-		return nil, lerrors.InvalidInput.Errorf("content order omits members")
+	if len(fileSet)+len(groupSet) != 0 {
+		return nil, lerrors.InvalidInput.Errorf("source order omits members")
 	}
 	return members, nil
 }

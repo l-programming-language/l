@@ -1,6 +1,6 @@
 # L documentation
 
-The current checkout supports one standalone App with core Print. Print accepts Text and writes it followed by one newline. The standard libraries and runtime are absent while they are rebuilt in L.
+One standalone App can [call typed Functions](guide/definitions.md#call-a-function) and print Text. The standard libraries and runtime are absent while they are rebuilt in L.
 
 Start with [building the compiler](cli/installation.md) and [your first program](guide/first-program.md).
 

@@ -1,6 +1,6 @@
 # Primitive Types
 
-The compiler distinguishes primitive value categories from lexical roles and executable support. The current standalone App uses Text with core Print. Other retained type tags do not imply a bundled runtime or formatting library.
+[Functions](applicational-types.md#functions-properties-and-operations) can use Text, finite Number and Truth directly. Core Print accepts Text. Other type tags do not imply a bundled runtime or formatting library.
 
 ## Declarations, assignment, and reading values
 
@@ -8,7 +8,11 @@ Double-quoted labels declare names; backticks delimit Text. The [basic program](
 
 ## Text
 
-[Text](../reference/word-glossary.md#word-type-text) preserves its bytes, including whitespace. A literal backslash followed by `n` is not a newline escape. Core Print accepts Text and adds one newline. There is no captured Output interface.
+[Text](../reference/word-glossary.md#word-type-text) preserves bytes, including whitespace. A literal backslash followed by `n` stays two bytes. Core Print appends one newline.
+
+`a New Text of message` preserves one static Text operand inline or in a binding. Empty Text, aliases and nested constructions keep their bytes. Unsupported conversions and reads such as `a New Text from Worker's Output` reject.
+
+A borrowed Text result must remain valid for its use, for example through an input or literal. A native `&str` requires valid UTF-8. The [literal encoder](../../lyger/literal_atoms.go) preserves other bytes for byte-compatible consumers without replacing them or converting them to a string.
 
 ## Number
 
@@ -16,7 +20,7 @@ Double-quoted labels declare names; backticks delimit Text. The [basic program](
 
 ## Truth
 
-[Truth](../reference/word-glossary.md#word-type-truth) represents boolean values. It is distinct from Number and Text. Its recognition does not provide a runtime conditional executor.
+[Truth](../reference/word-glossary.md#word-type-truth) represents boolean values. It is distinct from Number and Text.
 
 ## Thing
 

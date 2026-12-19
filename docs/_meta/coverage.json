@@ -7471,8 +7471,8 @@
         "Numbers"
       ],
       "classification": 11,
-      "evidenceSet": 256,
-      "note": 75
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "type:truth",
@@ -7505,8 +7505,8 @@
         "Truths"
       ],
       "classification": 11,
-      "evidenceSet": 256,
-      "note": 75
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "type:thing",
@@ -7539,8 +7539,8 @@
         "Things"
       ],
       "classification": 11,
-      "evidenceSet": 256,
-      "note": 75
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "type:byte",
@@ -7573,8 +7573,8 @@
         "Bytes"
       ],
       "classification": 11,
-      "evidenceSet": 256,
-      "note": 75
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "type:bytes",
@@ -7602,8 +7602,8 @@
         "Bytes"
       ],
       "classification": 11,
-      "evidenceSet": 257,
-      "note": 75
+      "evidenceSet": 258,
+      "note": 76
     },
     {
       "id": "type:pointer",
@@ -7636,8 +7636,8 @@
         "Pointers"
       ],
       "classification": 11,
-      "evidenceSet": 256,
-      "note": 75
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "type:null",
@@ -7670,8 +7670,8 @@
         "Nulls"
       ],
       "classification": 11,
-      "evidenceSet": 256,
-      "note": 75
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "type:list",
@@ -7704,8 +7704,8 @@
         "Lists"
       ],
       "classification": 11,
-      "evidenceSet": 256,
-      "note": 75
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "type:dictionary",
@@ -7738,8 +7738,8 @@
         "Dictionaries"
       ],
       "classification": 11,
-      "evidenceSet": 256,
-      "note": 75
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "type:app",
@@ -7772,8 +7772,8 @@
         "Apps"
       ],
       "classification": 11,
-      "evidenceSet": 256,
-      "note": 75
+      "evidenceSet": 259,
+      "note": 76
     },
     {
       "id": "type:service",
@@ -7806,8 +7806,8 @@
         "Services"
       ],
       "classification": 11,
-      "evidenceSet": 256,
-      "note": 75
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "type:class",
@@ -7840,8 +7840,8 @@
         "Classes"
       ],
       "classification": 11,
-      "evidenceSet": 256,
-      "note": 75
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "type:object",
@@ -7874,8 +7874,8 @@
         "Objects"
       ],
       "classification": 11,
-      "evidenceSet": 256,
-      "note": 75
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "type:attribute",
@@ -7908,8 +7908,8 @@
         "Attributes"
       ],
       "classification": 11,
-      "evidenceSet": 256,
-      "note": 75
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "type:definition",
@@ -7942,8 +7942,8 @@
         "Definitions"
       ],
       "classification": 11,
-      "evidenceSet": 256,
-      "note": 75
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "type:function",
@@ -7951,24 +7951,24 @@
       "doc": "docs/reference/word-glossary.md#function",
       "wordRef": "builtin:function",
       "classification": 11,
-      "evidenceSet": 258,
-      "note": 76
+      "evidenceSet": 260,
+      "note": 77
     },
     {
       "id": "type:property",
       "name": "Property",
       "doc": "docs/spec/applicational-types.md#functions-properties-and-operations",
       "classification": 12,
-      "evidenceSet": 259,
-      "note": 75
+      "evidenceSet": 261,
+      "note": 76
     },
     {
       "id": "type:operation",
       "name": "Operation",
       "doc": "docs/spec/applicational-types.md#functions-properties-and-operations",
       "classification": 12,
-      "evidenceSet": 259,
-      "note": 75
+      "evidenceSet": 261,
+      "note": 76
     },
     {
       "id": "type:noun",
@@ -7996,8 +7996,8 @@
         "Noun"
       ],
       "classification": 11,
-      "evidenceSet": 260,
-      "note": 77
+      "evidenceSet": 262,
+      "note": 78
     },
     {
       "id": "type:verb",
@@ -8025,8 +8025,8 @@
         "Verb"
       ],
       "classification": 11,
-      "evidenceSet": 261,
-      "note": 78
+      "evidenceSet": 263,
+      "note": 79
     },
     {
       "id": "type:adjective",
@@ -8054,8 +8054,8 @@
         "Adjective"
       ],
       "classification": 11,
-      "evidenceSet": 257,
-      "note": 75
+      "evidenceSet": 258,
+      "note": 76
     },
     {
       "id": "type:adverb",
@@ -8083,192 +8083,192 @@
         "Adverb"
       ],
       "classification": 11,
-      "evidenceSet": 257,
-      "note": 75
+      "evidenceSet": 258,
+      "note": 76
     },
     {
       "id": "value-tag:Thing",
       "name": "Thing",
       "doc": "docs/spec/values.md#thing",
       "classification": 13,
-      "evidenceSet": 262,
-      "note": 75
+      "evidenceSet": 264,
+      "note": 76
     },
     {
       "id": "value-tag:Text",
       "name": "Text",
       "doc": "docs/spec/values.md#text",
       "classification": 13,
-      "evidenceSet": 262,
-      "note": 75
+      "evidenceSet": 264,
+      "note": 76
     },
     {
       "id": "value-tag:Number",
       "name": "Number",
       "doc": "docs/spec/values.md#number",
       "classification": 13,
-      "evidenceSet": 262,
-      "note": 75
+      "evidenceSet": 264,
+      "note": 76
     },
     {
       "id": "value-tag:Truth",
       "name": "Truth",
       "doc": "docs/spec/values.md#truth",
       "classification": 13,
-      "evidenceSet": 262,
-      "note": 75
+      "evidenceSet": 264,
+      "note": 76
     },
     {
       "id": "value-tag:Bytes",
       "name": "Bytes",
       "doc": "docs/spec/values.md#byte-and-bytes",
       "classification": 13,
-      "evidenceSet": 262,
-      "note": 75
+      "evidenceSet": 264,
+      "note": 76
     },
     {
       "id": "value-tag:Pointer",
       "name": "Pointer",
       "doc": "docs/spec/values.md#pointer",
       "classification": 13,
-      "evidenceSet": 262,
-      "note": 75
+      "evidenceSet": 264,
+      "note": 76
     },
     {
       "id": "value-tag:Lexeme",
       "name": "Lexeme",
       "doc": "docs/spec/values.md#null-and-internal-states",
       "classification": 13,
-      "evidenceSet": 262,
-      "note": 75
+      "evidenceSet": 264,
+      "note": 76
     },
     {
       "id": "value-tag:App",
       "name": "App",
       "doc": "docs/spec/applicational-types.md#apps",
       "classification": 13,
-      "evidenceSet": 262,
-      "note": 75
+      "evidenceSet": 264,
+      "note": 76
     },
     {
       "id": "value-tag:Service",
       "name": "Service",
       "doc": "docs/spec/applicational-types.md#services",
       "classification": 13,
-      "evidenceSet": 262,
-      "note": 75
+      "evidenceSet": 264,
+      "note": 76
     },
     {
       "id": "value-tag:Class",
       "name": "Class",
       "doc": "docs/spec/applicational-types.md#classes-and-objects",
       "classification": 13,
-      "evidenceSet": 262,
-      "note": 75
+      "evidenceSet": 264,
+      "note": 76
     },
     {
       "id": "value-tag:Object",
       "name": "Object",
       "doc": "docs/spec/applicational-types.md#classes-and-objects",
       "classification": 13,
-      "evidenceSet": 262,
-      "note": 75
+      "evidenceSet": 264,
+      "note": 76
     },
     {
       "id": "value-tag:Attribute",
       "name": "Attribute",
       "doc": "docs/spec/applicational-types.md#attributes-and-definitions",
       "classification": 13,
-      "evidenceSet": 262,
-      "note": 75
+      "evidenceSet": 264,
+      "note": 76
     },
     {
       "id": "value-tag:Definition",
       "name": "Definition",
       "doc": "docs/spec/applicational-types.md#attributes-and-definitions",
       "classification": 13,
-      "evidenceSet": 262,
-      "note": 75
+      "evidenceSet": 264,
+      "note": 76
     },
     {
       "id": "value-tag:Function",
       "name": "Function",
       "doc": "docs/spec/applicational-types.md#functions-properties-and-operations",
       "classification": 13,
-      "evidenceSet": 262,
-      "note": 75
+      "evidenceSet": 264,
+      "note": 76
     },
     {
       "id": "value-tag:Property",
       "name": "Property",
       "doc": "docs/spec/applicational-types.md#functions-properties-and-operations",
       "classification": 13,
-      "evidenceSet": 262,
-      "note": 75
+      "evidenceSet": 264,
+      "note": 76
     },
     {
       "id": "value-tag:Operation",
       "name": "Operation",
       "doc": "docs/spec/applicational-types.md#functions-properties-and-operations",
       "classification": 13,
-      "evidenceSet": 262,
-      "note": 75
+      "evidenceSet": 264,
+      "note": 76
     },
     {
       "id": "value-tag:List",
       "name": "List",
       "doc": "docs/spec/collections-and-categories.md#lists",
       "classification": 13,
-      "evidenceSet": 262,
-      "note": 75
+      "evidenceSet": 264,
+      "note": 76
     },
     {
       "id": "value-tag:Dictionary",
       "name": "Dictionary",
       "doc": "docs/spec/collections-and-categories.md#dictionaries",
       "classification": 13,
-      "evidenceSet": 262,
-      "note": 75
+      "evidenceSet": 264,
+      "note": 76
     },
     {
       "id": "value-tag:Error",
       "name": "Error",
       "doc": "docs/spec/values.md#null-and-internal-states",
       "classification": 13,
-      "evidenceSet": 262,
-      "note": 75
+      "evidenceSet": 264,
+      "note": 76
     },
     {
       "id": "value-tag:ID",
       "name": "ID",
       "doc": "docs/spec/values.md#null-and-internal-states",
       "classification": 13,
-      "evidenceSet": 262,
-      "note": 75
+      "evidenceSet": 264,
+      "note": 76
     },
     {
       "id": "value-tag:None",
       "name": "None",
       "doc": "docs/spec/values.md#null-and-internal-states",
       "classification": 13,
-      "evidenceSet": 262,
-      "note": 75
+      "evidenceSet": 264,
+      "note": 76
     },
     {
       "id": "value-tag:Unknown",
       "name": "Unknown",
       "doc": "docs/spec/values.md#null-and-internal-states",
       "classification": 13,
-      "evidenceSet": 262,
-      "note": 75
+      "evidenceSet": 264,
+      "note": 76
     },
     {
       "id": "value-tag:Null",
       "name": "Null",
       "doc": "docs/spec/values.md#null-and-internal-states",
       "classification": 13,
-      "evidenceSet": 262,
-      "note": 75
+      "evidenceSet": 264,
+      "note": 76
     },
     {
       "id": "builtin:start",
@@ -8316,8 +8316,8 @@
         "Starter"
       ],
       "classification": 14,
-      "evidenceSet": 263,
-      "note": 75
+      "evidenceSet": 265,
+      "note": 76
     },
     {
       "id": "builtin:execute",
@@ -8365,8 +8365,8 @@
         "Executor"
       ],
       "classification": 14,
-      "evidenceSet": 263,
-      "note": 75
+      "evidenceSet": 265,
+      "note": 76
     },
     {
       "id": "builtin:build",
@@ -8414,8 +8414,8 @@
         "Builder"
       ],
       "classification": 14,
-      "evidenceSet": 256,
-      "note": 75
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "builtin:run",
@@ -8463,8 +8463,8 @@
         "Runner"
       ],
       "classification": 14,
-      "evidenceSet": 256,
-      "note": 75
+      "evidenceSet": 266,
+      "note": 80
     },
     {
       "id": "builtin:stop",
@@ -8512,8 +8512,8 @@
         "Stopper"
       ],
       "classification": 14,
-      "evidenceSet": 256,
-      "note": 75
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "builtin:await",
@@ -8556,8 +8556,8 @@
         "Awaiting"
       ],
       "classification": 14,
-      "evidenceSet": 256,
-      "note": 75
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "builtin:show",
@@ -8605,8 +8605,8 @@
         "Shower"
       ],
       "classification": 14,
-      "evidenceSet": 256,
-      "note": 75
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "builtin:exit",
@@ -8654,8 +8654,8 @@
         "Exiter"
       ],
       "classification": 14,
-      "evidenceSet": 256,
-      "note": 75
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "builtin:output",
@@ -8688,8 +8688,8 @@
         "Outputs"
       ],
       "classification": 14,
-      "evidenceSet": 256,
-      "note": 75
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "builtin:error",
@@ -8722,8 +8722,8 @@
         "Errors"
       ],
       "classification": 14,
-      "evidenceSet": 256,
-      "note": 75
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "builtin:process",
@@ -8767,8 +8767,8 @@
         "Processing"
       ],
       "classification": 15,
-      "evidenceSet": 263,
-      "note": 75
+      "evidenceSet": 267,
+      "note": 81
     },
     {
       "id": "builtin:function",
@@ -8811,8 +8811,8 @@
         "Functioning"
       ],
       "classification": 15,
-      "evidenceSet": 264,
-      "note": 79
+      "evidenceSet": 268,
+      "note": 82
     },
     {
       "id": "builtin:function.return",
@@ -8860,8 +8860,8 @@
         "Returner"
       ],
       "classification": 15,
-      "evidenceSet": 265,
-      "note": 80
+      "evidenceSet": 269,
+      "note": 83
     },
     {
       "id": "builtin:retain",
@@ -8896,8 +8896,8 @@
           {
             "source": "builtins/eng/core.l",
             "lines": [
-              14,
-              14
+              15,
+              15
             ]
           }
         ]
@@ -8910,8 +8910,8 @@
         "Retainer"
       ],
       "classification": 15,
-      "evidenceSet": 263,
-      "note": 75
+      "evidenceSet": 265,
+      "note": 76
     },
     {
       "id": "builtin:objective",
@@ -8930,8 +8930,8 @@
           {
             "source": "builtins/eng/core.l",
             "lines": [
-              7,
-              7
+              9,
+              9
             ]
           }
         ],
@@ -8946,8 +8946,8 @@
         "Objective"
       ],
       "classification": 15,
-      "evidenceSet": 263,
-      "note": 75
+      "evidenceSet": 265,
+      "note": 76
     },
     {
       "id": "builtin:main",
@@ -8973,8 +8973,8 @@
           {
             "source": "builtins/eng/core.l",
             "lines": [
-              9,
-              12
+              10,
+              13
             ]
           }
         ],
@@ -8989,8 +8989,8 @@
         "Main"
       ],
       "classification": 15,
-      "evidenceSet": 263,
-      "note": 75
+      "evidenceSet": 270,
+      "note": 84
     },
     {
       "id": "builtin:basic",
@@ -9008,8 +9008,8 @@
           {
             "source": "builtins/eng/core.l",
             "lines": [
-              13,
-              13
+              14,
+              14
             ]
           }
         ],
@@ -9024,8 +9024,8 @@
         "Basic"
       ],
       "classification": 15,
-      "evidenceSet": 263,
-      "note": 75
+      "evidenceSet": 265,
+      "note": 76
     },
     {
       "id": "builtin:create",
@@ -9073,8 +9073,8 @@
         "Creator"
       ],
       "classification": 15,
-      "evidenceSet": 266,
-      "note": 81
+      "evidenceSet": 271,
+      "note": 85
     },
     {
       "id": "builtin:define",
@@ -9122,8 +9122,8 @@
         "Definer"
       ],
       "classification": 15,
-      "evidenceSet": 267,
-      "note": 82
+      "evidenceSet": 272,
+      "note": 86
     },
     {
       "id": "builtin:describe",
@@ -9171,8 +9171,8 @@
         "Describer"
       ],
       "classification": 15,
-      "evidenceSet": 256,
-      "note": 75
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "builtin:use",
@@ -9220,7 +9220,7 @@
         "User"
       ],
       "classification": 15,
-      "evidenceSet": 268,
+      "evidenceSet": 273,
       "note": 48
     },
     {
@@ -9249,8 +9249,8 @@
         "Public"
       ],
       "classification": 15,
-      "evidenceSet": 256,
-      "note": 75
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "builtin:publicly",
@@ -9278,8 +9278,8 @@
         "Publicly"
       ],
       "classification": 15,
-      "evidenceSet": 256,
-      "note": 75
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "builtin:new",
@@ -9307,8 +9307,8 @@
         "New"
       ],
       "classification": 15,
-      "evidenceSet": 256,
-      "note": 75
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "builtin:generic",
@@ -9336,8 +9336,8 @@
         "Generic"
       ],
       "classification": 15,
-      "evidenceSet": 256,
-      "note": 75
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "builtin:input",
@@ -9370,8 +9370,8 @@
         "Inputs"
       ],
       "classification": 15,
-      "evidenceSet": 256,
-      "note": 75
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "builtin:put",
@@ -9415,8 +9415,8 @@
         "Putter"
       ],
       "classification": 14,
-      "evidenceSet": 256,
-      "note": 75
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "builtin:place",
@@ -9464,8 +9464,8 @@
         "Placer"
       ],
       "classification": 14,
-      "evidenceSet": 256,
-      "note": 75
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "builtin:get",
@@ -9513,8 +9513,8 @@
         "Getter"
       ],
       "classification": 14,
-      "evidenceSet": 256,
-      "note": 75
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "builtin:take",
@@ -9562,8 +9562,8 @@
         "Taker"
       ],
       "classification": 14,
-      "evidenceSet": 256,
-      "note": 75
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "builtin:import",
@@ -9611,8 +9611,8 @@
         "Importer"
       ],
       "classification": 14,
-      "evidenceSet": 256,
-      "note": 75
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "builtin:export",
@@ -9660,16 +9660,16 @@
         "Exporter"
       ],
       "classification": 14,
-      "evidenceSet": 256,
-      "note": 75
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "value-tag:invalid-zero",
       "name": "Invalid zero sentinel",
       "doc": "docs/spec/values.md#null-and-internal-states",
       "classification": 13,
-      "evidenceSet": 262,
-      "note": 75
+      "evidenceSet": 264,
+      "note": 76
     },
     {
       "id": "type:map",
@@ -9697,16 +9697,16 @@
         "Map"
       ],
       "classification": 11,
-      "evidenceSet": 257,
-      "note": 75
+      "evidenceSet": 258,
+      "note": 76
     },
     {
       "id": "value-tag:Map",
       "name": "Map",
       "doc": "docs/spec/collections-and-categories.md#maps",
       "classification": 13,
-      "evidenceSet": 262,
-      "note": 75
+      "evidenceSet": 264,
+      "note": 76
     },
     {
       "id": "type:error",
@@ -9739,108 +9739,8 @@
         "Errors"
       ],
       "classification": 11,
-      "evidenceSet": 269,
-      "note": 75
-    },
-    {
-      "id": "builtin:invoke",
-      "name": "Invoke",
-      "doc": "docs/reference/word-glossary.md#word-builtin-invoke",
-      "word": {
-        "partOfSpeech": "verb",
-        "audience": "authoring",
-        "formRoles": {
-          "Invoke": {
-            "partOfSpeech": "verb",
-            "role": "root"
-          },
-          "Invokes": {
-            "partOfSpeech": "verb",
-            "role": "active"
-          },
-          "Invoked": {
-            "partOfSpeech": "verb",
-            "role": "passive"
-          },
-          "Invoking": {
-            "partOfSpeech": "verb",
-            "role": "applicative"
-          },
-          "Invoker": {
-            "partOfSpeech": "noun",
-            "role": "objective (actor)"
-          }
-        },
-        "definitions": [
-          {
-            "source": "builtins/eng/core.l",
-            "lines": [
-              6,
-              6
-            ]
-          }
-        ]
-      },
-      "inflections": [
-        "Invoke",
-        "Invokes",
-        "Invoked",
-        "Invoking",
-        "Invoker"
-      ],
-      "classification": 16,
-      "evidenceSet": 270,
-      "note": 83
-    },
-    {
-      "id": "builtin:delegate",
-      "name": "Delegate",
-      "doc": "docs/reference/word-glossary.md#delegate",
-      "word": {
-        "partOfSpeech": "verb",
-        "audience": "authoring",
-        "formRoles": {
-          "Delegate": {
-            "partOfSpeech": "verb",
-            "role": "root"
-          },
-          "Delegates": {
-            "partOfSpeech": "verb",
-            "role": "active"
-          },
-          "Delegated": {
-            "partOfSpeech": "verb",
-            "role": "passive"
-          },
-          "Delegating": {
-            "partOfSpeech": "verb",
-            "role": "applicative"
-          },
-          "Delegator": {
-            "partOfSpeech": "noun",
-            "role": "objective (actor)"
-          }
-        },
-        "definitions": [
-          {
-            "source": "builtins/eng/core.l",
-            "lines": [
-              8,
-              8
-            ]
-          }
-        ]
-      },
-      "inflections": [
-        "Delegate",
-        "Delegates",
-        "Delegated",
-        "Delegating",
-        "Delegator"
-      ],
-      "classification": 15,
-      "evidenceSet": 263,
-      "note": 75
+      "evidenceSet": 274,
+      "note": 76
     },
     {
       "id": "grammar-word:it",
@@ -9872,9 +9772,9 @@
           }
         }
       },
-      "classification": 17,
-      "evidenceSet": 256,
-      "note": 75
+      "classification": 16,
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "grammar-word:that",
@@ -9906,9 +9806,9 @@
           }
         }
       },
-      "classification": 17,
-      "evidenceSet": 256,
-      "note": 75
+      "classification": 16,
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "grammar-word:this",
@@ -9940,9 +9840,9 @@
           }
         }
       },
-      "classification": 17,
-      "evidenceSet": 256,
-      "note": 75
+      "classification": 16,
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "grammar-word:is",
@@ -9974,9 +9874,9 @@
           }
         }
       },
-      "classification": 17,
-      "evidenceSet": 271,
-      "note": 84
+      "classification": 16,
+      "evidenceSet": 275,
+      "note": 87
     },
     {
       "id": "grammar-word:have",
@@ -10023,9 +9923,9 @@
           }
         }
       },
-      "classification": 17,
-      "evidenceSet": 256,
-      "note": 75
+      "classification": 16,
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "grammar-word:equal",
@@ -10072,9 +9972,9 @@
           }
         }
       },
-      "classification": 17,
-      "evidenceSet": 256,
-      "note": 75
+      "classification": 16,
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "grammar-word:not",
@@ -10101,9 +10001,9 @@
           }
         }
       },
-      "classification": 17,
-      "evidenceSet": 256,
-      "note": 75
+      "classification": 16,
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "grammar-word:less",
@@ -10130,9 +10030,9 @@
           }
         }
       },
-      "classification": 17,
-      "evidenceSet": 256,
-      "note": 75
+      "classification": 16,
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "grammar-word:greater",
@@ -10159,9 +10059,9 @@
           }
         }
       },
-      "classification": 17,
-      "evidenceSet": 256,
-      "note": 75
+      "classification": 16,
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "grammar-word:then",
@@ -10188,9 +10088,9 @@
           }
         }
       },
-      "classification": 17,
-      "evidenceSet": 256,
-      "note": 75
+      "classification": 16,
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "grammar-word:as",
@@ -10217,9 +10117,9 @@
           }
         }
       },
-      "classification": 17,
-      "evidenceSet": 256,
-      "note": 75
+      "classification": 16,
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "grammar-word:of",
@@ -10246,9 +10146,9 @@
           }
         }
       },
-      "classification": 17,
-      "evidenceSet": 256,
-      "note": 75
+      "classification": 16,
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "grammar-word:at",
@@ -10275,9 +10175,9 @@
           }
         }
       },
-      "classification": 17,
-      "evidenceSet": 256,
-      "note": 75
+      "classification": 16,
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "grammar-word:with",
@@ -10304,9 +10204,9 @@
           }
         }
       },
-      "classification": 17,
-      "evidenceSet": 256,
-      "note": 75
+      "classification": 16,
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "grammar-word:in",
@@ -10333,9 +10233,9 @@
           }
         }
       },
-      "classification": 17,
-      "evidenceSet": 256,
-      "note": 75
+      "classification": 16,
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "grammar-word:out",
@@ -10362,9 +10262,9 @@
           }
         }
       },
-      "classification": 17,
-      "evidenceSet": 256,
-      "note": 75
+      "classification": 16,
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "grammar-word:by",
@@ -10391,9 +10291,9 @@
           }
         }
       },
-      "classification": 17,
-      "evidenceSet": 256,
-      "note": 75
+      "classification": 16,
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "grammar-word:from",
@@ -10420,9 +10320,9 @@
           }
         }
       },
-      "classification": 17,
-      "evidenceSet": 256,
-      "note": 75
+      "classification": 16,
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "grammar-word:to",
@@ -10449,9 +10349,9 @@
           }
         }
       },
-      "classification": 17,
-      "evidenceSet": 256,
-      "note": 75
+      "classification": 16,
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "grammar-word:than",
@@ -10478,9 +10378,9 @@
           }
         }
       },
-      "classification": 17,
-      "evidenceSet": 256,
-      "note": 75
+      "classification": 16,
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "grammar-word:for",
@@ -10507,9 +10407,9 @@
           }
         }
       },
-      "classification": 17,
-      "evidenceSet": 256,
-      "note": 75
+      "classification": 16,
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "grammar-word:any",
@@ -10536,9 +10436,9 @@
           }
         }
       },
-      "classification": 17,
-      "evidenceSet": 256,
-      "note": 75
+      "classification": 16,
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "grammar-word:no",
@@ -10565,9 +10465,9 @@
           }
         }
       },
-      "classification": 17,
-      "evidenceSet": 256,
-      "note": 75
+      "classification": 16,
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "grammar-word:a",
@@ -10599,9 +10499,9 @@
           }
         }
       },
-      "classification": 17,
-      "evidenceSet": 256,
-      "note": 75
+      "classification": 16,
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "grammar-word:the",
@@ -10628,9 +10528,9 @@
           }
         }
       },
-      "classification": 17,
-      "evidenceSet": 256,
-      "note": 75
+      "classification": 16,
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "grammar-word:and",
@@ -10657,9 +10557,9 @@
           }
         }
       },
-      "classification": 17,
-      "evidenceSet": 256,
-      "note": 75
+      "classification": 16,
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "grammar-word:or",
@@ -10686,9 +10586,9 @@
           }
         }
       },
-      "classification": 17,
-      "evidenceSet": 256,
-      "note": 75
+      "classification": 16,
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "grammar-word:if",
@@ -10715,9 +10615,9 @@
           }
         }
       },
-      "classification": 17,
-      "evidenceSet": 256,
-      "note": 75
+      "classification": 16,
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "grammar-word:else",
@@ -10744,9 +10644,9 @@
           }
         }
       },
-      "classification": 17,
-      "evidenceSet": 256,
-      "note": 75
+      "classification": 16,
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "grammar-word:otherwise",
@@ -10773,9 +10673,9 @@
           }
         }
       },
-      "classification": 17,
-      "evidenceSet": 256,
-      "note": 75
+      "classification": 16,
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "grammar-word:while",
@@ -10802,9 +10702,9 @@
           }
         }
       },
-      "classification": 18,
-      "evidenceSet": 256,
-      "note": 75
+      "classification": 17,
+      "evidenceSet": 257,
+      "note": 76
     },
     {
       "id": "builtin:print",
@@ -10816,8 +10716,8 @@
           {
             "source": "builtins/eng/core.l",
             "lines": [
-              17,
-              17
+              18,
+              18
             ]
           }
         ],
@@ -10851,252 +10751,252 @@
         "Printing",
         "Printer"
       ],
-      "classification": 16,
-      "evidenceSet": 272
+      "classification": 18,
+      "evidenceSet": 276
     },
     {
       "id": "logeme.segment.B",
       "name": "B / declare",
       "doc": "docs/reference/logemes/declarations.md#a-and-b-declaration",
       "classification": 19,
-      "evidenceSet": 273
+      "evidenceSet": 277
     },
     {
       "id": "logeme.segment.A",
       "name": "A / declaration",
       "doc": "docs/reference/logemes/declarations.md#a-and-b-declaration",
       "classification": 19,
-      "evidenceSet": 274
+      "evidenceSet": 278
     },
     {
       "id": "logeme.segment.D",
       "name": "D / calculate",
       "doc": "docs/reference/logemes/calculations.md#e-and-d-calculations",
       "classification": 19,
-      "evidenceSet": 275
+      "evidenceSet": 279
     },
     {
       "id": "logeme.segment.E",
       "name": "E / calculation",
       "doc": "docs/reference/logemes/calculations.md#e-and-d-calculations",
       "classification": 19,
-      "evidenceSet": 276
+      "evidenceSet": 280
     },
     {
       "id": "logeme.segment.G",
       "name": "G / evaluate",
       "doc": "docs/reference/logemes/selection.md#i-and-g-evaluation",
       "classification": 19,
-      "evidenceSet": 277
+      "evidenceSet": 281
     },
     {
       "id": "logeme.segment.I",
       "name": "I / evaluation",
       "doc": "docs/reference/logemes/selection.md#i-and-g-evaluation",
       "classification": 19,
-      "evidenceSet": 278
+      "evidenceSet": 282
     },
     {
       "id": "logeme.segment.F",
       "name": "F / define",
       "doc": "docs/reference/logemes/declarations.md#o-and-f-definition",
       "classification": 19,
-      "evidenceSet": 279
+      "evidenceSet": 283
     },
     {
       "id": "logeme.segment.O",
       "name": "O / definition",
       "doc": "docs/reference/logemes/declarations.md#o-and-f-definition",
       "classification": 19,
-      "evidenceSet": 280
+      "evidenceSet": 284
     },
     {
       "id": "logeme.segment.H",
       "name": "H / describe",
       "doc": "docs/reference/logemes/calculations.md#u-and-h-descriptions",
       "classification": 19,
-      "evidenceSet": 281
+      "evidenceSet": 285
     },
     {
       "id": "logeme.segment.U",
       "name": "U / description",
       "doc": "docs/reference/logemes/calculations.md#u-and-h-descriptions",
       "classification": 19,
-      "evidenceSet": 282
+      "evidenceSet": 286
     },
     {
       "id": "logeme.segment.K",
       "name": "K / operate",
       "doc": "docs/reference/logemes/callables.md#w-and-k-ordered-operations",
       "classification": 19,
-      "evidenceSet": 283
+      "evidenceSet": 287
     },
     {
       "id": "logeme.segment.W",
       "name": "W / operation",
       "doc": "docs/reference/logemes/callables.md#w-and-k-ordered-operations",
       "classification": 19,
-      "evidenceSet": 284
+      "evidenceSet": 288
     },
     {
       "id": "logeme.segment.P",
       "name": "P / iterate",
       "doc": "docs/reference/logemes/iteration.md#x-and-p-four-supported-categories",
       "classification": 19,
-      "evidenceSet": 285
+      "evidenceSet": 289
     },
     {
       "id": "logeme.segment.X",
       "name": "X / iteration",
       "doc": "docs/reference/logemes/iteration.md#x-and-p-four-supported-categories",
       "classification": 19,
-      "evidenceSet": 286
+      "evidenceSet": 290
     },
     {
       "id": "logeme.segment.M",
       "name": "M / instantiate",
       "doc": "docs/reference/logemes/instantiation.md#y-and-m-records-and-values",
       "classification": 19,
-      "evidenceSet": 287
+      "evidenceSet": 291
     },
     {
       "id": "logeme.segment.Y",
       "name": "Y / instantiation",
       "doc": "docs/reference/logemes/instantiation.md#y-and-m-records-and-values",
       "classification": 19,
-      "evidenceSet": 288
+      "evidenceSet": 292
     },
     {
       "id": "logeme.segment.C",
       "name": "C / execute",
       "doc": "docs/reference/logemes/instantiation.md#v-and-c-scheduling",
       "classification": 19,
-      "evidenceSet": 289
+      "evidenceSet": 293
     },
     {
       "id": "logeme.segment.V",
       "name": "V / execution",
       "doc": "docs/reference/logemes/instantiation.md#v-and-c-scheduling",
       "classification": 19,
-      "evidenceSet": 290
+      "evidenceSet": 294
     },
     {
       "id": "logeme.family.declaration-adapters",
       "name": "A/BA/DA/KA/HA/GA/MA/PA",
       "doc": "docs/reference/logemes/declarations.md#a-and-b-declaration",
       "classification": 20,
-      "evidenceSet": 291
+      "evidenceSet": 295
     },
     {
       "id": "logeme.family.definition-adapters",
       "name": "O/OB/FO/FOB/KO/KOB/DO/DOB/GO/GOB/MO/MOB/CO/COB/BO/BOD/BOK/BOH/BOG/BOM/BOP/BOC",
       "doc": "docs/reference/logemes/declarations.md#o-and-f-definition",
       "classification": 20,
-      "evidenceSet": 292
+      "evidenceSet": 296
     },
     {
       "id": "logeme.family.literal-file",
       "name": "EA complete literal file",
       "doc": "docs/reference/logemes/declarations.md#ea-complete-literal-file",
       "classification": 20,
-      "evidenceSet": 293
+      "evidenceSet": 297
     },
     {
       "id": "logeme.family.communication",
       "name": "CE communication calculations",
       "doc": "docs/reference/logemes/calculations.md#communication-calculations",
       "classification": 19,
-      "evidenceSet": 294
+      "evidenceSet": 298
     },
     {
       "id": "logeme.family.description",
       "name": "U/MU description and updates",
       "doc": "docs/reference/logemes/calculations.md#u-and-h-descriptions",
       "classification": 19,
-      "evidenceSet": 295
+      "evidenceSet": 299
     },
     {
       "id": "logeme.family.selection",
       "name": "I/GE/GI ordered selection",
       "doc": "docs/reference/logemes/selection.md#i-and-g-evaluation",
       "classification": 20,
-      "evidenceSet": 296
+      "evidenceSet": 300
     },
     {
       "id": "logeme.family.readiness",
       "name": "CI/BI/OC/DOC readiness selection",
       "doc": "docs/reference/logemes/selection.md#ci-and-bi-bounded-readiness-selection",
       "classification": 19,
-      "evidenceSet": 297
+      "evidenceSet": 301
     },
     {
       "id": "logeme.family.callables",
       "name": "W/FW/BW/KY/KO/KOB callables",
       "doc": "docs/reference/logemes/callables.md#invocation-through-ky",
       "classification": 19,
-      "evidenceSet": 298
+      "evidenceSet": 302
     },
     {
       "id": "logeme.family.iteration",
       "name": "X/I/OG/DOG/PO four-category iteration",
       "doc": "docs/reference/logemes/iteration.md#x-and-p-four-supported-categories",
       "classification": 20,
-      "evidenceSet": 299
+      "evidenceSet": 303
     },
     {
       "id": "logeme.family.unsupported-loops",
       "name": "Three-part loops",
       "doc": "docs/reference/logemes/iteration.md#unsupported-forms-and-native-failures",
       "classification": 21,
-      "evidenceSet": 300
+      "evidenceSet": 304
     },
     {
       "id": "logeme.family.instantiation",
       "name": "Y/HY empty and populated records",
       "doc": "docs/reference/logemes/instantiation.md#y-and-m-records-and-values",
       "classification": 20,
-      "evidenceSet": 301
+      "evidenceSet": 305
     },
     {
       "id": "logeme.family.traits",
       "name": "MY required signatures",
       "doc": "docs/reference/logemes/instantiation.md#required-trait-signatures",
       "classification": 19,
-      "evidenceSet": 302
+      "evidenceSet": 306
     },
     {
       "id": "logeme.family.generics",
       "name": "Local FW/HY/MY/Y/named KY parameters",
       "doc": "docs/reference/logemes/metadata.md#lifetimes-and-generictypes",
       "classification": 19,
-      "evidenceSet": 303
+      "evidenceSet": 307
     },
     {
       "id": "logeme.family.scheduling",
       "name": "V/MV scheduling",
       "doc": "docs/reference/logemes/instantiation.md#v-and-c-scheduling",
       "classification": 19,
-      "evidenceSet": 304
+      "evidenceSet": 308
     },
     {
       "id": "logeme.family.deferred",
       "name": "Deferred metadata",
       "doc": "docs/reference/logemes/instantiation.md#deferred-is-rejected",
       "classification": 21,
-      "evidenceSet": 300
+      "evidenceSet": 304
     },
     {
       "id": "logeme.family.futures",
       "name": "CV/DV/CO/COB future composition",
       "doc": "docs/reference/logemes/instantiation.md#v-and-c-scheduling",
       "classification": 22,
-      "evidenceSet": 305,
-      "note": 85
+      "evidenceSet": 309,
+      "note": 88
     }
   ],
   "schemaVersion": 3,
   "notes": [
-    "Configured recognizer retained. The current CLI builds one standalone App with core Print and Text; recognition alone does not establish execution.",
+    "Configured recognition is distinct from executable support. A clause must match the requested role on the selected word.",
     "Authored references use possessives or scoped aliases; dotted authored names reject. Resolution preserves canonical declaration/member identity and lexical ownership. The concrete value category determines permitted use.",
     "Recognizes a Text token. Ordinary source Text and typed scalar/native-byte emission are implemented. Preserve literal bytes and distinguish framing escapes from general string escapes.",
     "Recognizes a binary64 Number token, not a %-delimited source literal. Range, finite-value and native encoding boundaries remain stage-specific.",
@@ -11105,7 +11005,7 @@
     "Matches the native type token category. Construction and usable values depend on the explicit source type whitelist, descriptor binding and selected category.",
     "Recognizes List constructors and typed element operands. Compiler analysis checks complete element types; recognition supplies no executable collection implementation.",
     "Recognizes Dictionary type/storage structure. Namespace members and imports are demonstrated. Arbitrary runtime map operations are not thereby supported.",
-    "Quoted declaration labels obey authored-name validation. The selected role determines whether a complete noun/verb family or an ordinary value label is required. The current CLI builds one standalone App with core Print and Text; this is compiler analysis, not runtime evidence.",
+    "Quoted declaration labels obey authored-name validation. The selected role determines whether a complete noun/verb family or an ordinary value label is required.",
     "A quoted declaration plus typed declarative phrase. Native whitelist and construction rules determine the represented category.",
     "A named List retains its declaration identity and element type. Executable initialization requires an implementation.",
     "A quoted Dictionary declaration provides owned namespace/storage. Generic runtime map operations remain outside the established surface.",
@@ -11131,36 +11031,36 @@
     "The phrase owns a declaration object whose scope and publication are resolved semantically.",
     "The as phrase supplies a bound value. Concrete type and runtime assignment requirements remain enforced.",
     "A typed, completely framed definition Text selects a noun family in this value position. Family validation does not alter native/template bytes or replace typed argument checks.",
-    "A lexical alias inherits forms only when removing qualification under the unchanged canonical root of a complete validated family. Renames and selected actor aliases declare complete families; alias chains cannot bypass validation. Ordinary value aliases remain data. Canonical ownership, signature and visibility remain unchanged.",
+    "A lexical alias inherits forms only when removing qualification under the unchanged canonical root of a complete validated family. Renames and selected actor aliases declare complete families; alias chains cannot bypass validation. Ordinary value aliases remain data. Canonical ownership, signature and visibility remain unchanged. A noun alias of an actor cannot call the Function.",
     "Named Function invocations require explicit five-form verb families. A single ordinary label can store or forward a Function value; a newly named invocation, including an invoked Function parameter or result, declares its own complete family.",
     "Configured in/collection relation. The retained grammar does not establish general executable insertion, indexing, or dictionary mutation.",
     "Consumes the destination and its complete Number/Text key phrase. An at keyword without a key is not an update.",
     "The to phrase contains an imperative clause. Enclosing definition semantics determine how it is used, distinct from dependency imports.",
     "The to phrase contains a Text object. Native definition framing and typed argument encoding, not an import path, determine its meaning.",
-    "Dot-qualified authored references, declarations and import aliases reject with source attribution. Text, comments, numbers, paths, native/template contents and internal identities retain their separate meanings and bytes. Import expansion remains confined to the selected provider and original source owner. The current CLI builds one standalone App with core Print and Text; this is compiler analysis, not runtime evidence.",
-    "Value assignment takes precedence when the complete statement matches. A single-name Function copy remains data; framed lexical definitions still require complete noun families. The current CLI builds one standalone App with core Print and Text; this is compiler analysis, not runtime evidence.",
-    "The selected Function binding must declare its own complete invocation verb family. Typed arguments and result labels retain their order and canonical owner. Single-name Function storage does not create an implicit invocation spelling.",
+    "Dot-qualified authored references, declarations and import aliases reject with source attribution. Text, comments, numbers, paths, native/template contents and internal identities retain their separate meanings and bytes. Import expansion remains confined to the selected provider and original source owner.",
+    "Value assignment takes precedence when the complete statement matches. A single-name Function copy remains data; framed lexical definitions still require complete noun families.",
+    "The selected binding needs a complete verb family. Arguments evaluate once in order. Consume every declared output, including in expanded actions.",
     "The source-defined action signature and canonical binding determine the subject/object arguments and their order. Native definition slot kinds are a separate interface.",
-    "Create retains its configured clause form; registration classifies the introduced word or value and validates authored names and any required complete family. The current CLI builds one standalone App with core Print and Text; this is compiler analysis, not runtime evidence.",
+    "Create retains its configured clause form; registration classifies the introduced word or value and validates authored names and any required complete family.",
     "Registers a typed Function with an explicit complete five-form invocation family at a paragraph boundary. Capture analysis retains lexical owners.",
-    "Define retains its configured clause form; lexical noun/verb definitions require complete families while ordinary values remain bindings. Framed definition bytes keep their native/template boundary. The current CLI builds one standalone App with core Print and Text; this is compiler analysis, not runtime evidence.",
-    "A lexical alias inherits forms only when removing qualification under the unchanged canonical root of a complete validated family. Renames and selected actor aliases declare complete families; alias chains cannot bypass validation. Ordinary value aliases remain data. Dot-qualified authored references, declarations and import aliases reject with source attribution. Text, comments, numbers, paths, native/template contents and internal identities retain their separate meanings and bytes. The current CLI builds one standalone App with core Print and Text; this is compiler analysis, not runtime evidence.",
+    "Define retains its configured clause form; lexical noun/verb definitions require complete families while ordinary values remain bindings. Framed definition bytes keep their native/template boundary.",
+    "A lexical alias inherits forms only when removing qualification under the unchanged canonical root of a complete validated family. Renames and selected actor aliases declare complete families; alias chains cannot bypass validation. Ordinary value aliases remain data. Dot-qualified authored references, declarations and import aliases reject with source attribution. Text, comments, numbers, paths, native/template contents and internal identities retain their separate meanings and bytes.",
     "A bare condition requires one Truth operand. Optional negation belongs to this condition, with no scalar truthiness or joined-condition contract.",
     "Has is bounded to the selected App Error member and must retain matching target ownership.",
     "The exact configured phrase maps to a typed scalar operator. Equality requires matching scalar types. Order requires Number. Native operator witnesses do not independently verify every source phrase.",
-    "Typed signatures preserve parameter identity and scope. Ordinary labels remain single names; a Function parameter invoked by its own name needs an explicit five-form verb family. The current CLI builds one standalone App with core Print and Text; this is compiler analysis, not runtime evidence.",
+    "Typed signatures preserve parameter identity and scope. A Function parameter called under its local name requires five verb forms. An ordinary label may hold the reference.",
     "Input-only Process signatures bind pattern or iteration values within their directive body. Provisional labels cannot shadow enclosing inputs before their owner is resolved. Native selection/pair, mixed-nesting and scope-escape/output rejection witnesses constrain support. No general closure or Process output signature is added.",
-    "Typed result labels preserve result order and storage. A Function result may be stored under a single name, but invoking that result under a new name requires an explicit five-form verb family. The current CLI builds one standalone App with core Print and Text; this is compiler analysis, not runtime evidence.",
+    "Bind every declared output exactly once in order. A stored Function result needs a complete verb family to introduce a new invocation name. Only a Function declaring No Outputs can stand alone.",
     "Configured spelling and grammatical handlers are retained. The linked entry describes the core-only reset boundary; this inventory does not assert runtime execution.",
     "Configured native representation spelling, not a public application constructor or alias for the source Function, Property or Operation category. Its configuration handler is not executable API evidence.",
-    "Configured Is spellings and handlers are unchanged. Ordinary Function-value assignment does not declare a new invocation family; a framed native definition in a value position requires a complete noun family. The current CLI builds one standalone App with core Print and Text; this is compiler analysis, not runtime evidence.",
-    "Configured Use spellings and handlers are unchanged. A lexical alias inherits forms only when removing qualification under the unchanged canonical root of a complete validated family. Renames and selected actor aliases declare complete families; alias chains cannot bypass validation. Ordinary value aliases remain data. Dot-qualified authored references, declarations and import aliases reject with source attribution. Text, comments, numbers, paths, native/template contents and internal identities retain their separate meanings and bytes. The current CLI builds one standalone App with core Print and Text; this is compiler analysis, not runtime evidence.",
-    "Configured Create spellings and handlers are unchanged. Authored source actions and named Functions require complete verb families; native noun declarations require complete noun families. Ordinary value and non-callable application labels remain single names. The current CLI builds one standalone App with core Print and Text; this is compiler analysis, not runtime evidence.",
-    "Configured Define spellings and handlers are unchanged. Authored noun families require root/plural/descriptive/active and verb families require root/active/passive/applicative/objective, with at least one expanded derived form different from the root case-insensitively. Missing, empty, malformed, surplus or all-identical families reject. Ordinary values remain labels, and native/template bytes retain their separate syntax. The current CLI builds one standalone App with core Print and Text; this is compiler analysis, not runtime evidence.",
-    "Configured As retains its value, construction, signature and alias relations. The selected declaration role determines family requirements; as does not universally register a noun. The current CLI builds one standalone App with core Print and Text; this is compiler analysis, not runtime evidence.",
-    "Configured From retains its selected import-provider and value relations. Dotted literal paths remain paths; authored names and aliases reject dots. The current CLI builds one standalone App with core Print and Text; this is compiler analysis, not runtime evidence.",
-    "Configured To retains its utilization relation. Authored native verb definitions require complete five-form families while their framed native bodies retain their bytes. The current CLI builds one standalone App with core Print and Text; this is compiler analysis, not runtime evidence.",
-    "Configured For retains its source-action/body relation. A newly declared source action supplies all five verb forms; typed parameters retain their ordinary binding roles. The current CLI builds one standalone App with core Print and Text; this is compiler analysis, not runtime evidence.",
+    "Configured Is spellings and handlers are unchanged. Ordinary Function-value assignment does not declare a new invocation family; a framed native definition in a value position requires a complete noun family.",
+    "Configured Use spellings and handlers are unchanged. A lexical alias inherits forms only when removing qualification under the unchanged canonical root of a complete validated family. Renames and selected actor aliases declare complete families; alias chains cannot bypass validation. Ordinary value aliases remain data. Dot-qualified authored references, declarations and import aliases reject with source attribution. Text, comments, numbers, paths, native/template contents and internal identities retain their separate meanings and bytes. A noun alias of a Function actor cannot call it.",
+    "Configured Create spellings and handlers are unchanged. Authored source actions and named Functions require complete verb families; native noun declarations require complete noun families. Ordinary value and non-callable application labels remain single names.",
+    "Configured Define spellings and handlers are unchanged. Authored noun families require root/plural/descriptive/active and verb families require root/active/passive/applicative/objective, with at least one expanded derived form different from the root case-insensitively. Missing, empty, malformed, surplus or all-identical families reject. Ordinary values remain labels, and native/template bytes retain their separate syntax.",
+    "Configured As retains its value, construction, signature and alias relations. The selected declaration role determines family requirements; as does not universally register a noun.",
+    "Configured From retains its selected import-provider and value relations. Dotted literal paths remain paths; authored names and aliases reject dots.",
+    "Configured To retains its utilization relation. Authored native verb definitions require complete five-form families while their framed native bodies retain their bytes.",
+    "Configured For retains its source-action/body relation. A newly declared source action supplies all five verb forms; typed parameters retain their ordinary binding roles.",
     "Build one standalone App directly from its source bundle. Accepts one optional source, defaulting to main.l. Runtime orchestration is rejected.",
     "Complete replacement filesystem. FlagSet also accepts single-hyphen and equals-value spellings.",
     "Publish executable and companion output together, relative to the caller CWD.",
@@ -11171,16 +11071,19 @@
     "End flag parsing, including before a filename beginning with a dash.",
     "The -os option is currently rejected.",
     "Version 2 evidence records selected compilation inputs, tool observations, the actual Cargo invocation, artifact digests and companion generation. Evidence is written before executable publication. Failed Cargo invocations and later publication failures remain distinguishable; the App is not run and native behavior is not certified.",
-    "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
-    "Named Function invocations require explicit five-form verb families. A single ordinary label can store or forward a Function value; a newly named invocation, including an invoked Function parameter or result, declares its own complete family. The current CLI builds one standalone App with core Print and Text; this is compiler analysis, not runtime evidence. Invocation uses the selected core root Invoke definition; only Return remains a constructor member. The Callable role accepts native-backed source Functions under their complete invocation family, not ordinary runtime Function values.",
-    "An authored noun family requires root, plural, descriptive and active forms. Missing, empty, malformed, surplus or all-identical expanded families reject. Ordinary value, parameter and result labels and non-callable applicational names may remain single labels. Configured JSON vocabulary retains its existing forms. The current CLI builds one standalone App with core Print and Text; this is compiler analysis, not runtime evidence.",
-    "An authored verb family requires root, active, passive, applicative and objective forms, including source actions and named Functions. At least one expanded derived form differs from its root case-insensitively; individual forms may share spellings. Configured JSON vocabulary keeps its existing forms. The current CLI builds one standalone App with core Print and Text; this is compiler analysis, not runtime evidence.",
-    "Core Function is a complete authored noun family providing the selected typed callable construction. Named Function invocations require explicit five-form verb families. A single ordinary label can store or forward a Function value; a newly named invocation, including an invoked Function parameter or result, declares its own complete family. The current CLI builds one standalone App with core Print and Text; this is compiler analysis, not runtime evidence. Invocation uses the selected core root Invoke definition; only Return remains a constructor member. The Callable role accepts native-backed source Functions under their complete invocation family, not ordinary runtime Function values.",
-    "Return remains a member of the selected Function constructor and binds after source result checks. Invoke is a separate core root verb. This declaration and its compiler witnesses do not establish ordinary runtime Function execution.",
-    "Create selects declaration roles before family validation. Source actions and named Function invocations require complete verb families; lexical noun constructions require complete noun families. Ordinary values and non-callable applicational names remain labels. Dot-qualified authored references, declarations and import aliases reject with source attribution. Text, comments, numbers, paths, native/template contents and internal identities retain their separate meanings and bytes. The current CLI builds one standalone App with core Print and Text; this is compiler analysis, not runtime evidence.",
-    "Define distinguishes ordinary value bindings from lexical definitions. Framed native definitions select noun or verb roles from their declaration form and require complete families; Function data copies do not implicitly declare invocation verbs. Dot-qualified authored references, declarations and import aliases reject with source attribution. Text, comments, numbers, paths, native/template contents and internal identities retain their separate meanings and bytes. The current CLI builds one standalone App with core Print and Text; this is compiler analysis, not runtime evidence.",
-    "Core Invoke is a root verb for native-authoring application, separate from Function construction. Callable requires the selected binding's complete verb family and a resolved native-backed source Function; a following terminal Atoms slot supplies the checked argument count. Complete verb aliases and copies qualify. Single-label storage, noun aliases, Text native names or paths, and ordinary runtime Function values reject. Slot roles and order determine the pair. The selected source definition and canonical dependencies are retained; no runtime callback, lifecycle or capture support is claimed.",
-    "An ordinary value assignment retains its value category; a complete framed definition on its right declares a noun family. A stored Function value under one label does not acquire a new invocation family. Shared form spellings retain canonical identity and are selected by grammatical context. The current CLI builds one standalone App with core Print and Text; this is compiler analysis, not runtime evidence.",
+    "One static Text operand preserves its bytes in a New Text construction. Conversions and unavailable runtime reads reject.",
+    "Static review covers declaration and compiler analysis.",
+    "A named call requires a five-form verb on the selected binding, including actor construction and Function parameters. Plain labels and noun aliases carry references. Lyger selects the private call template and binds its ordered Callable and Atoms roles.",
+    "An authored noun family requires root, plural, descriptive and active forms. Missing, empty, malformed, surplus or all-identical expanded families reject. Ordinary value, parameter and result labels and non-callable applicational names may remain single labels. Configured JSON vocabulary retains its existing forms.",
+    "An authored verb family requires root, active, passive, applicative and objective forms, including source actions and named Functions. At least one expanded derived form differs from its root case-insensitively; individual forms may share spellings. Configured JSON vocabulary keeps its existing forms.",
+    "The passive accepts Run and Ran. Other roles cannot stand in for the passive. Source-level lifecycle effects remain unavailable.",
+    "A Process preserves the order of the statements in an expanded action. A statement sequence cannot supply a scalar operand.",
+    "The core Function noun constructs a typed callable. Its verb and actor share one declared family. A Basic App may pass Text, finite Number, Truth and noncapturing Functions with matching signatures.",
+    "Return belongs to the selected Function constructor. Declared outputs require complete consumers in order, including through aliases and expanded actions. A native tuple or explicit unit can be one declared output.",
+    "The nested entry selects one Main with No Inputs and No Outputs and preserves the owning Object.",
+    "Create selects declaration roles before family validation. Source actions and named Function invocations require complete verb families; lexical noun constructions require complete noun families. Ordinary values and non-callable applicational names remain labels. Dot-qualified authored references, declarations and import aliases reject with source attribution. Text, comments, numbers, paths, native/template contents and internal identities retain their separate meanings and bytes.",
+    "Define distinguishes ordinary value bindings from lexical definitions. Framed native definitions select noun or verb roles from their declaration form and require complete families; Function data copies do not implicitly declare invocation verbs. Dot-qualified authored references, declarations and import aliases reject with source attribution. Text, comments, numbers, paths, native/template contents and internal identities retain their separate meanings and bytes.",
+    "An ordinary value assignment retains its value category; a complete framed definition on its right declares a noun family. A stored Function value under one label does not acquire a new invocation family. Shared form spellings retain canonical identity and are selected by grammatical context.",
     "CV constructs one unscheduled future. Local Capture selects Infer or Move. DV awaits one native or composed operand in async context. CO/COB bind one value. Rust enforces ownership and typing. This adds no async-FW modifier or Function dispatcher."
   ],
   "evidenceSets": [
@@ -13624,6 +13527,22 @@
     },
     {
       "sources": [
+        "lexicon/eng/vocabulary.json",
+        "lyger/runtime_values_source.go",
+        "lyger/semantics.go",
+        "lyger/lowering.go"
+      ],
+      "witnesses": [
+        "cmd/l/core_hello_world_test.go"
+      ],
+      "evidence": "static-declaration-inspection; no-execution-claim",
+      "checkedStages": [
+        "static-declaration-inspection"
+      ],
+      "executedStages": []
+    },
+    {
+      "sources": [
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
@@ -13638,6 +13557,20 @@
         "lyger/utilities.go"
       ],
       "witnesses": [],
+      "evidence": "static-declaration-inspection; no-execution-claim",
+      "checkedStages": [
+        "static-declaration-inspection"
+      ],
+      "executedStages": []
+    },
+    {
+      "sources": [
+        "lexicon/eng/vocabulary.json",
+        "lyger/standalone.go"
+      ],
+      "witnesses": [
+        "cmd/l/core_hello_world_test.go"
+      ],
       "evidence": "static-declaration-inspection; no-execution-claim",
       "checkedStages": [
         "static-declaration-inspection"
@@ -13662,14 +13595,19 @@
         "lyger/lexical_types.go",
         "lyger/grammar_extraction.go",
         "lyger/authored_names.go",
-        "lyger/grammar_types.go"
+        "lyger/grammar_types.go",
+        "lyger/builtin_bindings.go",
+        "lyger/source_descriptors.go"
       ],
       "witnesses": [
         "lyger/authored_family_registration_test.go",
         "lyger/function_invocation_words_test.go",
         "lyger/same_spelling_forms_test.go",
         "lyger/morphology_family_test.go",
-        "lyger/function_member_composition_test.go"
+        "lyger/function_member_composition_test.go",
+        "lyger/composed_constructor_test.go",
+        "cmd/l/core_hello_world_test.go",
+        "lyger/source_functions_test.go"
       ],
       "evidence": "static-declaration-inspection; no-execution-claim",
       "checkedStages": [
@@ -13756,6 +13694,33 @@
     },
     {
       "sources": [
+        "lexicon/eng/vocabulary.json",
+        "lyger/grammar_types.go"
+      ],
+      "witnesses": [
+        "lyger/lifecycle_grammar_test.go"
+      ],
+      "evidence": "static-declaration-inspection; no-execution-claim",
+      "checkedStages": [
+        "static-declaration-inspection"
+      ],
+      "executedStages": []
+    },
+    {
+      "sources": [
+        "builtins/eng/core.l",
+        "lyger/lowering.go",
+        "lyger/native_composition.go"
+      ],
+      "witnesses": [],
+      "evidence": "static-declaration-inspection; no-execution-claim",
+      "checkedStages": [
+        "static-declaration-inspection"
+      ],
+      "executedStages": []
+    },
+    {
+      "sources": [
         "builtins/eng/core.l",
         "lyger/source_functions.go",
         "lyger/binding.go",
@@ -13764,13 +13729,16 @@
         "lyger/grammar_extraction.go",
         "lyger/authored_names.go",
         "lyger/grammar_types.go",
-        "lyger/token_forms.go"
+        "lyger/token_forms.go",
+        "lyger/function_definitions.go"
       ],
       "witnesses": [
         "lyger/authored_family_registration_test.go",
         "lyger/function_invocation_words_test.go",
         "lyger/morphology_family_test.go",
-        "lyger/function_member_composition_test.go"
+        "lyger/function_member_composition_test.go",
+        "cmd/l/core_hello_world_test.go",
+        "lyger/source_functions_test.go"
       ],
       "evidence": "static-declaration-inspection; no-execution-claim",
       "checkedStages": [
@@ -13785,6 +13753,22 @@
       ],
       "witnesses": [
         "lyger/function_return_composition_test.go",
+        "lyger/function_member_composition_test.go",
+        "lyger/source_functions_test.go"
+      ],
+      "evidence": "static-declaration-inspection; no-execution-claim",
+      "checkedStages": [
+        "static-declaration-inspection"
+      ],
+      "executedStages": []
+    },
+    {
+      "sources": [
+        "builtins/eng/core.l",
+        "lyger/source_hierarchy.go",
+        "lyger/source_units_topology.go"
+      ],
+      "witnesses": [
         "lyger/function_member_composition_test.go"
       ],
       "evidence": "static-declaration-inspection; no-execution-claim",
@@ -13869,29 +13853,6 @@
     },
     {
       "sources": [
-        "builtins/eng/core.l",
-        "lyger/definition_bindings.go",
-        "lyger/function_definitions.go",
-        "lyger/source_functions.go",
-        "lyger/lowering.go",
-        "lyger/native_composition.go",
-        "lyger/word_families.go",
-        "lyger/builtin_bindings.go",
-        "lyger/source_descriptors.go"
-      ],
-      "witnesses": [
-        "lyger/authored_family_registration_test.go",
-        "lyger/composed_constructor_test.go",
-        "lyger/function_member_composition_test.go"
-      ],
-      "evidence": "static-declaration-inspection; existing-witness-not-run; no-execution-claim",
-      "checkedStages": [
-        "static-declaration-inspection"
-      ],
-      "executedStages": []
-    },
-    {
-      "sources": [
         "lexicon/eng/vocabulary.json",
         "lyger/grammar_extraction.go",
         "lyger/lexical_types.go",
@@ -13913,7 +13874,9 @@
     },
     {
       "sources": [
-        "builtins/eng/core.l"
+        "builtins/eng/core.l",
+        "lyger/registration.go",
+        "lyger/lowering.go"
       ],
       "witnesses": [
         "cmd/l/core_hello_world_test.go"
@@ -14525,11 +14488,6 @@
       "support": "partial"
     },
     {
-      "kind": "builtin",
-      "role": "explanatory",
-      "support": "supported"
-    },
-    {
       "kind": "grammar-word",
       "role": "explanatory",
       "support": "partial"
@@ -14538,6 +14496,11 @@
       "kind": "grammar-word",
       "role": "explanatory",
       "support": "rejected"
+    },
+    {
+      "kind": "builtin",
+      "role": "explanatory",
+      "support": "supported"
     },
     {
       "kind": "logeme",
@@ -14562,33 +14525,38 @@
   ],
   "sourceHashes": {
     "lexicon/eng/vocabulary.json": "813f9a15964c30ba66c95b4537ee1700589fac22a874016198d1353d9596fe9c",
-    "lyger/utilities.go": "983a90ab216d8e565ea18bd4fbfbe980095bd621aba752d71f0ba93a5f4b0d40",
-    "builtins/eng/core.l": "ab7b40904901e1a1b3736c131247bc5ade337d2dc099a857eb88b07125053125",
-    "lyger/definition_bindings.go": "e1f9620bed75d9a6055925007b0c86cf511725e7f999312a31beaf86119d1643",
-    "lyger/source_functions.go": "60bcf48563ba76df5a10f71675d6944328439b37516cba39da151b8adc46efd1",
-    "lyger/function_composition.go": "42082f318421fd4a4e1566579f074597849c37d64d8f72a8c3038adc08f52287",
-    "lyger/runtime_types.go": "68e235a0c65f596b91f5e2a6326b260f5722d772547f914d011a917384dd7bb0",
+    "lyger/runtime_values_source.go": "ceac6104b92e5fc16ad4f99731db7cedd390cf059dbe018d60f3445c1f183a25",
+    "lyger/semantics.go": "97bb1dff8daa585ac2ad90050b7eaf4198f3096fe2498f96a933d8ff9ab7c587",
+    "lyger/lowering.go": "fea87d793971c54956f671dc5397a59368109252fe886fdc296216fce4f1c330",
+    "lyger/utilities.go": "6558e3d02f66ab282077970a421a1bbce9c976bfaec54e51084862e1cd42e0eb",
+    "lyger/standalone.go": "fd0a233ab4bb105c051e5233ab5e7e2d5a817e2d64ed218fa9241f18c507f8b5",
+    "builtins/eng/core.l": "ac9ffa12197a4de8537b903f037ad036f4dcc50baaf414983aa2bfe67fbd2280",
+    "lyger/definition_bindings.go": "053de51de6025fc6faf3f55b99b4ab9b434e944ce8278c7c66956cf0fade29d6",
+    "lyger/source_functions.go": "e2ddfa1bfbb288c3f4c34830a6890e037fb5066a7f1566c6af77a65ae3a9ed6e",
+    "lyger/function_composition.go": "0379822ff64ffbc4fb096fc55335b966050d8e506640c2a187c162b83bbd2031",
+    "lyger/runtime_types.go": "45da27d419a304b78821ec8b4796b24b15c5201385d2b87a02b57e9318ee3091",
     "lyger/binding.go": "12ec1f499d9d63e469ceef62b3487dc4e7927d23a6fe60e8df70a723894b89a2",
-    "lyger/scope.go": "09f0205d2f9a6e9959e24148685975fa58c07dd3fa8634fdfe575ca2fbd80d3c",
-    "lyger/function_definitions.go": "08cca2ec62e3db95731b99bff08a55232be34a6be812df725e5004167e165fdf",
-    "lyger/lowering.go": "8cd5c06a90d73a68acb5b9b69916f2012a7c6fb3cc36631ea92b8437a3ee5397",
+    "lyger/scope.go": "99e81b4cbd0acc881c43b23278fe20f861c167f9e6d165486483b609995287b1",
+    "lyger/function_definitions.go": "415f172e22d6a5318c120217e402ed515ee422c0436f415d458a0373fec97262",
     "lyger/token_forms.go": "5b7700f6f57f2d3d122310241e572579156a739785ada163ef2d07f80eda13c9",
-    "lyger/native_bindings.go": "8d84fb1a479c721cdf04803d3e96ff0b371f17c286c8edf8f82a749c189ce9db",
-    "lyger/native_composition.go": "2fc09276079f68c54f1ddf74c3450cbc55836a0c633545d0e875709f1e68b7d2",
+    "lyger/native_bindings.go": "6551ac95cc931fcbbd39c47614ca74b7854e0ef8e2ca13fad408433bf204b837",
+    "lyger/native_composition.go": "b105d798373056306e98635b46ccd1824a6f60bed8be5c044ea1c16ad7649093",
     "lyger/word_families.go": "fd88e14af504bec33fd6914e71365e40910b59ed94b33b83578518cad7ac96a6",
-    "lyger/lexical_types.go": "a62b2acc1e4981ee9a364f980ffdb45d1f6af56146f9c33560377f5ab06950ce",
-    "lyger/grammar_extraction.go": "327898de705a5c29dd073ef8ef5372f3d0d3f78d94bd04038036d29b79c7760c",
+    "lyger/lexical_types.go": "c61ba715e18631abfd32a29ed00be685314d38b22e9b8db6d0c02c7ade3f0be7",
+    "lyger/grammar_extraction.go": "38a2de196c3a3c68afba96325b96faab827e7b116933ee67a53fe9c6109ce875",
     "lyger/authored_names.go": "62c89f7e5ad9651e34db707347fd103776b51c2b4b13c5aa02f8d07dc9fd36a3",
-    "lyger/grammar_types.go": "5cee8e4907c9e827cb301f2802f0ec56719730428b4c443837b81632be2f4f97",
+    "lyger/grammar_types.go": "81ee16d24c69d89f8d193aa74e01dd476066bee1cd036f71c75a3a02ddc894d9",
+    "lyger/builtin_bindings.go": "f5c43b19c7d26298096e9af3804aad01981b618366f402de342350834fe65e58",
+    "lyger/source_descriptors.go": "c43f7d6818dedf8f2a7ab573f9b932eaf9e0467772a7672419b9ef5e19c7299a",
     "lyger/types.go": "667c8e349b66253dd4f8297ff1980d981b86f275d1a0dba247b616fda9b0dd75",
     "lyger/value_kinds.go": "9b4100396374e6c04d3c749587890aaf41f83ed88f2a9a1324b2f454e0a02488",
+    "lyger/source_hierarchy.go": "f81cc7ebfff71da4a3be24895d9ce9e4bd42e0f40a06223049adf84be10f8afb",
+    "lyger/source_units_topology.go": "e7558fdd29f99d5468db38d3300ace5bb70f700ba8b9932b3694dc4c8c4629a0",
     "lyger/grammar.go": "a70f120dea002e1bf256a520e14c01e9cd6a30c99871e18e728d6acb8d77618d",
     "lyger/builder.go": "62964b71f110d8ca51c725d708eedd150945d43b5233b96089f0ab6adda56738",
-    "lyger/semantics.go": "131a6dd8a353a2bd204617e3e9b8ea44b71753afaacb004b4730de13f817b67e",
-    "lyger/builtin_bindings.go": "000b82c6180290edeb46a3a7850957926588c924eddf5424a5432cfd2ccb7b00",
-    "lyger/source_descriptors.go": "73dc0e3c1cd387dd7f41fa07b03a22ad77321c68b70c7a6b6860c9b4fc51fad5",
+    "lyger/registration.go": "65f4aa9d7a8027b04126d45f19491be291920c29a160509ea4ff690551a9fd23",
     "builtins/segments/consonants/declare.lu": "238a28a617b63ebf6be151f572d45c7a716cf58609b7a7c1e38c9ed9fbe656fc",
-    "builtins/README.md": "7562ff675896a6734f3d835c85e195fffc546925bec98007a796bd43642039d1",
+    "builtins/README.md": "6a36dbf9b499be2c35993ffdd9dc879d1a809bf5a57c5d94b399b61960c5cb5c",
     "builtins/segments/vowels/declaration.lu": "ed27a9aef1575f5f28f779aa9b6dd792310897de8149e3d4ee97b286aaf379c1",
     "builtins/segments/consonants/calculate.lu": "bb4103a000d7cfd3d50886c32b0b411624e4dfcef13b569fb5fd446d2bb1f0ef",
     "builtins/segments/vowels/calculation.lu": "18fa1ec1c7e13df95c5581646418aaa457f7779dac06fc44015ae20f1d4ebf86",

@@ -8,7 +8,7 @@ L, Lyger and Logiceme are Go implementations. Lyger resolves source semantics an
 
 The authored standard libraries and all builtin `.l` files except `builtins/eng/core.l` have been removed. Core loads directly. The root `dictionaries.json` has no bundled dictionaries. Do not restore Storage, IO, Formatting, Runtime, prelude, generated runtime AML, or native runtime implementations from history or caches. Runtime will be rebuilt in L in subsequent work.
 
-The temporary supported executable is one standalone App with a core Print body. Print accepts Text and writes it followed by one newline. The CLI compiles the actual App source bundle directly. Runtime-dependent orchestration, process lifecycle, capture and output inspection are unavailable. Reject unsupported effects explicitly; never discard them to make a source appear successful.
+The CLI compiles one standalone App directly. Basic Apps can call [typed Functions](docs/spec/applicational-types.md#functions-properties-and-operations) over Text, finite Number, Truth and noncapturing Function parameters. Core Print writes Text followed by one newline. Reject unsupported effects explicitly, including orchestration, process lifecycle, capture and output inspection.
 
 Keep core small. Library algorithms belong in authored L. Compiler grammar, typing, binding and control-flow lowering remain Lyger responsibilities and compose through frozen AML interfaces. Native leaves perform one bounded call, operator, projection, constructor, pattern or return. Never hide an algorithm or runtime in Statement, EA, an opaque closure or a native helper. Print's single native output call is not a runtime implementation.
 
@@ -16,7 +16,7 @@ Only logeme templates are protected during this reset: preserve all bytes and in
 
 ## Temporary acceptance
 
-Run `scripts/l-check`. It invokes the existing supervised runner's `hello` stage: the restored hello-world compiler/source tests, actual standalone App build/execution, rejection of runtime effects, selected core Print behavior, and frozen logeme checks. Use the pinned tools and existing subprocess deadlines. Reports must say **temporary hello-world gate**, not full acceptance.
+Run `scripts/l-check`. The supervised `hello` stage checks hello-world source and compiler behavior, real standalone App execution including [Greet](demo/greet/main.l), rejection of runtime effects, selected core Print and frozen logemes. Use the pinned tools and existing subprocess deadlines. Report this as the **temporary hello-world gate**.
 
 The old unfiltered, tagged-native, website, and runtime suites are outside this gate. Retained compiler suites may exercise capabilities outside the executable boundary. Do not skip tests inside the selected gate or claim unrun suites passed. `scripts/l-ci acceptance`, `native` and `check` are not completion requirements for this reset. Publication stays disabled; do not push, deploy, publish or dispatch workflows without authorization.
 
@@ -26,7 +26,9 @@ Read scoped instructions in [lyger](lyger/AGENTS.md), [logiceme](logiceme/AGENTS
 
 Preserve source-unit ownership, lexical scope, typed parameters, once-only evaluation and provenance. Keep explicit imports confined to their selected provider/root. No CWD fallback, mirrored resources or second resolver. The compiler uses embedded assets or one complete `--assets` provider without changing CWD.
 
-Follow the [authored-name and alias contract](docs/spec/names-and-scope.md#possessives-and-member-lookup) and [complete-family contract](docs/spec/definitions.md#inflection-declarations). Dot-qualified authored names reject, including declarations and import aliases; preserve dots in data, paths, native/template contents and internal identities. Noun families require four forms, verb families five, with at least one expanded derived form different from the root case-insensitively. These rules include private, core and imported source. Ordinary value/parameter/result labels and non-callable applicational names remain labels; named Function invocations require verb families. Aliases inherit only by removing qualification from an unchanged, validated canonical root; renames and actor selections require explicit families.
+Follow the [authored-name and alias contract](docs/spec/names-and-scope.md#possessives-and-member-lookup) and [complete-family contract](docs/spec/definitions.md#inflection-declarations). Dot-qualified authored names reject, including declarations and import aliases. Preserve dots in data, paths, native/template contents and internal identities. Noun families require four forms, verb families five, with at least one expanded derived form different from the root case-insensitively. These rules include private, core and imported source. Aliases inherit only by removing qualification from an unchanged, validated canonical root. Renames and actor selections require explicit families.
+
+Ordinary value, parameter, result and App labels can stay single names. Call Functions through natural verbs or their actors. Check the caller's complete verb family before following aliases, including through copies and parameters. Consume all outputs in order. Only No Outputs permits a standalone Function call. Keep core Invoke private to compiler composition.
 
 Use grammatical possessives or explicitly scoped imports. Prefer one possessive for a declaration. Do not replace dotted qualification with unnecessarily deep ownership chains. Classify each meaning and declare its required forms before choosing construction syntax. Existing source or tests do not prove a word design is correct. Keep configured JSON grammar and frozen AML/logeme interfaces unchanged; do not add compatibility paths or exemptions to the authored-source rules.
 

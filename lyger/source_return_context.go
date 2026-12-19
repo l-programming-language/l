@@ -32,13 +32,7 @@ func sourceReturnBinding(semantics *semanticProgram, tok *token, context sourceR
 	if err != nil {
 		return nil, false, err
 	}
-	var owner *sourceFunction
-	for scope := tok.scope; scope != nil; scope = scope.parent {
-		if scope.function != nil {
-			owner = scope.function
-			break
-		}
-	}
+	owner := tok.scope.enclosingFunction(nil)
 	isReturn := semantics.Returns[bound]
 	if !isReturn {
 		return bound, false, nil

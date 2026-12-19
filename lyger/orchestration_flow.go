@@ -1,6 +1,9 @@
 package Lyger
 
-import "github.com/l-programming-language/l/lerrors"
+import (
+	"github.com/l-programming-language/l/lerrors"
+	"maps"
+)
 
 // Definite facts intersect; possible writes unite. A terminating predecessor
 // contributes to neither continuing set. No facts encode Rust source strings.
@@ -16,18 +19,10 @@ func newOrchestrationFlow() orchestrationFlow {
 }
 
 func (flow orchestrationFlow) clone() orchestrationFlow {
-	cloned := newOrchestrationFlow()
-	cloned.live = flow.live
-	for slot, bound := range flow.bound {
-		cloned.bound[slot] = bound
-	}
-	for slot, assigned := range flow.assigned {
-		cloned.assigned[slot] = assigned
-	}
-	for slot, written := range flow.written {
-		cloned.written[slot] = written
-	}
-	return cloned
+	flow.assigned = maps.Clone(flow.assigned)
+	flow.bound = maps.Clone(flow.bound)
+	flow.written = maps.Clone(flow.written)
+	return flow
 }
 
 func joinOrchestrationFlow(left, right orchestrationFlow) orchestrationFlow {
@@ -79,7 +74,7 @@ func (p *orchestrationPlanner) instruction(current *instruction, flow orchestrat
 		return nil, flow, lerrors.Internal.Errorf("nil instruction")
 	}
 	result := &orchestrationInstruction{Source: current}
-	if current.Application != nil || current.Constructor != nil {
+	if current.Application != nil && current.Kind != instructionInvoke && (current.Kind != instructionReturn || current.Function.Native) || current.Constructor != nil {
 		if current.Kind == instructionReturn {
 			flow.live = false
 		}
