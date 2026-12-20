@@ -136,7 +136,7 @@ func templateHeader(template *DefinitionTemplate, constructor, named bool) defin
 			continue
 		}
 		header.fixed = header.fixed && slot.Type != "Syllables" && slot.Type != "Atoms"
-		header.parameters = append(header.parameters, definitionParameter{DefinitionSlot: slot, Forward: template.identitySlot() != nil, Value: template.metadataSlots[slot.Name] && (slot.Type == "" || slot.Type == "Atoms" || slot.Type == "Callable")})
+		header.parameters = append(header.parameters, definitionParameter{DefinitionSlot: slot, Forward: template.identitySlot() != nil, Value: template.valueSlot(slot)})
 	}
 	return header
 }
@@ -149,6 +149,13 @@ func recordHeader(rec *record, constructor, named bool) (definitionHeader, error
 		header := definitionHeader{fixed: true}
 		for _, input := range function.Constructor.Inputs {
 			header.parameters = append(header.parameters, definitionParameter{DefinitionSlot: DefinitionSlot{Name: input.Key}, Value: true})
+		}
+		return header, nil
+	}
+	if rec.isFunction() && rec.runtimeType != nil {
+		header := definitionHeader{fixed: true}
+		for range rec.runtimeType.Inputs {
+			header.parameters = append(header.parameters, definitionParameter{Value: true})
 		}
 		return header, nil
 	}
@@ -294,7 +301,7 @@ func (c *Compilation) sourceHeader(rec *record, named bool, active map[*record]b
 	if err != nil {
 		return definitionHeader{}, err
 	}
-	if rec == nil || rec.function != nil {
+	if rec == nil || rec.function != nil || rec.isFunction() {
 		return recordHeader(rec, true, named)
 	}
 	if active[rec] {

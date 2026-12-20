@@ -83,6 +83,14 @@ func recordRuntimeType(rec *record) (runtimeTypeRef, error) {
 	return result, nil
 }
 
+func (s *semanticProgram) sourceType(object *objectGram) (runtimeTypeRef, error) {
+	typ, err := sourceTypeFromObject(object)
+	if err != nil {
+		return runtimeTypeRef{}, err
+	}
+	return canonicalRuntimeType(typ, s.Aliases)
+}
+
 func sourceTypeFromObject(object *objectGram) (runtimeTypeRef, error) {
 	if object == nil || object.noun == nil {
 		return runtimeTypeRef{}, lerrors.TypeMismatch.Errorf("missing runtime type")

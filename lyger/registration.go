@@ -25,16 +25,16 @@ func (s registrationSite) aliasOperands() (*token, *token, error) {
 		return nil, nil, lerrors.Internal.Errorf("alias operands require an associative clause")
 	}
 	clause := s.clause
-	var source *token
+	var source *nominalGram
 	if clause.subject != nil {
-		source = clause.subject.noun
+		source = &clause.subject.nominalGram
 	} else if clause.obj != nil {
-		source = clause.obj.noun
+		source = &clause.obj.nominalGram
 	}
-	if source == nil || clause.phrase == nil || clause.phrase.cType != "alias" || clause.phrase.subject == nil || clause.phrase.subject.noun == nil || !clause.phrase.subject.noun.isDeclare() {
+	if source == nil || source.noun == nil || source.article.hasRole("article", "none") || clause.phrase == nil || clause.phrase.cType != "alias" || clause.phrase.subject == nil || clause.phrase.subject.noun == nil || !clause.phrase.subject.noun.isDeclare() {
 		return nil, nil, lerrors.Syntax.Errorf("associative declaration requires a source and alias target")
 	}
-	return source, clause.phrase.subject.noun, nil
+	return source.noun, clause.phrase.subject.noun, nil
 }
 
 func (s registrationSite) target() (*token, error) {

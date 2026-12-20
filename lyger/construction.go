@@ -2,6 +2,7 @@ package Lyger
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/l-programming-language/l/lerrors"
@@ -31,21 +32,36 @@ type constructionNode struct {
 	Outputs        []string
 }
 
-// Preserve canonical runtime-capture diagnostics before rejecting a wrong-role
-// constructor in a deferred body. Both named and positional expansion use this.
-func (node *constructionNode) validateRole(dynamic map[*record]bool) error {
-	if node.Source != nil && node.Definition != nil && node.Definition.function != nil {
-		if node.Source.article.hasRole("article", "none") {
-			return lerrors.Unsupported.Errorf("No cannot qualify a Function call")
-		}
-		for p := node.Source.phrase; p != nil; p = p.phrase {
-			for _, prep := range p.prepositions {
-				if prep.hasRole("preposition", "conjoinment.objective") {
-					return lerrors.Unsupported.Errorf("unsupported Function operand read")
-				}
+func (object *objectGram) signatureItem() bool {
+	return object.noun.hasRole("noun", "functional.inflective") || object.noun.hasRole("noun", "functional.deflective")
+}
+
+// Both named and positional expansion require the selected binding's actor.
+func (object *objectGram) requireActor() error {
+	binding := object.noun.binding
+	if binding == nil || !binding.Record.hasInvocationFamily() {
+		return lerrors.Syntax.Errorf("Function invocation requires this binding's complete verb family")
+	}
+	if binding.Form != "objective" {
+		return lerrors.Syntax.Errorf("Function construction requires the actor form of %s", binding.Root)
+	}
+	if object.signaturePhrase() != nil || slices.ContainsFunc(constructorOperands(object), (*objectGram).signatureItem) {
+		return lerrors.Syntax.Errorf("a Function call cannot declare a signature")
+	}
+	if object.article.hasRole("article", "none") {
+		return lerrors.Unsupported.Errorf("No cannot qualify a Function call")
+	}
+	for p := object.phrase; p != nil; p = p.phrase {
+		for _, prep := range p.prepositions {
+			if prep.hasRole("preposition", "conjoinment.objective") {
+				return lerrors.Unsupported.Errorf("unsupported Function operand read")
 			}
 		}
 	}
+	return nil
+}
+
+func (node *constructionNode) validateRole(dynamic map[*record]bool) error {
 	if err := node.Source.constructionRole(); err != nil {
 		rec := node.Definition
 		if rec != nil && (dynamic[rec] || rec.Value != nil && rec.Value.Runtime != nil) {
@@ -269,7 +285,7 @@ func (c *Compilation) constructRelationsMode(node *constructionNode, phrase *phr
 		if obj.noun == nil {
 			return lerrors.Internal.Errorf("constructor relation has no object")
 		}
-		if obj.noun.hasRole("noun", "functional.inflective") || obj.noun.hasRole("noun", "functional.deflective") {
+		if obj.signatureItem() {
 			if err := c.bindConstructorSignature(node, obj); err != nil {
 				return err
 			}
@@ -342,7 +358,7 @@ func (c *Compilation) bindConstructorSignature(node *constructionNode, object *o
 	for _, item := range object.phrase.orderedObjects() {
 		// Coordinated Outputs is retained under the Inputs relation by the
 		// ordinary object grammar. It is another signature, not a parameter.
-		if item.noun.hasRole("noun", "functional.inflective") || item.noun.hasRole("noun", "functional.deflective") {
+		if item.signatureItem() {
 			if err := c.bindConstructorSignature(node, item); err != nil {
 				return err
 			}
@@ -392,24 +408,16 @@ func (c *Compilation) constructApplications() error {
 	// Registration can retry forward references; emission follows declarations.
 	var constructions []*applicationConstruction
 	var apps []*App
-	seen := make(map[*App]bool)
 	rootApps := make(map[*App]bool)
 	for _, scoped := range c.Scope.Ordered {
 		source := scoped.Statement
 		for _, tok := range source.tokens {
 			rec := c.Semantics.Subjects[tok]
-			if rec == nil || c.Semantics.Aliases[rec] != nil {
+			if rec == nil || rec.Value.Applicative == nil {
 				continue
 			}
-			value, err := rec.Value.value()
-			if err != nil {
-				return fmt.Errorf("application declaration %s: %w", rec.ID, err)
-			}
-			if value.Type != valueApp || rec.runtimeType != nil && rec.Value.Runtime != nil {
-				continue
-			}
-			app := value.Data.(*App) //nolint:errcheck // value() validates the tagged payload before this type-specific projection.
-			if seen[app] {
+			app := rec.Value.Applicative.App
+			if c.Semantics.appOwners[app] != rec {
 				continue
 			}
 			_, site, err := c.Semantics.definitionSite(rec)
@@ -424,16 +432,13 @@ func (c *Compilation) constructApplications() error {
 				return fmt.Errorf("construct %s: %w", app.ID, err)
 			}
 			node.Name = app.ID
-			seen[app] = true
 			rootApps[app] = rec.storageScope == c.Scope.Root
 			apps = append(apps, app)
 			constructions = append(constructions, &applicationConstruction{App: app, Root: node, Source: source})
 		}
 	}
-	for _, app := range c.Semantics.Apps {
-		if !seen[app] {
-			return lerrors.Internal.Errorf("application %s has no source declaration", app.ID)
-		}
+	if len(apps) != len(c.Semantics.appOwners) {
+		return lerrors.Internal.Errorf("application has no source declaration")
 	}
 	// Reserve source names before allocating suffixes, including names that
 	// already look generated. Case folding also avoids native filesystem clashes.
@@ -449,16 +454,8 @@ func (c *Compilation) constructApplications() error {
 		if rootApps[app] || counts[strings.ToLower(app.ID)] == 1 {
 			continue
 		}
-		for suffix := 1; ; suffix++ {
-			candidate := fmt.Sprintf("%s_%d", app.ID, suffix)
-			key := strings.ToLower(candidate)
-			if used[key] {
-				continue
-			}
-			app.buildID = candidate
-			used[key] = true
-			break
-		}
+		base := strings.ToLower(app.ID)
+		app.buildID = app.ID + strings.TrimPrefix(allocateName(used, base), base)
 	}
 	c.Semantics.Apps, c.Semantics.Constructions = apps, constructions
 	return nil

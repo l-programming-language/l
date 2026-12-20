@@ -35,6 +35,11 @@ func TestComposedFunctionMembers(t *testing.T) {
 		{"misplaced target", "Key: ~(/* composed_invoke */", "Receiver: ~(", "Callable", lerrors.Syntax},
 		{"misplaced arguments", "Inputs: ~&[<@Arguments|Atoms@>]&~", "Receiver: ~&[<@Arguments|Atoms@>]&~", "Callable", lerrors.Syntax},
 		{"duplicated arguments", "<@Arguments|Atoms@>", "<@Arguments|Atoms@>, <@Arguments|Atoms@>", "Callable", lerrors.Syntax},
+		{"opaque wrapper", "<@Expression@>", "BOM^<@Expression@>", "Invoke", lerrors.InvalidConfiguration},
+		{"grouped", "<@Expression@>", "(<@Expression@>)", "", nil},
+		{"redirected", "<@Target|Callable@>", "/* <@Target|Callable@> */ mark", "Callable", lerrors.Syntax},
+		{"replaced arguments", "<@Arguments|Atoms@>", "/* <@Arguments|Atoms@> */ 7", "Callable", lerrors.Syntax},
+		{"public", private, "Publicly create" + private[len("Create"):], "private", lerrors.InvalidConfiguration},
 		{"missing core invoke", private, "", "builtin definition Invoke is absent", lerrors.InvalidConfiguration},
 		{"program invoke cannot replace missing core", private, "", "builtin definition Invoke is absent", lerrors.InvalidConfiguration},
 	} {
@@ -90,6 +95,24 @@ func TestComposedFunctionMembers(t *testing.T) {
 	}
 }
 
+func TestInvokeCannotBeExported(t *testing.T) {
+	for declaration, actor := range map[string]string{
+		`use Invoke as "Apply|--ies|--ied|-ing|--ier"`:                 "Applier",
+		`use Invoker as "Application|-s|---ve|--------ying"`:           "Application",
+		`define "Apply|--ies|--ied|-ing|--ier" as Invoke`:              "Applier",
+		`create "Apply|--ies|--ied|-ing|--ier" for Invoking any Thing`: "Applier",
+	} {
+		files := dictionaryIndexFilesystem(t)
+		core := files["builtins/eng/core.l"]
+		core.Data = bytes.Replace(core.Data, []byte("\n\n\"Objective\""), []byte("\nPublicly "+declaration+".\n\n\"Objective\""), 1)
+		c := NewLygerService(Options{Resources: files}).NewCompilation([]byte(nativeFamilyFunction+exerciseHeader+"Return a New "+actor+" of Read.\n"), "private.l")
+		c.Make()
+		if _, err := c.ComposeLibrary("Exercise", "private"); err == nil || !strings.Contains(err.Error(), "private Invoke") {
+			t.Errorf("%s: %v", declaration, err)
+		}
+	}
+}
+
 func TestCheckedFunctionTarget(t *testing.T) {
 	const declarations = nativeFamilyFunction + "Use Reader as \"Task|-s|-like|-ing\".\n" +
 		"Define \"Forward|-s|-ed|-ing|-er\" to `<DEF><@Value@><DEF>`.\n" +
@@ -97,13 +120,28 @@ func TestCheckedFunctionTarget(t *testing.T) {
 	const stored = "Create \"Stored\" as a New Holder of Task.\n"
 	const spaced = "Define \"Keep|-s|----ept|-ing|-er\" to `<DEF>OB{|Key : ~<@Name|Label@>~, Value: ~<@Value@>~|}<DEF>`.\n"
 	const copies = "Create \"Forwarded\" as a New Forwarder of Task.\nCreate \"Spaced\" as a New Keeper of Task.\n"
-	for _, key := range []string{"Key: ~(<@Value@>)~", "Key : ~<@Value@>~", "Key: ~<@Value|Atoms@>~", "Key: ~(/* mark, call */ <@Value@>)~"} {
+	for _, key := range []string{"KY{|Key: ~(<@Value@>)~", "KY{|Key : ~<@Value@>~", "KY{|Key: ~<@Value|Atoms@>~", "KY{|Key: ~(/* mark, call */ <@Value@>)~", "KYC{|Key: ~(<@Value@>)~"} {
 		for _, target := range []string{"Task", "Read", "a New Forwarder of Task", "Stored", "Forwarded", "Spaced"} {
-			source := declarations + spaced + "Define \"Relay|-s|-ed|-ing|-er\" to `<DEF>KY{|" + key + "|}<DEF>`.\n" + exerciseHeader + stored + copies + "Return a New Relayer of " + target + ".\n"
+			source := declarations + spaced + "Define \"Relay|-s|-ed|-ing|-er\" to `<DEF>" + key + "|}<DEF>`.\n" + exerciseHeader + stored + copies + "Return a New Relayer of " + target + ".\n"
 			c := compileDefinitionSource(t, source, "unchecked.l")
 			if _, err := c.ComposeDefinition("Exercise"); !errors.Is(err, lerrors.TypeMismatch) || !strings.Contains(err.Error(), "Callable") {
 				t.Errorf("unchecked Function target %s %s: %v", key, target, err)
 			}
+		}
+	}
+	for _, storage := range []string{
+		"OB{|Keys: ~&[<@Name|Label@>]&~, Values: ~&[<@Value@>]&~|}",
+		"DOB{|Key: ~<@Name|Label@>~|}^E{|Statement: ~<@Value@>~|}",
+		"OB{|Key: ~<@Name|Label@>~, Values: ~&[<@Value@>]&~|}",
+		"OB{|Key: ~<@Name|Label@>~, Value: ~<@Value|Atoms@>~|}",
+		"OB{|Key: ~<@Name|Label@>~, Values: ~&[<@Value|Atoms@>]&~|}",
+		"E{|Statement: ~<@Value@>~|}",
+		"KY{|Key: ~std::convert::identity~, Inputs: ~&[<@Value@>]&~|}",
+	} {
+		source := strings.Replace(declarations, "OB{|Key: ~<@Name|Label@>~, Value: ~<@Value@>~|}", storage, 1) + "Define \"Relay|-s|-ed|-ing|-er\" to `<DEF>KY{|Key: ~(<@Value@>)~|}<DEF>`.\n" + exerciseHeader + stored + "Return a New Relayer of Stored.\n"
+		c := compileDefinitionSource(t, source, "storage.l")
+		if _, err := c.ComposeDefinition("Exercise"); !errors.Is(err, lerrors.TypeMismatch) || !strings.Contains(err.Error(), "Callable") {
+			t.Errorf("unchecked stored target %s: %v", storage, err)
 		}
 	}
 	source := declarations + "\n    Publicly create \"Save|-s|-d|--ing|-r\" as a Generic `save` Function with No Inputs and Outputs of `fn()->f64`.\n" + stored + "Return Stored.\n"
@@ -115,7 +153,7 @@ func TestNestedEntrySelectsInvoke(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, variant := range []string{"selected", "missing", "input", "output"} {
+	for _, variant := range []string{"selected", "missing", "public", "input", "output"} {
 		t.Run(variant, func(t *testing.T) {
 			files := dictionaryIndexFilesystem(t)
 			core := files["builtins/eng/core.l"]
@@ -123,6 +161,8 @@ func TestNestedEntrySelectsInvoke(t *testing.T) {
 			switch variant {
 			case "missing":
 				old, replacement = "Invoke|-s", "Apply|--ies"
+			case "public":
+				old, replacement = `    Define "Invoke`, `Define "Invoke`
 			case "input":
 				old, replacement = "No Inputs", "Inputs of \"Value\" as `f64`"
 			case "output":
@@ -132,7 +172,7 @@ func TestNestedEntrySelectsInvoke(t *testing.T) {
 			c := NewLygerService(Options{Resources: files}).NewCompilation(source, "recursive.l")
 			c.Make()
 			if variant != "selected" {
-				if c.Error == nil || !strings.Contains(c.Error.Error(), map[string]string{"missing": "Invoke", "input": "main", "output": "main"}[variant]) {
+				if c.Error == nil || !strings.Contains(c.Error.Error(), map[string]string{"missing": "Invoke", "public": "private", "input": "main", "output": "main"}[variant]) {
 					t.Fatalf("invalid nested entry: %v", c.Error)
 				}
 				return

@@ -1,18 +1,15 @@
 package Lyger
 
-import "github.com/l-programming-language/l/lerrors"
+import (
+	"slices"
+	"strings"
+
+	"github.com/l-programming-language/l/lerrors"
+)
 
 type sourceReturnContext struct {
-	returned       *record
-	constructor    *record
+	function       *sourceFunction
 	implementation *record
-}
-
-func functionReturnContext(function *sourceFunction) sourceReturnContext {
-	if function == nil {
-		return sourceReturnContext{}
-	}
-	return sourceReturnContext{returned: function.Return, constructor: function.Definition}
 }
 
 // Source actions retain their lexical Return contract when authored inside a
@@ -32,27 +29,16 @@ func sourceReturnBinding(semantics *semanticProgram, tok *token, context sourceR
 	if err != nil {
 		return nil, false, err
 	}
-	owner := tok.scope.enclosingFunction(nil)
-	isReturn := semantics.Returns[bound]
-	if !isReturn {
+	if !semantics.Returns[bound] {
 		return bound, false, nil
 	}
-	selected, err := canonicalRecord(context.returned, semantics.Aliases)
-	if err != nil {
-		return nil, false, err
-	}
-	if owner != nil {
-		authored, err := canonicalRecord(owner.Return, semantics.Aliases)
-		if err != nil {
-			return nil, false, err
-		}
-		if authored != bound || selected != nil && selected != authored || context.constructor != nil && context.constructor != owner.Definition {
+	fn := context.function
+	if owner := tok.scope.enclosingFunction(nil); owner != nil {
+		if owner.returnTarget != bound || fn != nil && (fn.returnTarget != bound || fn.Definition != owner.Definition) {
 			return nil, false, lerrors.TypeMismatch.Errorf("Return belongs to a different Function constructor contract")
 		}
-		return bound, true, nil
-	}
-	if selected != nil && context.implementation == nil {
-		return selected, true, nil
+	} else if fn != nil && context.implementation == nil {
+		return fn.returnTarget, true, nil
 	}
 	return bound, true, nil
 }
@@ -128,4 +114,44 @@ func (b *instructionBuilder) sourceObjectReturns(object *objectGram, context sou
 		body = phrase.clauses
 	}
 	return b.sourceDefinitionReturns(selected, constructorOperands(object), body, context, active)
+}
+
+// Follow transparent sequences and the complete set of bodies in a keyed
+// native selection. Merely supplying a returning Process never proves exit.
+func (t *DefinitionTemplate) returns(bindings map[string]DefinitionArgument, sequence []DefinitionInstance) bool {
+	if sequence != nil {
+		return slices.ContainsFunc(sequence, func(step DefinitionInstance) bool { return step.returns })
+	}
+	parts := t.parts
+	if len(parts) < 3 {
+		return false
+	}
+	childReturns := func(slot *DefinitionSlot) bool {
+		if slot == nil {
+			return false
+		}
+		d := bindings[slot.Name].Definition
+		return d != nil && d.returns
+	}
+	if slot := t.identitySlot(); slot != nil {
+		return childReturns(slot)
+	}
+	head := strings.TrimSpace(parts[0].text)
+	if strings.HasPrefix(head, "E{|") && strings.HasSuffix(parts[len(parts)-3].text, "|}*(") && parts[len(parts)-1].text == ")" {
+		return childReturns(parts[len(parts)-2].slot)
+	}
+	if !strings.HasPrefix(head, "BOG^GI{|") || !strings.Contains(head, "Key:") {
+		return false
+	}
+	for i, part := range parts {
+		if strings.HasSuffix(part.text, "|}^(") {
+			for i++; i+1 < len(parts); i += 2 {
+				if !childReturns(parts[i].slot) || parts[i+1].text != "*" && parts[i+1].text != ")" {
+					return false
+				}
+			}
+			return i == len(parts) && parts[i-1].text == ")"
+		}
+	}
+	return false
 }

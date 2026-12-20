@@ -57,6 +57,14 @@ func requireProcessNativeRejection(t *testing.T, source, diagnosticFragment stri
 	checkNativeLibrary(t, c, "Exercise", "process_input", `pub fn fallback()->String{String::new()}pub fn consume(_:String){}#[path="src/process_input.rs"]mod generated;fn main(){let _=generated::exercise(None);}`, diagnosticFragment)
 }
 
+func TestNativeMatchRequiresEveryReturn(t *testing.T) {
+	source := typedProcessSource("String", "Inputs of \"payload\" as `String`", "Returning Payload")
+	source = strings.Replace(source, "Returning a New Fallback", "Printing `empty`", 1)
+	if _, err := compileDefinitionSource(t, source, "partial.l").ComposeDefinition("Exercise"); err == nil || !strings.Contains(err.Error(), "does not return") {
+		t.Fatalf("missing branch return: %v", err)
+	}
+}
+
 func TestStructuredProcessBindingArity(t *testing.T) {
 	for _, tc := range []struct{ name, signature, body, diagnostic string }{
 		{"missing", "", "Returning a New Fallback", "missing argument for Body"},

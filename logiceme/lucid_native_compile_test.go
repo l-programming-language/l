@@ -50,20 +50,18 @@ func TestLucidNativeCompile(t *testing.T) {
 					}
 					lock := lucidCaseFor(name).lock
 					lucidWrite(t, filepath.Join(project, "Cargo.lock"), lucidRead(t, lock))
-					lucidCompileProject(t, r, project)
+					lucidCompileProject(t, r, project, t.TempDir())
 				})
 			}
 		})
 	}
 }
 
-func lucidCompileProject(t *testing.T, r *lucidResult, project string) {
+// Different projects share a package name. Give each build its own target
+// so Cargo cannot reuse a newer sibling's binary or diagnostics.
+func lucidCompileProject(t *testing.T, r *lucidResult, project, target string) {
 	t.Helper()
-	cache, err := filepath.Abs(filepath.Join("..", ".harness", "cache", "lucid-rust-"+lucidToolchain))
-	if err != nil {
-		t.Fatal(err)
-	}
-	args := []string{"+" + lucidToolchain, "build", "--frozen", "--message-format=json", "--color=never", "--manifest-path", filepath.Join(project, "Cargo.toml"), "--target-dir", cache}
+	args := []string{"+" + lucidToolchain, "build", "--frozen", "--message-format=json", "--color=never", "--manifest-path", filepath.Join(project, "Cargo.toml"), "--target-dir", target}
 	r.Command = append([]string{"cargo"}, args...)
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()

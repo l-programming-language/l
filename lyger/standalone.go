@@ -1,10 +1,6 @@
 package Lyger
 
-import (
-	"slices"
-
-	"github.com/l-programming-language/l/lerrors"
-)
+import "github.com/l-programming-language/l/lerrors"
 
 // ValidateStandaloneApp checks the source boundary supported without process
 // supervision. App body definitions have already been composed into its book;
@@ -21,6 +17,9 @@ func (r *CompilationResult) ValidateStandaloneApp() error {
 	if semantics == nil {
 		return lerrors.Internal.Errorf("standalone compilation requires semantic instructions")
 	}
+	if err := r.Compilation.checkFunctionBodies(); err != nil {
+		return err
+	}
 	var check func([]*instruction) error
 	check = func(instructions []*instruction) error {
 		for _, current := range instructions {
@@ -35,9 +34,6 @@ func (r *CompilationResult) ValidateStandaloneApp() error {
 				if target.function != nil {
 					continue
 				}
-			}
-			if current.Kind == instructionBindAction && len(current.CaptureCalls) == 0 && len(current.Captures) > 0 && !slices.ContainsFunc(current.Captures, func(v *instructionValue) bool { return v.Record.function == nil }) {
-				continue
 			}
 			if current.Kind == instructionBlock && current.Block != nil {
 				if err := check(current.Block.Body); err != nil {
@@ -56,6 +52,27 @@ func (r *CompilationResult) ValidateStandaloneApp() error {
 		if err := check(continuation.Body); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// Check every body in lexical order without recursively emitting dependencies
+// or recording an unused definition as part of the generated program.
+func (c Compilation) checkFunctionBodies() error {
+	c.contractRecorder = nil
+	dynamic, err := c.Semantics.runtimeRecords()
+	if err != nil {
+		return err
+	}
+	active := make(map[*record]bool)
+	for _, fn := range c.definitionFunctions {
+		active[fn.Record] = true
+	}
+	for _, fn := range c.definitionFunctions {
+		if _, err := c.functionBody(fn, active, dynamic); err != nil {
+			return fn.Header.source.Span.wrapError(err)
+		}
+		active[fn.Record] = true
 	}
 	return nil
 }

@@ -24,17 +24,15 @@ Use grammatical possessives or explicitly scoped aliases. Dot-qualified authored
 
 ## Aliases and canonical identity
 
-An alias retains its target's identity, members, signature and descriptor applicability. Same-spelled private declarations are different meanings. Qualified members require an explicit alias for unqualified use; private dictionary dependencies do not become caller exports.
+An alias preserves its target's identity, members, signature and descriptors. A local parameter with the same spelling cannot redirect a call through the alias. Qualified members need an alias for unqualified use. Private dictionary dependencies stay private.
 
-A lexical alias may inherit forms only when it removes qualification and retains the unchanged canonical root of an already complete, validated family. For example, selecting a qualified Print root under the unqualified name Print can retain that family. A renamed alias must declare the complete family for its role. An alias selected from an actor form needs an explicit noun family, even when the alias keeps the actor's spelling. Alias chains are checked against the canonical family and selected role, so an intermediate alias cannot turn a rename or actor selection into qualification removal.
+Only removing qualification from an unchanged canonical root inherits its validated family. Renames need a complete local family. Selecting an actor requires an explicit noun family even with the same spelling. These checks follow the entire alias chain.
 
 These rules apply to imports and local aliases. Check the caller's binding before following its target. For a zero-input Function Read, `a New Reader` calls Read through its declared actor. `Use Reader as "Task|-s|-like|-ing".` gives Task a noun family, so `a New Task` cannot call Read. The declaration `Use Read as "Fetch|-es|-ed|-ing|-er".` permits calls through Fetch or Fetcher. A single label can still hold or forward a reference.
 
 ## Evaluation and definite assignment
 
-Preserve once-only argument evaluation and definition-site bindings through source expansion. A checked value must be assigned on every continuing path to its read; the compiler must not manufacture a default or clone ownership away.
-
-These compiler invariants do not provide a runtime capture implementation. Runtime-dependent effects and captures remain outside the standalone boundary.
+Expansion preserves once-only evaluation and definition-site bindings. Every continuing path to a read must assign the value. Lyger supplies no defaults, implicit clones or runtime captures.
 
 ## Diagnostics
 

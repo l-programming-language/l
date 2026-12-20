@@ -56,7 +56,7 @@ Declaring a [Function](../reference/word-glossary.md#word-builtin-function) defi
 
 For example, suppose Echo accepts and returns Text. Apply can declare `"Replay|-s|-ed|-ing|-er" as Echo` and `"Message" as Text` as its inputs. Given Echo and a message, `Replay Message as "Nested".` calls the supplied Function. `Return Nested.` forwards its result. A single label can hold a Function reference. Calling it requires a [verb family on the selected binding](names-and-scope.md#aliases-and-canonical-identity).
 
-Every declared output needs a consumer. Binding counts as consumption. These rules also apply through aliases, parameters and expanded actions.
+Every output needs a consumer, including through aliases, callbacks, wrappers and expanded actions. A binding counts as consumption.
 
 | Declared outputs | Call in a compatible body |
 | --- | --- |
@@ -64,7 +64,7 @@ Every declared output needs a consumer. Binding counts as consumption. These rul
 | One Number | For a zero-input Read, `Read as "Result".` binds it and `Return a New Reader.` forwards it. `Read.` rejects. |
 | Text and Number | For Pair returning its two inputs, ``Pair `hello` and 7 as "Message" and "Count".`` binds both results of one call. `Return Message and Count.` forwards both in declaration order. |
 
-Supply all result labels in order, each once. A single result can also feed a compatible operand. Every continuing path must return the declared results with matching types. A native tuple or explicit unit declared as one output still needs one consumer. See the [native records](../../builtins/README.md) for Func, Prop and Op.
+Supply one distinct label per result in order. Only a single output can feed one operand. A native tuple or explicit unit counts as one output when declared as such. Every continuing path must return the declared count and types. See [native records](../../builtins/README.md) for Func, Prop and Op.
 
 ### Construct a Function in an Object
 

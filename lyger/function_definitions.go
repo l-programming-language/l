@@ -1,6 +1,7 @@
 package Lyger
 
 import (
+	"maps"
 	"strconv"
 	"strings"
 
@@ -51,63 +52,63 @@ func (c *Compilation) prepareDefinitionBindingSite(statement *lStatement, site r
 	return true, nil
 }
 
+// Keep the logical signature of a typed binding even when there is no
+// declaration here (a parameter or a Function returned by a call).
 type callableReference struct {
-	binding *record
-	target  *constructionNode
-	entry   *object // only the owning source Object may supply the structural Main
+	binding         *record
+	signature       *runtimeTypeRef
+	inputs, outputs int
+	entry           *object // structural Main, already checked for zero inputs and outputs
 }
 
-func (argument DefinitionArgument) validateCallable(arity int) error {
+func (arg DefinitionArgument) selected(binding *record) DefinitionArgument {
+	if arg.callable != nil {
+		proof := *arg.callable
+		proof.binding = binding
+		arg.callable = &proof
+	}
+	return arg
+}
+
+func (argument DefinitionArgument) validateCallable(args []DefinitionArgument) error {
 	proof := argument.callable
-	if proof == nil || proof.target == nil || argument.reference == "" {
+	if proof == nil || argument.reference == "" {
 		return lerrors.TypeMismatch.Errorf("Callable requires a resolved Function reference")
 	}
 	if proof.entry == nil && !proof.binding.hasInvocationFamily() {
 		return lerrors.Syntax.Errorf("Function invocation requires this binding's complete verb family")
 	}
-	if arity != len(proof.target.Inputs) {
-		return lerrors.InvalidInput.Errorf("Function %s requires %d arguments, got %d", proof.target.Name, len(proof.target.Inputs), arity)
+	if len(args) != proof.inputs {
+		return lerrors.InvalidInput.Errorf("Function %s requires %d arguments, got %d", argument.reference, proof.inputs, len(args))
+	}
+	if proof.signature != nil {
+		return checkArguments("Function input", proof.signature.Inputs, args)
 	}
 	return nil
 }
 
-func callableArgument(binding *record, function *sourceFunction) DefinitionArgument {
-	argument := definitionReferenceArgument(function.Constructor.Name)
-	argument.callable = &callableReference{binding: binding, target: function.Constructor}
-	if function.Header != nil {
-		argument.source = function.Header.source.Span
+func checkArguments(operation string, types []runtimeTypeRef, args []DefinitionArgument) error {
+	for i, typ := range types {
+		arg, _ := args[i].boundResult()
+		if typ.Kind == valueFunction {
+			if arg.callable != nil && arg.callable.signature != nil && typ.accepts(*arg.callable.signature) {
+				continue
+			}
+		} else if typ.Kind.String() == arg.Kind {
+			continue
+		}
+		return lerrors.TypeMismatch.Errorf("%s %d requires %s, got %s", operation, i+1, typ.Kind, arg.Kind)
 	}
-	return argument
+	return nil
 }
 
 // Invoke belongs to a private core paragraph. Use its selected header even
 // when the callable and operand slots are inherited from an inner constructor.
 func (c *Compilation) applyCallable(target DefinitionArgument, args []DefinitionArgument, active, dynamic map[*record]bool) (DefinitionInstance, error) {
-	if err := target.validateCallable(len(args)); err != nil {
+	if err := target.validateCallable(args); err != nil {
 		return DefinitionInstance{}, err
 	}
-	if sig := target.callable.target.signature; sig != nil {
-		for i, typ := range sig.Inputs {
-			arg, _ := args[i].boundResult()
-			if typ.Kind == valueFunction {
-				if arg.callable != nil && arg.callable.target.signature != nil && typ.accepts(*arg.callable.target.signature) {
-					continue
-				}
-			} else if typ.Kind.String() == arg.Kind {
-				continue
-			}
-			return DefinitionInstance{}, lerrors.TypeMismatch.Errorf("Function input %d requires %s, got %s", i+1, typ.Kind, arg.Kind)
-		}
-	}
-	var invoke *record
-	for rec, statement := range c.Semantics.Declarations {
-		if statement.source.Unit.Kind == SourceBuiltin && rec.storageScope.isParagraph() && strings.EqualFold(rec.ID, "Invoke") {
-			if invoke != nil {
-				return DefinitionInstance{}, lerrors.InvalidConfiguration.Errorf("ambiguous builtin definition Invoke")
-			}
-			invoke = rec
-		}
-	}
+	invoke := c.Semantics.invoke
 	if invoke == nil {
 		return DefinitionInstance{}, lerrors.InvalidConfiguration.Errorf("builtin definition Invoke is absent")
 	}
@@ -120,53 +121,67 @@ func (c *Compilation) applyCallable(target DefinitionArgument, args []Definition
 		return DefinitionInstance{}, lerrors.InvalidConfiguration.Errorf("Invoke requires ordered Callable and Atoms slots")
 	}
 	bindings := map[string]DefinitionArgument{slots[0].Name: target, slots[1].Name: definitionAtomListArgument(args...)}
-	invocation, err := c.bindDefinition(invoke, bindings, active, dynamic)
-	if err == nil {
-		invocation.call = target.callable.target
+	instance, err := c.bindDefinition(invoke, bindings, active, dynamic)
+	if err == nil && instance.call != target.callable {
+		return DefinitionInstance{}, lerrors.InvalidConfiguration.Errorf("Invoke must forward one checked call")
 	}
-	return invocation, err
+	return instance, err
 }
 
-func (c *Compilation) invokeFunctionDefinition(binding *record, function *sourceFunction, args []DefinitionArgument, active, dynamic map[*record]bool) (DefinitionInstance, error) {
-	target := callableArgument(binding, function)
-	invocation, err := c.applyCallable(target, args, active, dynamic)
-	if err != nil {
-		return DefinitionInstance{}, err
-	}
-	invocation.definition = function.Record
-	err = c.functionDependency(function, &invocation.Dependencies, active, dynamic)
-	return invocation, err
-}
-
-// A bare Function word supplies its canonical callable reference. Construction
-// remains explicit through the initialization modifier or supplied operands.
-func (c *Compilation) functionReferenceArgument(object *objectGram, active, dynamic map[*record]bool) (DefinitionArgument, bool, error) {
-	binding, err := c.transparentReference(object)
-	if err != nil {
-		return DefinitionArgument{}, false, err
-	}
-	function, err := c.nativeFunctionReference(binding)
-	if err != nil || function == nil {
-		return DefinitionArgument{}, false, err
-	}
-	if object.article.hasRole("article", "none") {
-		return DefinitionArgument{}, false, lerrors.Unsupported.Errorf("No cannot qualify a Function reference")
-	}
-	argument := callableArgument(binding, function)
-	argument.source = c.operandSource(object.noun)
-	err = c.functionDependency(function, &argument.dependencies, active, dynamic)
-	return argument, true, err
-}
-
-func (c *Compilation) functionDependency(function *sourceFunction, dependencies *[]DefinitionInstance, active, dynamic map[*record]bool) error {
-	if !active[function.Record] {
-		declaration, err := c.functionDefinition(function, active, dynamic)
+// A reference and a call use the same selected binding. Only the call
+// consumes invocation permission. A local needs no declaration dependency.
+func (c *Compilation) callable(binding *record, active, dynamic map[*record]bool) (DefinitionArgument, *sourceFunction, error) {
+	rec := binding
+	seen := make(map[*record]bool)
+	var qualified *objectGram
+	for rec != nil {
+		var err error
+		rec, err = canonicalRecord(rec, c.Semantics.Aliases)
 		if err != nil {
-			return err
+			return DefinitionArgument{}, nil, err
 		}
-		*dependencies = append(*dependencies, declaration)
+		local := c.locals[rec]
+		if qualified != nil && (local.callable != nil || rec.function != nil) {
+			if !binding.hasInvocationFamily() {
+				return DefinitionArgument{}, nil, lerrors.Syntax.Errorf("Function invocation requires this binding's complete verb family")
+			}
+			return DefinitionArgument{}, nil, qualified.checkScalar()
+		}
+		if local.callable != nil {
+			return local.selected(binding), nil, nil
+		}
+		if fn := rec.function; fn != nil {
+			arg := definitionReferenceArgument(fn.reference)
+			arg.callable = &callableReference{binding: binding, signature: fn.Constructor.signature, inputs: len(fn.Constructor.Inputs), outputs: len(fn.Constructor.Outputs)}
+			if !active[fn.Record] {
+				decl, err := c.functionDefinition(fn, active, dynamic)
+				if err != nil {
+					return DefinitionArgument{}, nil, err
+				}
+				arg.dependencies = []DefinitionInstance{decl}
+			}
+			return arg, fn, nil
+		}
+		if rec.isFunction() || c.Semantics.Declarations[rec] == nil {
+			break
+		}
+		if seen[rec] {
+			return DefinitionArgument{}, nil, lerrors.Cycle.Errorf("recursive definition invocation: %s", rec.ID)
+		}
+		seen[rec] = true
+		shape, err := c.Semantics.selectedDefinition(rec)
+		if err != nil {
+			return DefinitionArgument{}, nil, err
+		}
+		rec, err = c.transparentReference(shape.object)
+		if err != nil {
+			return DefinitionArgument{}, nil, err
+		}
+		if rec != nil && (shape.object.phrase != nil || shape.object.article.hasRole("article", "none")) {
+			qualified = shape.object
+		}
 	}
-	return nil
+	return DefinitionArgument{}, nil, nil
 }
 
 // These are reference-only views. Construction and descriptor transformations
@@ -188,53 +203,12 @@ func (c *Compilation) transparentReference(object *objectGram) (*record, error) 
 	return object.noun.binding.Record, nil
 }
 
-func (c *Compilation) nativeFunctionReference(rec *record) (*sourceFunction, error) {
-	seen := make(map[*record]bool)
-	for rec != nil {
-		var err error
-		rec, err = canonicalRecord(rec, c.Semantics.Aliases)
-		if err != nil {
-			return nil, err
-		}
-		if rec.function != nil {
-			return rec.function, nil
-		}
-		if rec.isFunction() {
-			return nil, nil
-		}
-		if seen[rec] {
-			return nil, lerrors.Cycle.Errorf("recursive definition invocation: %s", rec.ID)
-		}
-		seen[rec] = true
-		if c.Semantics.Declarations[rec] == nil {
-			return nil, nil
-		}
-		selected, err := c.Semantics.selectedDefinition(rec)
-		if err != nil {
-			return nil, err
-		}
-		rec, err = c.transparentReference(selected.object)
-		if err != nil {
-			return nil, err
-		}
-	}
-	return nil, nil
-}
-
 func (c *Compilation) functionDefinition(function *sourceFunction, active, dynamic map[*record]bool) (result DefinitionInstance, resultErr error) {
-	defer c.withDefinitionReturn(functionReturnContext(function))()
 	defer func() {
 		if resultErr == nil && c.contractRecorder != nil {
 			c.contractRecorder.recordLowering(function.Record, result, nil)
 		}
 	}()
-	defer c.definitionScope()()
-	active[function.Record] = true
-	defer delete(active, function.Record)
-	if len(function.Body) == 0 {
-		return DefinitionInstance{}, lerrors.InvalidInput.Errorf("Function %s has an empty body", function.Record.ID)
-	}
-	defer c.localScope()()
 	body, err := c.functionBody(function, active, dynamic)
 	if err != nil {
 		return DefinitionInstance{}, err
@@ -259,52 +233,70 @@ func (c *Compilation) functionDefinition(function *sourceFunction, active, dynam
 
 func (c *Compilation) composeInstructions(instructions []*instruction, active, dynamic map[*record]bool) (DefinitionInstance, error) {
 	planner := &orchestrationPlanner{semantics: c.Semantics}
-	body, _, err := planner.instructions(instructions, newOrchestrationFlow())
+	body, flow, err := planner.instructions(instructions, newOrchestrationFlow())
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
 	composer := &nativeInstructionComposer{compilation: c, active: active, dynamic: dynamic}
-	return composer.instructions(body)
+	result, err := composer.instructions(body)
+	result.returns = result.returns || !flow.live
+	return result, err
 }
 
-func (c *Compilation) definitionScope() func() {
-	if c.definitionReserved == nil || c.definitionStatements != len(c.Statements) {
-		c.definitionReserved = make(map[string]bool)
-		c.definitionStatements = len(c.Statements)
-		// Labels may be supplied by signature keys, local declarations, or
-		// explicit constructor names. Conservatively retain each source token's
-		// exact and ordinary-local spelling; no authored name is forbidden.
-		for _, statement := range c.Statements {
-			for _, token := range statement.tokens {
-				name := unquoteImportWord(token.rawBytes)
-				if strings.HasPrefix(strings.ToLower(name), "__l_nested_") {
-					c.definitionReserved[name] = true
-					c.definitionReserved[strings.ToLower(name)] = true
-				}
+// Reserve explicit native exports first, then allocate source Functions in
+// declaration order. A local may shadow a module item but never redirect it.
+func (c *Compilation) allocateDefinitionNames() {
+	used := map[string]bool{"main": true}
+	c.definitionReserved = make(map[string]bool)
+	for rec := range c.Semantics.Declarations {
+		if arg := rec.definitionArgument; arg != nil {
+			c.definitionReserved[strings.TrimPrefix(arg.reference, "r#")] = true
+		}
+	}
+	for _, scoped := range c.Scope.Ordered {
+		fn := scoped.Scope.function
+		if fn != nil && fn.Header == scoped.Statement {
+			c.definitionFunctions = append(c.definitionFunctions, fn)
+			used[strings.TrimPrefix(fn.Constructor.Name, "r#")] = true
+			for _, input := range fn.Constructor.Inputs {
+				c.definitionReserved[strings.TrimPrefix(input.Key, "r#")] = true
+			}
+		}
+		for _, label := range scoped.Statement.sGram.nativeNames {
+			if fn == nil || label != fn.Constructor.Source.name {
+				c.definitionReserved[strings.TrimPrefix(unquoteImportWord(label.noun.rawBytes), "r#")] = true
 			}
 		}
 	}
-	c.definitionTemporaries = append(c.definitionTemporaries, 0)
-	return func() { c.definitionTemporaries = c.definitionTemporaries[:len(c.definitionTemporaries)-1] }
+	for _, fn := range c.definitionFunctions {
+		if fn.Constructor.Name == "" {
+			fn.Constructor.Name = allocateName(used, sourceModuleName(strings.ToLower(fn.Record.ID)))
+		}
+		fn.reference = fn.Constructor.Name
+		if c.definitionReserved[strings.TrimPrefix(fn.reference, "r#")] {
+			fn.reference = "self::" + fn.reference
+		}
+	}
+	maps.Copy(c.definitionReserved, used)
 }
+
+func (c *Compilation) definitionScope() func() {
+	previous, next := c.locals, c.definitionTemporary
+	c.locals, c.definitionTemporary = make(map[*record]DefinitionArgument), 0
+	return func() { c.locals, c.definitionTemporary = previous, next }
+}
+
 func (c *Compilation) definitionLabel() string {
-	index := len(c.definitionTemporaries) - 1
-	if index < 0 {
+	if c.locals == nil {
 		panic("definition label has no expansion scope")
 	}
 	for {
-		name := "__l_nested_" + strconv.Itoa(c.definitionTemporaries[index])
-		c.definitionTemporaries[index]++
+		name := "__l_nested_" + strconv.Itoa(c.definitionTemporary)
+		c.definitionTemporary++
 		if !c.definitionReserved[name] {
 			return name
 		}
 	}
-}
-
-func (c *Compilation) localScope() func() {
-	previous := c.locals
-	c.locals = make(map[*record]DefinitionArgument)
-	return func() { c.locals = previous }
 }
 
 func (c *Compilation) process(body DefinitionInstance) (DefinitionInstance, error) {
@@ -312,8 +304,19 @@ func (c *Compilation) process(body DefinitionInstance) (DefinitionInstance, erro
 }
 
 func (c *Compilation) functionBody(function *sourceFunction, active, dynamic map[*record]bool) (DefinitionInstance, error) {
+	defer c.withDefinitionReturn(sourceReturnContext{function: function})()
+	defer c.definitionScope()()
+	active[function.Record] = true
+	defer delete(active, function.Record)
+	if len(function.Body) == 0 {
+		return DefinitionInstance{}, lerrors.InvalidInput.Errorf("Function %s has an empty body", function.Record.ID)
+	}
 	if function.Native {
-		return c.composeInstructions(function.Body, active, dynamic)
+		body, err := c.composeInstructions(function.Body, active, dynamic)
+		if err == nil && !body.returns && len(function.Constructor.Outputs) > 0 {
+			return DefinitionInstance{}, lerrors.InvalidInput.Errorf("Function %s does not return on every continuing path", function.Record.ID)
+		}
+		return body, err
 	}
 	p := newOrchestrationPlanner(c.Semantics, dynamic)
 	fn := &orchestrationFunction{Source: function, Body: p.newBlock(function.Scope)}
@@ -347,7 +350,7 @@ func typedReference(record *record, t *runtimeTypeRef, name string) DefinitionAr
 	arg := definitionReferenceArgument(name)
 	if t != nil {
 		if t.Kind == valueFunction {
-			arg.callable = &callableReference{binding: record, target: &constructionNode{signature: t, Name: name, Inputs: make([]DefinitionProperty, len(t.Inputs)), Outputs: make([]string, len(t.Outputs))}}
+			arg.callable = &callableReference{binding: record, signature: t, inputs: len(t.Inputs), outputs: len(t.Outputs)}
 		} else {
 			arg.Kind = t.Kind.String()
 		}
@@ -356,7 +359,7 @@ func typedReference(record *record, t *runtimeTypeRef, name string) DefinitionAr
 }
 
 func (c *Compilation) bindCallResults(instance DefinitionInstance, labels []*subjectGram) (DefinitionInstance, error) {
-	if instance.call == nil || len(labels) != len(instance.call.Outputs) {
+	if instance.call == nil || len(labels) != instance.call.outputs {
 		return DefinitionInstance{}, lerrors.TypeMismatch.Errorf("invalid Function result binding with %d names", len(labels))
 	}
 	name := c.definitionLabel()

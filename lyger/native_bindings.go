@@ -25,7 +25,7 @@ func bindDefinitionResult(name, value DefinitionArgument) (DefinitionInstance, e
 		span = original.Span
 	}
 	value, before := value.boundResult()
-	name.callable = value.callable
+	name.callable, name.indirect = value.callable, value.hasCallable()
 	expression := "OB{|Key: ~<@Name|Label@>~, Value: ~<@Value@>~|}"
 	if value.Definition != nil {
 		form, err := definitionValueBindingForm(*value.Definition)

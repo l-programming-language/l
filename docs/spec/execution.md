@@ -16,7 +16,7 @@ Source-level lifecycle effects reject during the reset. Start and Execute remain
 
 ## Invocations and ordering
 
-The App owns its ordered statements, including Print and [Function calls](applicational-types.md#functions-properties-and-operations). Declaring or passing a Function leaves its body untouched. Each call runs its own body. The compiler rejects unsupported effects instead of dropping them.
+Standalone validation checks every [Function body](applicational-types.md#functions-properties-and-operations), including unused declarations. Only dependencies of the App enter its generated program. Passing a Function does not run it. Its statements execute on each call and cannot add actions to an outer App.
 
 ## Continuations and activation
 

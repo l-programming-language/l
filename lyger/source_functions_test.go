@@ -144,28 +144,33 @@ fn main(){generated::exercise(); assert_eq!(&*EVENTS.lock().unwrap(), &[1,2]);}`
 }
 
 func TestNaturalNativeResult(t *testing.T) {
-	for _, body := range []string{"Read.", "Read as \"Value\" and \"Extra\".", "Read as \"Value\".\nReturn Value."} {
-		t.Run(body, func(t *testing.T) {
-			source := nativeFamilyFunction + "    Publicly create \"Exercise|-s|-d|--ing|--er\" as a Generic `exercise` Function with No Inputs and Outputs of `f64`.\n" + body + "\n"
-			c := NewLygerService(canonicalTestOptions()).NewCompilation([]byte(source), "result.l")
-			c.Make()
-			if strings.Contains(body, "Return") {
-				if c.Error != nil {
-					t.Fatal(c.Error)
-				}
-				testNativeDefinitionLibrary(t, c, "Exercise", "results", `#[path="src/results.rs"] mod generated;fn main(){assert_eq!(generated::exercise(),7.0);}`)
-			} else if c.Error == nil {
-				if _, err := c.ComposeDefinition("Exercise"); err == nil {
-					t.Fatal("accepted wrong result count")
-				}
-			}
-		})
+	const pair = "    Publicly create \"Pair|-s|-ed|-ing|-er\" as a Generic `pair` Function with No Inputs and Outputs of `f64` and `f64`.\nReturn 7 and 8.\n\n"
+	const write = "    Publicly create \"Write|-s|--ten|--ing|--er\" as a Generic `write` Function with No Inputs and No Outputs.\nPrint `ok`.\n\n"
+	const supply = "Define \"Tuple|-s|-like|-ing\" as `<DEF>E{|Statement: ~(7.0,8.0)~|}<DEF>`.\n\n" +
+		"    Publicly create \"Supply|--ies|--ied|-ing|--ier\" as a Generic `supply` Function with No Inputs and Outputs of `(f64,f64)`.\nReturn a New Tuple.\n\n"
+	for _, tc := range []struct{ body, outputs, want string }{
+		{"Read.", "f64", "requires 1 result"}, {"Read as \"Value\" and \"Extra\".", "f64", "got 2 result names"},
+		{"Create \"Packed\" as a New Pairer.\nReturn Packed.", "(f64,f64)", "one result, got 2"},
+		{"Create \"Packed\" as a New Writer.\nReturn Packed.", "()", "one result, got 0"},
+		{"Return 7 and 8.", "(f64,f64)", "Return requires 1"}, {"Print `ok`.", "()", "does not return"},
+		{"Return a New Supplier.", "f64` and `f64", "Return requires 2"},
+		{"Return a New Read.", "f64", "actor form"}, {"Return a New Reader with No Outputs.", "f64", "signature"},
+		{"Read as \"Value\".\nReturn Value.", "f64", ""},
+	} {
+		source := nativeFamilyFunction + pair + write + supply + strings.Replace(exerciseHeader, "f64", tc.outputs, 1) + tc.body + "\n"
+		c := NewLygerService(canonicalTestOptions()).NewCompilation([]byte(source), "result.l")
+		c.Make()
+		if tc.want == "" {
+			testNativeDefinitionLibrary(t, c, "Exercise", "results", `#[path="src/results.rs"] mod generated;fn main(){assert_eq!(generated::exercise(),7.0);}`)
+		} else if _, err := c.ComposeDefinition("Exercise"); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: want %q, got %v", tc.body, tc.want, err)
+		}
 	}
 }
 
 func TestNaturalAppRejectsWrongSignature(t *testing.T) {
 	source := identityFunction + functionSource("Apply|--ies|--ied|-ing|--ier", "\"Replay|-s|-ed|-ing|-er\" as Echo and \"Message\" as Text", "Text", "Replay Message as \"Nested\".\nReturn Nested.") + "Create \"Demo\" as a New Basic App.\n"
-	for _, call := range []string{"Echoes a New Text from Demo's Output as \"Reply\"", "Prints No Echoer of `hidden`", "Prints a New Echoer of `x` from Demo's Output", "Echoes 7 as \"Result\"", "Echoes true as \"Result\"", "Applies No Echo and `x` as \"Hidden\"", "Applies Apply and `hello` as \"Result\"", "Echoes `discarded`"} {
+	for _, call := range []string{"Prints a New Echo of `root`", "Prints Echo of `root`", "Echoes a New Text from Demo's Output as \"Reply\"", "Prints No Echoer of `hidden`", "Prints a New Echoer of `x` from Demo's Output", "Echoes 7 as \"Result\"", "Echoes true as \"Result\"", "Applies No Echo and `x` as \"Hidden\"", "Applies Apply and `hello` as \"Result\"", "Echoes `discarded`"} {
 		if _, err := NewLygerService(canonicalTestOptions()).Compile([]byte(source+"Demo "+call+".\n"), "wrong.l"); err == nil {
 			t.Errorf("accepted %s", call)
 		}
@@ -173,8 +178,12 @@ func TestNaturalAppRejectsWrongSignature(t *testing.T) {
 }
 
 func TestNaturalOneResultOperand(t *testing.T) {
-	for _, outputs := range []string{"No Outputs", "Outputs of `f64` and `f64`", "Outputs of `(f64,f64)`", "Outputs of `()`"} {
-		source := "    Publicly create \"Read|-s|-|-ing|-er\" as a Generic `read` Function with No Inputs and " + outputs + ".\nPrint `read`.\n\n" +
+	for outputs, body := range map[string]string{
+		"No Outputs": "Print `read`.", "Outputs of `f64` and `f64`": "Return 7 and 8.",
+		"Outputs of `(f64,f64)`": "Return a New Tuple.", "Outputs of `()`": "Return a New Unit.",
+	} {
+		source := "Define \"Tuple|-s|-like|-ing\" as `<DEF>E{|Statement: ~(7.0,8.0)~|}<DEF>`.\nDefine \"Unit|-s|-like|-ing\" as `<DEF>E{|Statement: ~()~|}<DEF>`.\n\n" +
+			"    Publicly create \"Read|-s|-|-ing|-er\" as a Generic `read` Function with No Inputs and " + outputs + ".\n" + body + "\n\n" +
 			"    Publicly create \"Take|-s|--ook|--ing|-r\" as a Generic `take` Function with Inputs of \"Value\" as `T` and No Outputs.\nPrint `take`.\n\n" +
 			"    Publicly create \"Exercise|-s|-d|--ing|--er\" as a Generic `exercise` Function with No Inputs and No Outputs.\nTake a New Reader.\n"
 		_, err := compileDefinitionSource(t, source, "arity.l").ComposeDefinition("Exercise")
@@ -196,4 +205,71 @@ func TestNaturalStatementOwnership(t *testing.T) {
 func TestNaturalForwardedReturn(t *testing.T) {
 	c := compileDefinitionSource(t, identityFunction+functionSource("Reflect|-s|-ed|-ing|-or", "\"Message\" as Text", "Text", "Return a New Echoer of Message."), "forward.l")
 	testNativeDefinitionLibrary(t, c, "Reflect", "forward", `#[path="src/forward.rs"] mod generated;fn main(){assert_eq!(generated::reflect("ok"),"ok");}`)
+}
+
+func TestActorBindings(t *testing.T) {
+	const replay = "\"Replay|-s|-ed|-ing|-er\" as Echo and \"Message\" as Text"
+	source := identityFunction + functionSource("Apply|--ies|--ied|-ing|--ier", replay, "Text", "Define \"Stored\" as Replay.\nDefine \"Repeat|-s|-ed|-ing|-er\" as Stored.\nUse Repeat as \"Reflect|-s|-ed|-ing|-or\".\nReplay Message as \"Reply\".\nReturn a New Reflector of a New Replayer of Reply.") +
+		functionSource("Select|-s|-ed|-ing|-or", "", "Echo", "Return Echo.") +
+		functionSource("Exercise|-s|-d|--ing|-r", "\"Message\" as Text", "Text", "Select as \"Fetch|-es|-ed|-ing|-er\".\nUse Fetch as \"Relay|-s|-ed|-ing|-er\".\nRelay Message as \"Nested\".\nReturn a New Applier of Echo and a New Fetcher of Nested.")
+	testNativeDefinitionLibrary(t, compileDefinitionSource(t, source, "callback.l"), "Exercise", "callback", `#[path="src/callback.rs"] mod generated;
+fn main(){let input=String::from("ok");assert_eq!(generated::exercise(&input).as_ptr(),input.as_ptr());}`)
+}
+
+func TestCopiedActor(t *testing.T) {
+	const echo = "    Publicly create \"Echo|-es|-ed|-ing|-er\" as a Generic `echo` Function with Inputs of \"value\" as `f64` and Outputs of `f64`.\nReturn Value.\n\n"
+	for _, copy := range nativeFunctionFamilyCopies("Task|-s|-ed|-ing|-er", "Echo", false) {
+		for _, expr := range []string{"Task of 7", "Task using 7", "a New Tasker of 7"} {
+			c := compileDefinitionSource(t, echo+copy.source+exerciseHeader+"Return "+expr+".\n", "copy.l")
+			_, err := c.ComposeDefinition("Exercise")
+			if strings.Contains(expr, "Tasker") != (err == nil) || err != nil && !strings.Contains(err.Error(), "actor form") {
+				t.Errorf("%s %s: %v", copy.name, expr, err)
+			}
+		}
+	}
+}
+
+func TestForwardedReturnType(t *testing.T) {
+	prefix := functionContractSource(t)
+	for _, body := range []string{"Printing `start` and then ", "Processing a New Process for "} {
+		for result, output := range map[string]string{"7": "Text", "Respond": "Echo", "Echo": "Echo"} {
+			source := prefix + "Create \"Finish|-es|-ed|-ing|-er\" for " + body + "Function's Returning " + result + ".\n\n" + functionSource("Select|-s|-ed|-ing|-or", "", output, "Finish.") + "Create \"Demo\" as a New Basic App.\nDemo Prints `ok`.\n"
+			r, err := NewLygerService(canonicalTestOptions()).Compile([]byte(source), "unused.l")
+			if err == nil {
+				err = r.ValidateStandaloneApp()
+			}
+			if (err == nil) != (result == output) {
+				t.Errorf("%s%s as %s: %v", body, result, output, err)
+			}
+		}
+	}
+}
+
+func TestProcessActorResults(t *testing.T) {
+	for _, action := range []string{"Processing a New Reader", "Printing `start` and then Processing a New Reader"} {
+		source := functionSource("Read|-s|-|-ing|-er", "", "Number", "Return 7.") + "Create \"Hide|-s|--|--ing|--er\" for " + action + ".\nCreate \"Demo\" as a New Basic App.\nDemo Hides.\n"
+		if _, err := NewLygerService(canonicalTestOptions()).Compile([]byte(source), "discard.l"); err == nil || !strings.Contains(err.Error(), "result") {
+			t.Errorf("%s discarded a result: %v", action, err)
+		}
+	}
+}
+
+func TestUnusedFunctionContract(t *testing.T) {
+	for _, body := range []string{"Print `oops`.", "If false, Return `unreachable`.", "Print 7.\nReturn `ok`."} {
+		source := functionSource("Fail|-s|-ed|-ing|-er", "", "Text", body) + "Create \"Demo\" as a New Basic App.\nDemo Prints `ok`.\n"
+		r, err := NewLygerService(canonicalTestOptions()).Compile([]byte(source), "unused.l")
+		if err == nil {
+			err = r.ValidateStandaloneApp()
+		}
+		if err == nil {
+			t.Errorf("accepted invalid unused body %s", body)
+		}
+	}
+}
+
+func TestActorOverlap(t *testing.T) {
+	source := strings.Replace(identityFunction, "-ing|-er", "-ing|-", 1) + "Create \"Demo\" as a New Basic App.\nDemo Prints a New Echo of `ok`.\n"
+	if _, err := NewLygerService(canonicalTestOptions()).Compile([]byte(source), "overlap.l"); err != nil {
+		t.Fatal(err)
+	}
 }

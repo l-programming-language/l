@@ -12,13 +12,8 @@ import (
 
 func TestCoreInvokeIdentity(t *testing.T) {
 	c := compileDefinitionSource(t, "Define \"Value\" as 7.\n", "invoke-identity.l")
-	var root *record
-	for rec, statement := range c.Semantics.Declarations {
-		if statement.source.Unit.Kind == SourceBuiltin && rec.ID == "Invoke" {
-			root = rec
-		}
-	}
-	if root == nil {
+	root := c.Semantics.invoke
+	if root == nil || root.ID != "Invoke" || c.Semantics.Declarations[root].source.Unit.Kind != SourceBuiltin {
 		t.Fatal("missing private Invoke family")
 	}
 	for _, form := range []string{"Invoke", "Invokes", "Invoked", "Invoking", "Invoker"} {
@@ -115,6 +110,11 @@ func TestFunctionArguments(t *testing.T) {
 		{relayTemplate, "Relay Read."},
 		{"Create \"Hide|-s|--|--ing|--er\" for Processing a New Reader.\n", "Hide."},
 		{"Define \"Wrap|-s|-ped|-ping|-per\" to `<DEF>W^<@Body@><DEF>`.\n", "Wrap a New Reader."},
+		{"Define \"Pass|-es|-ed|-ing|-er\" to `<DEF>(<@Body@>)<DEF>`.\n", "Pass a New Reader."},
+		{"Define \"Pass|-es|-ed|-ing|-er\" to `<DEF>(W^(<@Body@>))<DEF>`.\n", "Pass a New Reader."},
+		{"Define \"Pass|-es|-ed|-ing|-er\" to `<DEF>[\"<@Body@>\"]<DEF>`.\n", "Pass a New Reader."},
+		{"Define \"Pass|-es|-ed|-ing|-er\" to `<DEF>W^(<@Body@>)<DEF>`.\n", "Pass a New Reader."},
+		{"Define \"Pass|-es|-ed|-ing|-er\" to `<DEF><@Body|Syllable@><DEF>`.\n", "Pass a New Reader."},
 	} {
 		c := compileDefinitionSource(t, nativeFamilyFunction+tc.wrapper+exerciseHeader+tc.action+"\nReturn 7.\n", "typed-discard.l")
 		if _, err := c.ComposeDefinition("Exercise"); !errors.Is(err, lerrors.TypeMismatch) || !strings.Contains(err.Error(), "requires 1 result") {

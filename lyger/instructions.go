@@ -112,10 +112,6 @@ func (b *instructionBuilder) symbolValue(tok *token) (*instructionValue, error) 
 	if original != nil && original.runtimeFunctionAlias {
 		found = original
 	}
-	kind, err := instructionType(found)
-	if err != nil {
-		return nil, err
-	}
 	runtime := found.Value.Runtime != nil
 	if declaration := b.semantics.Declarations[found]; declaration != nil && declaration.sGram != nil && declaration.sGram.predicate != nil {
 		runtime = runtime || len(declaration.sGram.predicate.conditionals) > 0
@@ -124,7 +120,7 @@ func (b *instructionBuilder) symbolValue(tok *token) (*instructionValue, error) 
 	if err != nil {
 		return nil, err
 	}
-	return &instructionValue{Kind: operandSymbol, Type: kind, RuntimeType: typ, ID: found.ID, Record: found, Token: tok, Runtime: runtime}, nil
+	return &instructionValue{Kind: operandSymbol, Type: typ.Kind, RuntimeType: typ, ID: found.ID, Record: found, Token: tok, Runtime: runtime}, nil
 }
 
 func (b *instructionBuilder) argumentValue(tok *token, ctx instructionContext) (*instructionValue, error) {
@@ -222,13 +218,17 @@ func (b *instructionBuilder) objectValue(object *objectGram, ctx instructionCont
 	if actual, err := b.argumentValue(object.noun, ctx); actual != nil || err != nil {
 		return actual, err
 	}
-	if runtimeInitialization(object) && object.noun.binding != nil && object.noun.binding.Record.isFunction() && runtimeReadPhrase(object) == nil {
+	construct := nominalContext(nil, object.adjectives) || object.phrase != nil || object.clause != nil || object.article.hasRole("article", "none")
+	if construct && object.noun.binding != nil && object.noun.binding.Record.isFunction() && !(runtimeInitialization(object) && runtimeReadPhrase(object) != nil) {
+		if err := object.requireActor(); err != nil {
+			return nil, err
+		}
 		target, err := b.tokenValue(object.noun, ctx)
 		if err != nil {
 			return nil, err
 		}
 		sig := target.RuntimeType
-		if !object.noun.binding.Record.hasInvocationFamily() || len(sig.Outputs) != 1 {
+		if len(sig.Outputs) != 1 {
 			return nil, lerrors.TypeMismatch.Errorf("actor operand requires a verb with one result")
 		}
 		result := &instructionValue{Kind: operandConstruct, Type: sig.Outputs[0].Kind, RuntimeType: sig.Outputs[0], Owner: target, Token: object.noun}
@@ -279,19 +279,13 @@ func orderedInstructionClauses(clauses []*clauseGram, tokens []*token) []*clause
 		}
 	}
 	positions := make(map[*token]int, len(tokens))
-	for index, token := range tokens {
-		if _, exists := positions[token]; !exists {
-			positions[token] = index
-		}
-	}
-	position := func(clause *clauseGram) int {
-		if index, exists := positions[clause.verb]; exists {
-			return index
-		}
-		return len(tokens)
+	// Count backwards so unpositioned clauses sort last and the first
+	// appearance of a shared token controls its order.
+	for i := len(tokens) - 1; i >= 0; i-- {
+		positions[tokens[i]] = len(tokens) - i
 	}
 	sort.SliceStable(ordered, func(i, j int) bool {
-		return position(ordered[i]) < position(ordered[j])
+		return positions[ordered[i].verb] > positions[ordered[j].verb]
 	})
 	return ordered
 }
@@ -301,22 +295,31 @@ func (ctx instructionContext) newInstruction(kind instructionKind) *instruction 
 }
 
 // newAssignment resolves the declaration target for either grammatical form.
-func (b *instructionBuilder) newAssignment(target *token, ctx instructionContext) (*instruction, error) {
-	if target == nil || !target.isDeclare() {
-		return nil, lerrors.InvalidInput.Errorf("runtime assignment requires a named subject")
-	}
+func (b *instructionBuilder) assignment(site registrationSite, ctx instructionContext) (*instruction, error) {
 	current := ctx.newInstruction(instructionAssign)
-	current.SourceToken = target
+	current.SourceToken = site.subject.noun
 	var err error
-	current.Target, err = b.tokenValue(target, ctx)
+	current.Target, err = b.tokenValue(current.SourceToken, ctx)
 	if err != nil {
 		return nil, err
 	}
 	current.Target.Runtime = true
-	return current, nil
+	if site.predicate != nil {
+		current.Value, err = b.objectValue(site.predicate.obj, ctx)
+	} else {
+		current.Value, err = b.phraseValue(site.subject.phrase, ctx)
+	}
+	if err == nil && current.Value.RuntimeType.Kind == current.Target.Type {
+		current.Target.Record.runtimeType = &current.Value.RuntimeType
+		current.Target.RuntimeType = current.Value.RuntimeType
+	}
+	return current, err
 }
 
 func (b *instructionBuilder) clauses(clauses []*clauseGram, ctx instructionContext) ([]*instruction, error) {
+	if len(clauses) == 0 {
+		return nil, nil
+	}
 	var instructions []*instruction
 	for _, clause := range orderedInstructionClauses(clauses, ctx.statement.tokens) {
 		current, err := b.clause(clause, ctx)
@@ -328,7 +331,51 @@ func (b *instructionBuilder) clauses(clauses []*clauseGram, ctx instructionConte
 	return instructions, nil
 }
 
+// Only a unary source action repeats its whole body for coordinated operands.
+// Functions and Return consume the full sequence. An action without explicit
+// parameters may inherit a constructor's operands (for example, Print).
+func (b *instructionBuilder) unaryAction(clause *clauseGram, ctx instructionContext) bool {
+	if len(clause.objects) < 2 || clause.verb == nil || clause.verb.binding == nil {
+		return false
+	}
+	rec, err := b.reference(clause.verb)
+	if err != nil || b.semantics.Returns[rec] {
+		return false
+	}
+	if word := rec.bindingWord(); word == nil || len(word.Actions) == 0 {
+		return false
+	}
+	if ctx.function != nil && clause.gram.constructorSignature != nil {
+		arity, err := clause.gram.constructorSignature(clause.verb, nil, false)
+		return err == nil && arity.Fixed && arity.Count == 1
+	}
+	return len(b.ordered[b.semantics.Declarations[rec]].Arguments) == 1
+}
+
 func (b *instructionBuilder) clause(clause *clauseGram, ctx instructionContext) ([]*instruction, error) {
+	var current []*instruction
+	if b.unaryAction(clause, ctx) {
+		for _, obj := range clause.objects {
+			single := *clause
+			single.obj, single.objects = obj, nil
+			call, err := b.operation(&single, ctx)
+			if err != nil {
+				return nil, err
+			}
+			current = append(current, call...)
+		}
+	} else {
+		var err error
+		current, err = b.operation(clause, ctx)
+		if err != nil {
+			return nil, err
+		}
+	}
+	following, err := b.clauses(clause.clauses, ctx)
+	return append(current, following...), err
+}
+
+func (b *instructionBuilder) operation(clause *clauseGram, ctx instructionContext) ([]*instruction, error) {
 	site := registrationSite{subject: clause.subject, predicate: clause.predicate, clause: clause}
 	if ctx.function != nil && (ctx.function.Native || b.staticOperation(clause)) {
 		var current *instruction
@@ -348,7 +395,7 @@ func (b *instructionBuilder) clause(clause *clauseGram, ctx instructionContext) 
 			if clause.verb == nil || clause.verb.binding == nil {
 				return nil, lerrors.UnresolvedReference.Errorf("source operation has no definition")
 			}
-			returns, err := b.sourceActionReturns(clause, functionReturnContext(ctx.function), make(map[*record]bool))
+			returns, err := b.sourceActionReturns(clause, sourceReturnContext{function: ctx.function}, make(map[*record]bool))
 			if err != nil {
 				return nil, err
 			}
@@ -356,38 +403,33 @@ func (b *instructionBuilder) clause(clause *clauseGram, ctx instructionContext) 
 				current.Kind = instructionReturn
 			}
 		}
-		following, err := b.clauses(clause.clauses, ctx)
-		if current != nil {
-			return append([]*instruction{current}, following...), err
+		if current == nil {
+			return nil, nil
 		}
-		return following, err
-	}
-	if clause.predicate != nil && clause.subject != nil {
-		return b.passiveDeclaration(clause.subject, clause.predicate, ctx)
+		return []*instruction{current}, nil
 	}
 	if event, err := b.declarationInstruction(site, ctx); err != nil || event != nil {
-		if err != nil {
-			return nil, err
-		}
-		following, err := b.clauses(clause.clauses, ctx)
-		return append([]*instruction{event}, following...), err
+		return []*instruction{event}, err
 	}
 	if site.isAlias() {
-		aliases, err := b.functionAlias(site, ctx)
-		if err != nil {
-			return nil, err
-		}
-		following, err := b.clauses(clause.clauses, ctx)
-		return append(aliases, following...), err
+		return b.functionAlias(site, ctx)
 	}
 	if site.isDescriptor() {
-		return b.clauses(clause.clauses, ctx)
+		return nil, nil
+	}
+	if clause.subject != nil && clause.subject.noun != nil && clause.subject.noun.isDeclare() {
+		rec := b.semantics.Subjects[clause.subject.noun]
+		if rec == nil || b.semantics.Aliases[rec] != nil || (rec.Value.Runtime == nil && len(ctx.statement.sGram.predicate.conditionals) == 0) {
+			return nil, nil
+		}
+		current, err := b.assignment(site, ctx)
+		return []*instruction{current}, err
 	}
 	if clause.verb == nil {
 		return nil, lerrors.Internal.Errorf("instruction clause %s has no verb", clause.sType)
 	}
 	if clause.verb.binding != nil {
-		_, isReturn, err := sourceReturnBinding(b.semantics, clause.verb, functionReturnContext(ctx.function))
+		_, isReturn, err := sourceReturnBinding(b.semantics, clause.verb, sourceReturnContext{function: ctx.function})
 		if err != nil {
 			return nil, err
 		}
@@ -410,14 +452,8 @@ func (b *instructionBuilder) clause(clause *clauseGram, ctx instructionContext) 
 		if err != nil {
 			return nil, err
 		}
-		if rec != nil {
-			kind, err := instructionType(rec)
-			if err != nil {
-				return nil, err
-			}
-			if kind == valueApp {
-				ctx.owner = &instructionValue{Kind: operandSymbol, Type: kind, ID: rec.ID, Record: rec, Token: declaration.Token}
-			}
+		if rec != nil && rec.Value.Applicative != nil && rec.Value.Applicative.App != nil {
+			ctx.owner = &instructionValue{Kind: operandSymbol, Type: valueApp, ID: rec.ID, Record: rec, Token: declaration.Token}
 		}
 	}
 	role, _ := clause.verb.nativeRole()
@@ -433,22 +469,12 @@ func (b *instructionBuilder) clause(clause *clauseGram, ctx instructionContext) 
 	var err error
 	switch kind {
 	case instructionUpdate:
-		if clause.passivePut() {
+		if clause.passiveKind() == instructionUpdate {
 			return nil, lerrors.Unsupported.Errorf("passive Put requires a grammatical subject")
 		}
 		current, err = b.update(clause, nil, ctx)
 	case instructionAssign:
-		if clause.subject == nil {
-			return nil, lerrors.InvalidInput.Errorf("runtime assignment requires a named subject")
-		}
-		current, err = b.newAssignment(clause.subject.noun, ctx)
-		if err == nil {
-			current.Value, err = b.phraseValue(clause.subject.phrase, ctx)
-			if err == nil && current.Value.RuntimeType.Kind == current.Target.Type {
-				current.Target.Record.runtimeType = &current.Value.RuntimeType
-				current.Target.RuntimeType = current.Value.RuntimeType
-			}
-		}
+		return nil, lerrors.InvalidInput.Errorf("runtime assignment requires a named subject")
 	case instructionBuild, instructionRun, instructionAwait, instructionStop, instructionShow:
 		// Native coordinated unary clauses perform one operation per operand
 		// in source order. Source actions instead expand their entire body for
@@ -477,8 +503,7 @@ func (b *instructionBuilder) clause(clause *clauseGram, ctx instructionContext) 
 		if len(operations) == 0 {
 			return nil, lerrors.InvalidInput.Errorf("%s requires an operand", lex.Root)
 		}
-		following, err := b.clauses(clause.clauses, ctx)
-		return append(operations, following...), err
+		return operations, nil
 	case instructionExit:
 		if clause.obj != nil {
 			current.Value, err = b.objectValue(clause.obj, ctx)
@@ -486,14 +511,7 @@ func (b *instructionBuilder) clause(clause *clauseGram, ctx instructionContext) 
 			current.Value, err = b.phraseValue(clause.phrase, ctx)
 		}
 	}
-	if err != nil {
-		return nil, err
-	}
-	following, err := b.clauses(clause.clauses, ctx)
-	if err != nil {
-		return nil, err
-	}
-	return append([]*instruction{current}, following...), nil
+	return []*instruction{current}, err
 }
 
 // update normalizes both imperative operands and a passive grammatical subject
@@ -524,34 +542,48 @@ func (b *instructionBuilder) update(clause *clauseGram, subject *subjectGram, ct
 	return current, err
 }
 
-func (clause *clauseGram) passivePut() bool {
-	if clause == nil || clause.verb == nil || !strings.HasSuffix(clause.gType, ".passive") {
-		return false
+// Passive operations consume the grammatical subject. Subsequent imperative
+// clauses keep their own operands and retain their order.
+func (clause *clauseGram) passiveKind() instructionKind {
+	if clause != nil && clause.verb != nil && strings.HasSuffix(clause.gType, ".passive") {
+		role, _ := clause.verb.nativeRole()
+		switch kind, _ := role.InstructionKind(); kind {
+		case instructionUpdate, instructionBuild, instructionRun, instructionAwait, instructionStop:
+			return kind
+		}
 	}
-	role, native := clause.verb.nativeRole()
-	return native && role == rolePut
+	return instructionInvalid
 }
 
-func (statement *lStatement) passivePut() bool {
-	return statement != nil && statement.sGram != nil && statement.sGram.subject != nil &&
-		statement.sGram.predicate != nil && len(statement.sGram.predicate.clauses) > 0 &&
-		statement.sGram.predicate.clauses[0].passivePut()
-}
-
-func (b *instructionBuilder) passivePut(subject *subjectGram, clauses []*clauseGram, ctx instructionContext) ([]*instruction, error) {
+func (b *instructionBuilder) passive(subject *subjectGram, clauses []*clauseGram, ctx instructionContext) ([]*instruction, error) {
 	var instructions []*instruction
 	for _, clause := range clauses {
-		if !clause.passivePut() {
+		kind := clause.passiveKind()
+		var current *instruction
+		switch kind {
+		case instructionInvalid:
 			following, err := b.clause(clause, ctx)
 			if err != nil {
 				return nil, err
 			}
 			instructions = append(instructions, following...)
 			continue
-		}
-		current, err := b.update(clause, subject, ctx)
-		if err != nil {
-			return nil, err
+		case instructionUpdate:
+			var err error
+			current, err = b.update(clause, subject, ctx)
+			if err != nil {
+				return nil, err
+			}
+		default:
+			target, err := b.nominalValue(subject.noun, subject.tokens, ctx)
+			if err != nil {
+				return nil, err
+			}
+			if target.Type != valueApp {
+				return nil, lerrors.TypeMismatch.Errorf("%s requires an App operand, got %s", clause.verb.lexeme().Root, target.Type)
+			}
+			current = ctx.newInstruction(kind)
+			current.SourceToken, current.Target, current.Synchronous = clause.verb, target, true
 		}
 		instructions = append(instructions, current)
 		following, err := b.clauses(clause.clauses, ctx)
@@ -577,11 +609,16 @@ func (b *instructionBuilder) staticOperation(clause *clauseGram) bool {
 	if err != nil || shape.site == nil {
 		return false
 	}
-	if rec.function != nil || shape.template != nil {
+	if shape.template != nil {
 		return true
 	}
+	if b.activeCalls[rec] {
+		return false
+	}
+	b.activeCalls[rec] = true
+	defer delete(b.activeCalls, rec)
 	for _, action := range shape.site.actionClauses() {
-		if action.verb != nil && action.verb.binding != nil && action.verb.binding.Record.bindingWord() != nil && action.verb.binding.Record.bindingWord().Value != "" {
+		if action.verb != nil && action.verb.binding != nil && (action.verb.binding.Record.isFunction() || b.staticOperation(action)) {
 			return true
 		}
 	}
@@ -609,58 +646,43 @@ func (b *instructionBuilder) customCall(clause *clauseGram, ctx instructionConte
 	}
 	objects := clause.orderedObjects()
 	parameters := b.ordered[definition].Arguments
-	groups := [][]*objectGram{objects}
-	if len(parameters) == 1 && len(objects) > 1 {
-		groups = nil
-		for _, object := range objects {
-			groups = append(groups, []*objectGram{object})
-		}
-	}
 	b.activeCalls[callee] = true
 	defer delete(b.activeCalls, callee)
-	var calls []*instruction
-	for _, actuals := range groups {
-		if len(actuals) != len(parameters) {
-			return nil, lerrors.InvalidInput.Errorf("action %s expects %d arguments, got %d", callee.ID, len(parameters), len(objects))
-		}
-		arguments := make(map[*token]*instructionValue)
-		var argumentValues []*instructionValue
-		for index, object := range actuals {
-			actual, err := b.objectValue(object, ctx)
-			if err != nil {
-				return nil, err
-			}
-			wanted, err := nominalType(parameters[index].Token)
-			if err != nil {
-				return nil, err
-			}
-			if actual.Type != valueInvalid && !strings.EqualFold(actual.Type.String(), wanted) {
-				return nil, lerrors.TypeMismatch.Errorf("action %s argument %d requires %s, got %s", callee.ID, index+1, wanted, actual.Type)
-			}
-			bound := *actual
-			bound.Argument = actual
-			arguments[parameters[index].Token] = &bound
-			argumentValues = append(argumentValues, &bound)
-		}
-		call := ctx.newInstruction(instructionCall)
-		call.SourceToken = clause.verb
-		call.Definition, call.Synchronous = definition, true
-		call.Callable = clause.verb.binding.Record
-		call.Arguments = argumentValues
-		call.Target = &instructionValue{Kind: operandSymbol, Type: valueLexeme, ID: callee.ID, Record: callee, Token: clause.verb}
-		expanded := ctx
-		expanded.statement, expanded.arguments, expanded.callSite = definition, arguments, ctx.invocationSite()
-		call.Actions, err = b.clauses(body, expanded)
+	if len(objects) != len(parameters) {
+		return nil, lerrors.InvalidInput.Errorf("action %s expects %d arguments, got %d", callee.ID, len(parameters), len(objects))
+	}
+	arguments := make(map[*token]*instructionValue)
+	var argumentValues []*instructionValue
+	for index, object := range objects {
+		actual, err := b.objectValue(object, ctx)
 		if err != nil {
 			return nil, err
 		}
-		calls = append(calls, call)
+		wanted, err := nominalType(parameters[index].Token)
+		if err != nil {
+			return nil, err
+		}
+		if actual.Type != valueInvalid && !strings.EqualFold(actual.Type.String(), wanted) {
+			return nil, lerrors.TypeMismatch.Errorf("action %s argument %d requires %s, got %s", callee.ID, index+1, wanted, actual.Type)
+		}
+		bound := *actual
+		bound.Argument = actual
+		arguments[parameters[index].Token] = &bound
+		argumentValues = append(argumentValues, &bound)
 	}
-	following, err := b.clauses(clause.clauses, ctx)
+	call := ctx.newInstruction(instructionCall)
+	call.SourceToken = clause.verb
+	call.Definition, call.Synchronous = definition, true
+	call.Callable = clause.verb.binding.Record
+	call.Arguments = argumentValues
+	call.Target = &instructionValue{Kind: operandSymbol, Type: valueLexeme, ID: callee.ID, Record: callee, Token: clause.verb}
+	expanded := ctx
+	expanded.statement, expanded.arguments, expanded.callSite = definition, arguments, ctx.invocationSite()
+	call.Actions, err = b.clauses(body, expanded)
 	if err != nil {
 		return nil, err
 	}
-	return append(calls, following...), nil
+	return []*instruction{call}, nil
 }
 
 func (b *instructionBuilder) condition(condition *conditionGram, ctx instructionContext) (*instructionCondition, error) {
@@ -755,7 +777,8 @@ func (b *instructionBuilder) statement(statement *lStatement, ctx instructionCon
 		return []*instruction{branch}, false, nil
 	}
 	if subject := statement.sGram.subject; subject != nil && subject.noun != nil && subject.noun.isDeclare() {
-		instructions, err := b.passiveDeclaration(subject, predicate, ctx)
+		declaration := &clauseGram{subject: subject, predicate: predicate, clauses: predicate.clauses}
+		instructions, err := b.clause(declaration, ctx)
 		if err != nil {
 			return nil, false, err
 		}
@@ -763,161 +786,71 @@ func (b *instructionBuilder) statement(statement *lStatement, ctx instructionCon
 		return append(instructions, following...), false, err
 	}
 	if strings.HasPrefix(statement.sType, "verbs.declarative.") || strings.HasPrefix(statement.sType, "verbs.definitive.") || strings.HasPrefix(statement.sType, "verbs.descriptive.") || strings.HasPrefix(statement.sType, "verbs.associative.") {
-		var instructions []*instruction
-		for _, clause := range predicate.clauses {
-			if clause.subject != nil && clause.subject.noun != nil && clause.subject.noun.isDeclare() {
-				rec := b.semantics.Subjects[clause.subject.noun]
-				if rec == nil || (b.captures[rec] == nil && (rec.Value.Runtime == nil && rec.staticConstructor == nil || b.semantics.Aliases[rec] != nil)) {
-					following, err := b.clauses(clause.clauses, ctx)
-					if err != nil {
-						return nil, false, err
-					}
-					instructions = append(instructions, following...)
-					continue
-				}
-			}
-			following, err := b.clause(clause, ctx)
-			if err != nil {
-				return nil, false, err
-			}
-			instructions = append(instructions, following...)
-		}
-		return instructions, false, nil
+		instructions, err := b.clauses(predicate.clauses, ctx)
+		return instructions, false, err
 	}
 	// The integrating pass owns declarations and application-body effects.
 	// Other subjective effects must not silently disappear from outer IR.
-	if subject := statement.sGram.subject; subject != nil {
-		if statement.passivePut() {
-			instructions, err := b.passivePut(subject, predicate.clauses, ctx)
+	if subject := statement.sGram.subject; subject != nil && subject.noun != nil {
+		if subject.article.hasRole("article", "none") {
+			return nil, false, lerrors.Unsupported.Errorf("No cannot select an action subject")
+		}
+		if len(predicate.clauses) > 0 && predicate.clauses[0].passiveKind() != instructionInvalid {
+			instructions, err := b.passive(subject, predicate.clauses, ctx)
 			if err != nil {
 				return nil, false, err
 			}
 			following, err := b.clauses(statement.sGram.clauses, ctx)
 			return append(instructions, following...), false, err
 		}
-		if statement.passiveLifecycle() {
-			var instructions []*instruction
-			target, err := b.nominalValue(subject.noun, subject.tokens, ctx)
-			if err != nil {
-				return nil, false, err
-			}
-			for _, clause := range predicate.clauses {
-				kind, passive := clause.passiveLifecycleKind()
-				if !passive {
-					following, err := b.clause(clause, ctx)
-					if err != nil {
-						return nil, false, err
-					}
-					instructions = append(instructions, following...)
-					continue
-				}
-				if target.Type != valueApp {
-					return nil, false, lerrors.TypeMismatch.Errorf("%s requires an App operand, got %s", clause.verb.lexeme().Root, target.Type)
-				}
-				current := ctx.newInstruction(kind)
-				current.SourceToken, current.Target = clause.verb, target
-				current.Synchronous = true
-				instructions = append(instructions, current)
-			}
-			following, err := b.clauses(statement.sGram.clauses, ctx)
-			return append(instructions, following...), false, err
+		owner, kind, err := b.statementOwner(subject.noun, ctx.owner)
+		if err != nil {
+			return nil, false, err
 		}
-		if noun := subject.noun; noun != nil && noun.binding != nil && noun.binding.Record.Value.Applicative != nil && noun.binding.Record.Value.Applicative.App != nil {
-			if ctx.function != nil && noun.binding.Record.storageScope != ctx.function.Scope {
+		switch kind {
+		case valueApp:
+			if declared := b.semantics.Declarations[owner]; ctx.function != nil && (declared == nil || b.scopes.environment(declared.source).enclosingFunction(nil) != ctx.function) {
 				return nil, false, lerrors.Unsupported.Errorf("a Function cannot add statements to an outer App")
 			}
+			app := owner.Value.Applicative.App
+			b.semantics.AppBodies[app] = append(b.semantics.AppBodies[app], statement)
 			return nil, false, nil
+		case valueService:
+			return nil, false, lerrors.Unsupported.Errorf("standalone Service %s body is unsupported; compose its behavior within an App", owner.ID)
 		}
-		if subject.noun != nil && subject.noun.tType == "type.applicative.app" {
-			return nil, false, nil
+		if len(predicate.clauses) == 0 || predicate.clauses[0].verb == nil || predicate.clauses[0].verb.binding == nil || !predicate.clauses[0].verb.binding.Record.isFunction() {
+			return nil, false, lerrors.Unsupported.Errorf("unsupported subjective instruction for %s", kind)
 		}
-		if len(predicate.clauses) > 0 && predicate.clauses[0].verb != nil && predicate.clauses[0].verb.binding != nil && predicate.clauses[0].verb.binding.Record.isFunction() {
-			instructions, err := b.clauses(predicate.clauses, ctx)
-			return instructions, false, err
-		}
-		if subject.noun != nil && subject.noun.isDeclare() {
-			return nil, false, nil
-		}
-		// A bound subject's canonical value wins over its spelling: an App
-		// named Service remains an App, and a Service named App has no body.
-		if subject.noun != nil && (subject.noun.binding != nil || subject.noun.isPronoun()) {
-			value, err := b.nominalValue(subject.noun, subject.tokens, ctx)
-			if err != nil {
-				return nil, false, err
-			}
-			if value.Type == valueApp {
-				return nil, false, nil
-			}
-			if value.Type == valueService {
-				return nil, false, lerrors.Unsupported.Errorf("standalone Service %s body is unsupported; compose its behavior within an App", value.ID)
-			}
-			return nil, false, lerrors.Unsupported.Errorf("unsupported subjective instruction for %s", value.Type)
-		}
-		nominal, err := nominalType(subject.noun)
-		if err != nil {
-			return nil, false, err
-		}
-		if nominal == "app" {
-			return nil, false, nil
-		}
-		if nominal == "service" {
-			// Definite type references retain their original paragraph subject;
-			// they must not search for an earlier or same-named Service.
-			rec, err := b.reference(b.ordered[statement].IncomingSubjectToken)
-			if err != nil {
-				return nil, false, err
-			}
-			if rec != nil {
-				kind, err := instructionType(rec)
-				if err != nil {
-					return nil, false, err
-				}
-				if kind == valueService {
-					return nil, false, lerrors.Unsupported.Errorf("standalone Service %s body is unsupported; compose its behavior within an App", rec.ID)
-				}
-			}
-			return nil, false, lerrors.UnresolvedReference.Errorf("definite Service reference has no Service subject in its paragraph")
-		}
-		value, err := b.nominalValue(subject.noun, subject.tokens, ctx)
-		if err != nil {
-			return nil, false, err
-		}
-		if value.Type == valueApp {
-			return nil, false, nil
-		}
-		return nil, false, lerrors.Unsupported.Errorf("unsupported subjective instruction for %s", value.Type)
 	}
 	instructions, err := b.clauses(predicate.clauses, ctx)
 	return instructions, false, err
 }
 
-// A passive lifecycle operation targets its grammatical subject in the
-// orchestrator. It is not a native action inside that App's child program.
-func (statement *lStatement) passiveLifecycle() bool {
-	if statement == nil || statement.sGram == nil || statement.sGram.subject == nil || statement.sGram.predicate == nil || !strings.HasPrefix(statement.sType, "verbs.passive.") {
-		return false
+// Resolve the body owner once. Bound names and pronouns use their canonical
+// records. Only unbound type references use the incoming paragraph subject.
+func (r semanticResolver) statementOwner(noun *token, incoming *instructionValue) (*record, valueType, error) {
+	if noun.binding != nil || noun.isPronoun() {
+		owner, err := r.reference(noun)
+		if err != nil {
+			return nil, valueInvalid, err
+		}
+		kind, err := instructionType(owner)
+		return owner, kind, err
 	}
-	clauses := statement.sGram.predicate.clauses
-	if len(clauses) == 0 {
-		return false
+	name, err := nominalType(noun)
+	if err != nil {
+		return nil, valueInvalid, err
 	}
-	// The first clause establishes the outer passive operation. Following
-	// coordinated clauses may be imperative operations or source actions.
-	_, passive := clauses[0].passiveLifecycleKind()
-	return passive
-}
-
-func (clause *clauseGram) passiveLifecycleKind() (instructionKind, bool) {
-	if clause == nil || clause.verb == nil || !strings.HasSuffix(clause.gType, ".passive") {
-		return instructionInvalid, false
+	if incoming != nil && (name == "app" && incoming.Type == valueApp || name == "service" && incoming.Type == valueService) {
+		return incoming.Record, incoming.Type, nil
 	}
-	role, _ := clause.verb.nativeRole()
-	kind, _ := role.InstructionKind()
-	switch kind {
-	case instructionBuild, instructionRun, instructionAwait, instructionStop:
-		return kind, true
+	if name == "service" {
+		return nil, valueInvalid, lerrors.UnresolvedReference.Errorf("definite Service reference has no Service subject in its paragraph")
 	}
-	return instructionInvalid, false
+	if name == "app" {
+		return nil, valueInvalid, lerrors.UnresolvedReference.Errorf("definite App reference has no application subject in its paragraph")
+	}
+	return nil, valueInvalid, nil
 }
 
 // buildInstructions consumes successful grammar and source scope, preserving the
@@ -943,6 +876,7 @@ func buildInstructions(statements []*lStatement, scopes *scopePlan, semantics *s
 	if len(b.ordered) != len(selected) {
 		return nil, lerrors.Internal.Errorf("instruction source contains a statement without scope")
 	}
+	semantics.AppBodies = make(map[*App][]*lStatement)
 	if err := b.prepareCaptures(); err != nil {
 		return nil, err
 	}
@@ -1025,39 +959,6 @@ func (ctx instructionContext) invocationSite() *lStatement {
 	return ctx.statement
 }
 
-func (b *instructionBuilder) passiveDeclaration(subject *subjectGram, predicate *predicateGram, ctx instructionContext) ([]*instruction, error) {
-	if ctx.function != nil && ctx.function.Native {
-		clause := &clauseGram{subject: subject, predicate: predicate, clauses: predicate.clauses}
-		return b.clause(clause, ctx)
-	}
-	var instructions []*instruction
-	if event, err := b.declarationInstruction(registrationSite{subject: subject, predicate: predicate}, ctx); err != nil || event != nil {
-		if err != nil {
-			return nil, err
-		}
-		following, err := b.clauses(predicate.clauses, ctx)
-		return append([]*instruction{event}, following...), err
-	}
-	rec := b.semantics.Subjects[subject.noun]
-	if rec != nil && rec.Value.Runtime != nil && b.semantics.Aliases[rec] == nil {
-		current, err := b.newAssignment(subject.noun, ctx)
-		if err != nil {
-			return nil, err
-		}
-		current.Value, err = b.objectValue(predicate.obj, ctx)
-		if err == nil && current.Value.RuntimeType.Kind == current.Target.Type {
-			current.Target.Record.runtimeType = &current.Value.RuntimeType
-			current.Target.RuntimeType = current.Value.RuntimeType
-		}
-		if err != nil {
-			return nil, err
-		}
-		instructions = append(instructions, current)
-	}
-	following, err := b.clauses(predicate.clauses, ctx)
-	return append(instructions, following...), err
-}
-
 func (s *semanticProgram) instructionRecord(value *instructionValue) (*record, valueType, error) {
 	if value == nil || value.Kind != operandSymbol || value.Record == nil {
 		return nil, valueInvalid, lerrors.Internal.Errorf("expected a resolved symbol")
@@ -1082,8 +983,17 @@ func (s *semanticProgram) instructionRecord(value *instructionValue) (*record, v
 	return rec, kind, nil
 }
 
-// runtimeRecords classifies canonical assignment targets after source actions
-// expand. Both orchestrator storage and child-App lowering use these facts.
+func (current *instruction) children() []*[]*instruction {
+	var nested []*[]*instruction
+	if current.Kind == instructionFunction && current.Function != nil {
+		nested = append(nested, &current.Function.Body)
+	}
+	if current.Block != nil {
+		nested = append(nested, &current.Block.Body)
+	}
+	return append(nested, &current.Actions, &current.Then, &current.Else)
+}
+
 func (s *semanticProgram) walkInstructions(visit func(*instruction) error) error {
 	var walk func([]*instruction) error
 	walk = func(body []*instruction) error {
@@ -1094,18 +1004,8 @@ func (s *semanticProgram) walkInstructions(visit func(*instruction) error) error
 			if err := visit(current); err != nil {
 				return current.wrapError(err)
 			}
-			if current.Kind == instructionFunction {
-				if err := walk(current.Function.Body); err != nil {
-					return err
-				}
-			}
-			if current.Block != nil {
-				if err := walk(current.Block.Body); err != nil {
-					return err
-				}
-			}
-			for _, nested := range [][]*instruction{current.Actions, current.Then, current.Else} {
-				if err := walk(nested); err != nil {
+			for _, nested := range current.children() {
+				if err := walk(*nested); err != nil {
 					return err
 				}
 			}
@@ -1126,6 +1026,7 @@ func (s *semanticProgram) walkInstructions(visit func(*instruction) error) error
 	return nil
 }
 
+// Runtime assignments include values produced by calls and their parameters.
 func (s *semanticProgram) runtimeRecords() (map[*record]bool, error) {
 	dynamic := make(map[*record]bool)
 	err := s.walkInstructions(func(current *instruction) error {

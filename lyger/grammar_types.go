@@ -7,6 +7,8 @@ import (
 	"github.com/l-programming-language/l/lerrors"
 )
 
+// Grammar nodes consume prefixes. getUnassociatedTokens identifies the remaining
+// input for each child without rewriting source tokens.
 // Lexical fields are optional. Build their association set directly instead of
 // sorting them into a temporary token slice and then constructing the same set.
 func selectLexicalTokens(groups ...[]*token) tokenSelection {
@@ -14,6 +16,24 @@ func selectLexicalTokens(groups ...[]*token) tokenSelection {
 	delete(selected, nil)
 	return selected
 }
+
+func addGrammarTokens[T any, P interface {
+	*T
+	matchedTokens() []*token
+}](selected tokenSelection, nodes ...P) {
+	for _, node := range nodes {
+		if node != nil {
+			selected.add(node.matchedTokens()...)
+		}
+	}
+}
+
+func (g *predicateGram) matchedTokens() []*token   { return g.tokens }
+func (g *nominalGram) matchedTokens() []*token     { return g.tokens }
+func (g *clauseGram) matchedTokens() []*token      { return g.tokens }
+func (g *phraseGram) matchedTokens() []*token      { return g.tokens }
+func (g *conditionalGram) matchedTokens() []*token { return g.tokens }
+func (g *conditionGram) matchedTokens() []*token   { return g.tokens }
 
 // grammeme is the base structure of any Grammar in L
 type grammeme struct {
@@ -44,7 +64,6 @@ func (g *grammeme) getCasedStructure(caseType string) (string, error) {
 	return strings.Replace(g.Structure, "CASE", caseStr, -1), nil
 }
 
-// conditionGram holds data for the noun being acted in a statement
 type conditionGram struct {
 	sType        string
 	gType        string
@@ -59,16 +78,12 @@ type conditionGram struct {
 	gram         *grammar
 }
 
-// getUnassociatedTokens recursively returns a slice of ordered token currently unassigned to sub-grammar
 func (sb *conditionGram) getUnassociatedTokens() []*token {
 	selected := selectLexicalTokens(sb.prepositions, []*token{sb.article, sb.adverb, sb.verb})
-	for _, c := range sb.values {
-		selected.add(c.tokens...)
-	}
+	addGrammarTokens(selected, sb.values...)
 	return selected.remaining(sb.tokens)
 }
 
-// loadTyping parses sType into gType (grammar type) and cType (case type)
 func (sb *conditionGram) loadTyping(sType string) error {
 	return (grammarTyping{&sb.sType, &sb.gType, &sb.cType}).load(sType, familyCondition, grammarCaseInferred)
 }
@@ -91,7 +106,6 @@ func (sb *conditionGram) gramSwitch(term grammarTerm) error {
 	return nil
 }
 
-// lexSwitch inits associates tokens to conditionGram fields based on the decoded term and token order
 func (sb *conditionGram) lexSwitch(term grammarTerm) error {
 	// VERB.COMPARATIVE.ACTIVE and VERB.APPROPRIATIVE.ACTIVE retain their cases.
 	var destination **token
@@ -150,7 +164,6 @@ func initConditionGram(sType string, tokens []*token, gram *grammar) (*condition
 	return r, err
 }
 
-// conditionalGram holds data for the noun being acted in a statement
 type conditionalGram struct {
 	sType        string
 	gType        string
@@ -165,19 +178,13 @@ type conditionalGram struct {
 	clauses      []*clauseGram
 }
 
-// getUnassociatedTokens recursively returns a slice of ordered token currently unassigned to sub-grammar
 func (sb *conditionalGram) getUnassociatedTokens() []*token {
 	selected := selectLexicalTokens(sb.evaluations, sb.conjunctions, []*token{sb.adverb})
-	for _, c := range sb.conditions {
-		selected.add(c.tokens...)
-	}
-	for _, clause := range sb.clauses {
-		selected.add(clause.tokens...)
-	}
+	addGrammarTokens(selected, sb.conditions...)
+	addGrammarTokens(selected, sb.clauses...)
 	return selected.remaining(sb.tokens)
 }
 
-// subTypeSwitch checks for a conditionalGram subType if one isn't provided in the sType
 func (sb *conditionalGram) subTypeSwitch() string {
 	if len(sb.tokens) > 0 && sb.tokens[0].getPOS(true) == "evaluations" {
 		switch sb.tokens[0].tType {
@@ -194,21 +201,23 @@ func (sb *conditionalGram) subTypeSwitch() string {
 	return ""
 }
 
-// loadTyping parses sType into gType (grammar type) and cType (case type)
-func (sb *conditionalGram) loadTyping(sType string) error {
-	typing := grammarTyping{&sb.sType, &sb.gType, &sb.cType}
-	if err := typing.decode(sType); err != nil {
+func (typing grammarTyping) inferSubtype(raw string, family grammarFamily, first string, infer func() string) error {
+	if err := typing.decode(raw); err != nil {
 		return err
 	}
-	if !strings.Contains(sb.sType, ".") {
-		subType := sb.subTypeSwitch()
-		if subType == "" {
-			return lerrors.Syntax.Errorf("conditional typing error: first token of a conditional must be a conjunctive")
+	if !strings.Contains(*typing.sType, ".") {
+		subtype := infer()
+		if subtype == "" {
+			return lerrors.Syntax.Errorf("%s typing error: first token of a %s must be a %s", family, family, first)
 		}
-		sb.sType += "." + subType
+		*typing.sType += "." + subtype
 	}
-	typing.decompose(familyConditional, grammarCaseInferred)
+	typing.decompose(family, grammarCaseInferred)
 	return nil
+}
+
+func (sb *conditionalGram) loadTyping(sType string) error {
+	return (grammarTyping{&sb.sType, &sb.gType, &sb.cType}).inferSubtype(sType, familyConditional, "conjunctive", sb.subTypeSwitch)
 }
 
 func (sb *conditionalGram) gramSwitch(term grammarTerm) error {
@@ -229,7 +238,6 @@ func (sb *conditionalGram) gramSwitch(term grammarTerm) error {
 	return nil
 }
 
-// lexSwitch inits associates tokens to conditionalGram fields based on the decoded term and token order
 func (sb *conditionalGram) lexSwitch(term grammarTerm) error {
 	switch {
 	case term.Kind == termLexical && term.POS == posEvaluation:
@@ -309,7 +317,6 @@ func initNominalGram(sType string, tokens []*token, gram *grammar, family gramma
 	return r, nil
 }
 
-// getUnassociatedTokens recursively returns a slice of ordered token currently unassigned to sub-grammar
 func (sb *nominalGram) getUnassociatedTokens() []*token {
 	return selectLexicalTokens(sb.adjectives, []*token{sb.article, sb.noun}).remaining(sb.tokens)
 }
@@ -378,29 +385,21 @@ func initValueGram(gType string, tokens []*token, gram *grammar) (*valueGram, er
 	return &valueGram{nominalGram: nominal}, err
 }
 
-// subjectGram holds data for the noun being acted in a statement
 type subjectGram struct {
 	nominalGram
 	phrase *phraseGram
 }
 
-// getUnassociatedTokens recursively returns a slice of ordered token currently unassigned to sub-grammar
 func (sb *subjectGram) getUnassociatedTokens() []*token {
 	selected := selectLexicalTokens(sb.adjectives, []*token{sb.article, sb.noun})
-	if sb.phrase != nil {
-		selected.add(sb.phrase.tokens...)
-	}
+	addGrammarTokens(selected, sb.phrase)
 	return selected.remaining(sb.tokens)
 }
 
 func (sb *subjectGram) gramSwitch(term grammarTerm) error {
 	switch {
 	case term.Kind == termGrammar && term.Family == familyPhrase:
-		phrase, err := buildConstructorPhrase(term, sb.nounForm.projected(sb.noun), sb.adjectives, false, sb.getUnassociatedTokens(), sb.gram)
-		if err != nil {
-			return err
-		}
-		sb.phrase = phrase
+		return sb.constructorPhrase(&sb.phrase, term, sb.getUnassociatedTokens(), false, false)
 	case term.Kind == termCase:
 		if sb.cType == "UNKNOWN" {
 			return sb.caseBuild()
@@ -411,7 +410,6 @@ func (sb *subjectGram) gramSwitch(term grammarTerm) error {
 	return nil
 }
 
-// lexSwitch inits associates tokens to subjectGram fields based on the decoded term and token order
 func (sb *subjectGram) lexSwitch(term grammarTerm) error {
 	available := sb.getUnassociatedTokens()
 	if term.Kind == termLexical && term.POS == posAdjective {
@@ -472,9 +470,10 @@ func initSubjectGram(gType string, tokens []*token, gram *grammar) (*subjectGram
 // objectGram holds data for a non-subject noun in a statement
 type objectGram struct {
 	nominalGram
-	clause *clauseGram
-	phrase *phraseGram
-	name   *valueGram
+	coordinated bool
+	clause      *clauseGram
+	phrase      *phraseGram
+	name        *valueGram
 }
 
 // Constructor arguments, signatures and directive bodies retain their authored
@@ -498,18 +497,11 @@ func (sb *objectGram) relationPhrase(kind string) *phraseGram {
 	return nil
 }
 
-// getUnassociatedTokens recursively returns a slice of ordered token currently unassigned to sub-grammar
 func (sb *objectGram) getUnassociatedTokens() []*token {
 	selected := selectLexicalTokens(sb.adjectives, []*token{sb.article, sb.noun})
-	if sb.clause != nil {
-		selected.add(sb.clause.tokens...)
-	}
-	if sb.phrase != nil {
-		selected.add(sb.phrase.tokens...)
-	}
-	if sb.name != nil {
-		selected.add(sb.name.tokens...)
-	}
+	addGrammarTokens(selected, sb.clause)
+	addGrammarTokens(selected, sb.phrase)
+	addGrammarTokens(selected, sb.name)
 	return selected.remaining(sb.tokens)
 }
 
@@ -520,12 +512,7 @@ func (sb *objectGram) gramSwitch(term grammarTerm) error {
 	case term.Kind == termGrammar && term.Family == familyClause:
 		return buildGrammarChild(&sb.clause, initClauseGram, term.Name, sb.getUnassociatedTokens(), sb.gram)
 	case term.Kind == termGrammar && term.Family == familyPhrase:
-		phrase, err := buildConstructorPhrase(term, sb.nounForm.projected(sb.noun), sb.adjectives, sb.name != nil, sb.getUnassociatedTokens(), sb.gram)
-		if err != nil {
-			return err
-		}
-		sb.phrase = phrase
-		return nil
+		return sb.constructorPhrase(&sb.phrase, term, sb.getUnassociatedTokens(), sb.name != nil, sb.coordinated)
 	case term.Kind == termCase:
 		if sb.cType == "UNKNOWN" {
 			return sb.caseBuild()
@@ -536,7 +523,6 @@ func (sb *objectGram) gramSwitch(term grammarTerm) error {
 	return nil
 }
 
-// lexSwitch inits associates tokens to objectGram fields based on the decoded term and token order
 func (sb *objectGram) lexSwitch(term grammarTerm) error {
 	if term.Kind == termIdentifier {
 		// A callable keeps the same optional pre-nominal name as other named
@@ -551,7 +537,6 @@ func (sb *objectGram) lexSwitch(term grammarTerm) error {
 	return sb.associate(term, sb.getUnassociatedTokens(), "Object")
 }
 
-// typeSwitch inits associates tokens to objectGram fields based on the decoded type pattern and token order
 func (sb *objectGram) typeSwitch(term grammarTerm) error {
 	noun, err := term.typeToken(sb.getUnassociatedTokens())
 	if err != nil || noun == nil {
@@ -590,7 +575,6 @@ func initObjectGram(gType string, tokens []*token, gram *grammar) (*objectGram, 
 	return &objectGram{nominalGram: nominal}, err
 }
 
-// phraseGram holds data for the noun being acted in a statement
 type phraseGram struct {
 	sType        string
 	gType        string
@@ -625,7 +609,6 @@ func (phrase *phraseGram) orderedObjects() []*objectGram {
 	return nil
 }
 
-// subTypeSwitch checks for a phraseGram subType if one isn't provided in the sType
 func (sb *phraseGram) subTypeSwitch() string {
 	if len(sb.tokens) > 0 && sb.tokens[0].getPOS(true) == "preposition" {
 		if sb.tokens[0].hasRole("preposition", "consignment.associative") && len(sb.tokens) > 1 {
@@ -651,44 +634,18 @@ func (sb *phraseGram) subTypeSwitch() string {
 	return ""
 }
 
-// loadTyping parses sType into gType (grammar type) and cType (case type)
 func (sb *phraseGram) loadTyping(sType string) error {
-	typing := grammarTyping{&sb.sType, &sb.gType, &sb.cType}
-	if err := typing.decode(sType); err != nil {
-		return err
-	}
-	if !strings.Contains(sb.sType, ".") {
-		subType := sb.subTypeSwitch()
-		if subType == "" {
-			return lerrors.Syntax.Errorf("phrase typing error: first token of a phrase must be a preposition")
-		}
-		sb.sType += "." + subType
-	}
-	typing.decompose(familyPhrase, grammarCaseInferred)
-	return nil
+	return (grammarTyping{&sb.sType, &sb.gType, &sb.cType}).inferSubtype(sType, familyPhrase, "preposition", sb.subTypeSwitch)
 }
 
-// getUnassociatedTokens recursively returns a slice of ordered token currently unassigned to sub-grammar
 func (sb *phraseGram) getUnassociatedTokens() []*token {
 	selected := selectLexicalTokens(sb.prepositions, sb.conjunctions)
-	if sb.subject != nil {
-		selected.add(sb.subject.tokens...)
-	}
-	if sb.phrase != nil {
-		selected.add(sb.phrase.tokens...)
-	}
-	for _, c := range sb.clauses {
-		selected.add(c.tokens...)
-	}
-	for _, object := range sb.orderedObjects() {
-		selected.add(object.tokens...)
-	}
-	for _, subject := range sb.subjects {
-		selected.add(subject.tokens...)
-	}
-	for _, value := range sb.values {
-		selected.add(value.tokens...)
-	}
+	addGrammarTokens(selected, sb.subject)
+	addGrammarTokens(selected, sb.phrase)
+	addGrammarTokens(selected, sb.clauses...)
+	addGrammarTokens(selected, sb.orderedObjects()...)
+	addGrammarTokens(selected, sb.subjects...)
+	addGrammarTokens(selected, sb.values...)
 	selected.add(sb.markers...)
 	return selected.remaining(sb.tokens)
 }
@@ -756,7 +713,6 @@ func (sb *phraseGram) gramSwitch(term grammarTerm) error {
 	return nil
 }
 
-// lexSwitch inits associates tokens to phraseGram fields based on the decoded term and token order
 func (sb *phraseGram) lexSwitch(term grammarTerm) error {
 	switch {
 	case term.Kind == termLexical && (term.POS == posNoun || term.POS == posArticle || term.POS == posConjunction):
@@ -797,8 +753,6 @@ func initPhraseGram(sType string, tokens []*token, gram *grammar) (*phraseGram, 
 	return r, err
 }
 
-// clauseGram holds data for the noun being acted in a statement
-// HINT: ALL CLAUSES START WITH [ADVERB]* | VERB ...
 type clauseGram struct {
 	sType        string
 	gType        string
@@ -887,30 +841,15 @@ func (sb *clauseGram) loadTyping(sType string) error {
 	return lerrors.Syntax.Errorf("clause typing error: verb type incorrect")
 }
 
-// getUnassociatedTokens recursively returns a slice of ordered token currently unassigned to sub-grammar
 func (sb *clauseGram) getUnassociatedTokens() []*token {
 	selected := selectLexicalTokens(sb.adverbs, sb.prepositions, []*token{sb.verb}, sb.conjunctions)
-	if sb.subject != nil {
-		selected.add(sb.subject.tokens...)
-	}
-	if sb.predicate != nil {
-		selected.add(sb.predicate.tokens...)
-	}
-	if sb.phrase != nil {
-		selected.add(sb.phrase.tokens...)
-	}
-	for _, c := range sb.clauses {
-		selected.add(c.tokens...)
-	}
-	for _, object := range sb.orderedObjects() {
-		selected.add(object.tokens...)
-	}
-	for _, value := range sb.values {
-		selected.add(value.tokens...)
-	}
-	for _, phrase := range sb.phrases {
-		selected.add(phrase.tokens...)
-	}
+	addGrammarTokens(selected, sb.subject)
+	addGrammarTokens(selected, sb.predicate)
+	addGrammarTokens(selected, sb.phrase)
+	addGrammarTokens(selected, sb.clauses...)
+	addGrammarTokens(selected, sb.orderedObjects()...)
+	addGrammarTokens(selected, sb.values...)
+	addGrammarTokens(selected, sb.phrases...)
 	return selected.remaining(sb.tokens)
 }
 
@@ -926,7 +865,9 @@ func (sb *clauseGram) gramSwitch(term grammarTerm) error {
 				break
 			}
 		}
-		if !slices.ContainsFunc(input, func(tok *token) bool { return tok.hasRole("adjective", "initialization") }) {
+		if !slices.ContainsFunc(input, func(tok *token) bool {
+			return tok.hasRole("adjective", "initialization") || tok.binding != nil && tok.binding.Form == "objective" && tok.binding.Record.isFunction()
+		}) {
 			return buildGrammarChildren(&sb.values, &sb.conjunctions, buildGrammarValues, term, input, sb.gram)
 		}
 		term.Name = familyObject.String()
@@ -989,7 +930,6 @@ func (sb *clauseGram) gramSwitch(term grammarTerm) error {
 	return nil
 }
 
-// lexSwitch inits associates tokens to clauseGram fields based on the decoded term and token order
 func (sb *clauseGram) lexSwitch(term grammarTerm) error {
 	switch {
 	case term.Kind == termLexical && term.POS == posAdverb:
@@ -1089,18 +1029,11 @@ type predicateGram struct {
 	conjunctions []*token
 }
 
-// getUnassociatedTokens recursively returns a slice of ordered token currently unassigned to sub-grammar
 func (sb *predicateGram) getUnassociatedTokens() []*token {
 	selected := selectLexicalTokens([]*token{sb.conjunction, sb.verb, sb.adverb}, sb.conjunctions)
-	if sb.obj != nil {
-		selected.add(sb.obj.tokens...)
-	}
-	for _, c := range sb.clauses {
-		selected.add(c.tokens...)
-	}
-	for _, c := range sb.conditionals {
-		selected.add(c.tokens...)
-	}
+	addGrammarTokens(selected, sb.obj)
+	addGrammarTokens(selected, sb.clauses...)
+	addGrammarTokens(selected, sb.conditionals...)
 	return selected.remaining(sb.tokens)
 }
 
@@ -1118,7 +1051,6 @@ func (sb *predicateGram) gramSwitch(term grammarTerm) error {
 	}
 }
 
-// lexSwitch inits associates tokens to clauseGram fields based on the decoded term and token order
 func (sb *predicateGram) lexSwitch(term grammarTerm) error {
 	switch {
 	case term.Kind == termLexical && term.POS == posConjunction:
@@ -1140,38 +1072,31 @@ func (sb *predicateGram) build() error {
 	return buildGrammarPrefix(sb.rule, sb.cType, &sb.tokens, sb.buildProcess, sb.getUnassociatedTokens)
 }
 
-// loadTyping parses sType into gType (grammar type) and cType (case type)
 func (sb *predicateGram) loadTyping(sType string) error {
 	return (grammarTyping{&sb.sType, &sb.gType, &sb.cType}).load(sType, familyPredicate, grammarCaseNone)
 }
 
 func initPredicateGram(sType string, tokens []*token, gram *grammar) (*predicateGram, error) {
-	var r predicateGram
-	if err := r.loadTyping(sType); err != nil {
-		return &r, err
+	r := &predicateGram{gram: gram}
+	err := r.loadTyping(sType)
+	if err == nil {
+		r.rule, err = gram.getGrammeme(r.gType)
 	}
-	r.gram = gram
-	g, err := r.gram.getGrammeme(r.gType)
-	if err != nil {
-		return &r, err
+	if err == nil && r.cType != "NONE" {
+		_, err = r.rule.getCase(r.cType)
 	}
-	r.rule = g
-	if r.cType != "NONE" {
-		_, cErr := r.rule.getCase(r.cType)
-		if cErr != nil {
-			return &r, cErr
-		}
+	if err == nil {
+		r.tokens = tokens
 	}
-	r.tokens = tokens
-	return &r, nil
+	return r, err
 }
 
-// statementGram holds data for the noun being acted in a statement
 type statementGram struct {
 	sType        string
 	gType        string
 	rule         *grammeme
 	tokens       []*token
+	nativeNames  []*valueGram
 	subject      *subjectGram
 	predicate    *predicateGram // because statement case is always a predicateGram
 	clauses      []*clauseGram
@@ -1207,18 +1132,11 @@ func (sg *statementGram) statementCases() (string, string) {
 	return category, category
 }
 
-// getUnassociatedTokens recursively returns a slice of ordered token currently unassigned to sub-grammar
 func (sg *statementGram) getUnassociatedTokens() []*token {
 	selected := selectTokens()
-	if sg.subject != nil {
-		selected.add(sg.subject.tokens...)
-	}
-	if sg.predicate != nil {
-		selected.add(sg.predicate.tokens...)
-	}
-	for _, clause := range sg.clauses {
-		selected.add(clause.tokens...)
-	}
+	addGrammarTokens(selected, sg.subject)
+	addGrammarTokens(selected, sg.predicate)
+	addGrammarTokens(selected, sg.clauses...)
 	selected.add(sg.conjunctions...)
 	return selected.remaining(sg.tokens)
 }
@@ -1291,19 +1209,11 @@ func (sg *statementGram) buildCase(primary string) error {
 }
 
 func initStatementGram(lsType string, tokens []*token, gram *grammar) (*statementGram, error) {
-	var rGram statementGram
-	rGram.sType = lsType
-	rGram.gram = gram
-	rGram.tokens = tokens
-	gType, err := statementTypeMap(rGram.sType)
-	if err != nil {
-		return &rGram, err
+	r := &statementGram{sType: lsType, gram: gram, tokens: tokens}
+	var err error
+	r.gType, err = statementTypeMap(lsType)
+	if err == nil {
+		r.rule, err = gram.getGrammeme(r.gType)
 	}
-	rGram.gType = gType
-	g, err := rGram.gram.getGrammeme(rGram.gType)
-	if err != nil {
-		return &rGram, err
-	}
-	rGram.rule = g
-	return &rGram, nil
+	return r, err
 }

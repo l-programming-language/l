@@ -40,7 +40,7 @@ func (c *Compilation) prepareSourceTopology(app *App, book *book) error {
 						}
 						mainService = service
 						main = definitionReferenceArgument(prefix + object.Module.Name + "::" + function.Name)
-						main.callable = &callableReference{entry: object, target: function}
+						main.callable = &callableReference{entry: object}
 					}
 				}
 			} else if member.Class != nil {
@@ -62,14 +62,6 @@ func (c *Compilation) prepareSourceTopology(app *App, book *book) error {
 	if main.callable == nil {
 		return lerrors.InvalidInput.Errorf("Rust application %s requires one main function", app.buildName())
 	}
-	allocate := func(base string) string {
-		name := base
-		for suffix := 1; used[name]; suffix++ {
-			name = fmt.Sprintf("%s_%d", base, suffix)
-		}
-		used[name] = true
-		return name
-	}
 	var rootClasses func([]sourceMember, []amlSourceMember) error
 	rootClasses = func(members []sourceMember, contents []amlSourceMember) error {
 		if len(members) != len(contents) {
@@ -86,7 +78,7 @@ func (c *Compilation) prepareSourceTopology(app *App, book *book) error {
 			if err := rootClasses(group.members, text.members); err != nil {
 				return err
 			}
-			name := allocate("__l_class_" + sourceModuleName(group.ID))
+			name := allocateName(used, "__l_class_"+sourceModuleName(group.ID))
 			root, content, err := c.sourceTopologyRoot(name, nil)
 			if err != nil {
 				return err
@@ -119,7 +111,7 @@ func (c *Compilation) prepareSourceTopology(app *App, book *book) error {
 			}
 		}
 		if root == nil {
-			id := allocate("__l_service_" + sourceModuleName(service.ID))
+			id := allocateName(used, "__l_service_"+sourceModuleName(service.ID))
 			var content *sentence
 			var err error
 			root, content, err = c.sourceTopologyRoot(id, entryCall)
@@ -161,6 +153,15 @@ func (c *Compilation) sourceTopologyRoot(name string, entryCall *DefinitionArgum
 		root.Attributes = []*attribute{{ID: "main", Definition: &def{ID: "main", Type: "Function", Text: expression, Compilation: []byte(expression)}}}
 	}
 	return root, content, nil
+}
+
+func allocateName(used map[string]bool, base string) string {
+	name := base
+	for suffix := 1; used[name]; suffix++ {
+		name = fmt.Sprintf("%s_%d", base, suffix)
+	}
+	used[name] = true
+	return name
 }
 
 // Rust module names are a compiler namespace. Preserve ordinary source names;

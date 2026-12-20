@@ -54,11 +54,11 @@ func (c *Compilation) instantiateDefinition(rec *record, arguments map[string]De
 // Named builtin expansion uses the same selected source as a positional call.
 // Nested applications keep the caller's expansion and capture guards.
 func (c *Compilation) bindDefinition(rec *record, arguments map[string]DefinitionArgument, active, dynamic map[*record]bool) (DefinitionInstance, error) {
-	if len(c.definitionTemporaries) == 0 {
+	if c.locals == nil {
 		defer c.definitionScope()()
 	}
 	used := make(map[string]bool)
-	result, err := c.instantiateSourceCall(rec, nil, arguments, used, active, dynamic)
+	result, err := c.instantiateSourceCall(rec, nil, nil, arguments, used, active, dynamic)
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
@@ -132,7 +132,7 @@ func (c *Compilation) instantiateConstruction(node *constructionNode, header def
 	var instance DefinitionInstance
 	if selected == len(wrappers) {
 		binding := cmp.Or(node.binding, node.Definition)
-		instance, err = c.instantiateSourceCall(binding, arguments, local, used, active, dynamic)
+		instance, err = c.instantiateSourceCall(binding, node.Source, arguments, local, used, active, dynamic)
 	} else if wrappers[selected] == nil {
 		instance, err = c.instantiateSourceDescriptor(node.Wrappers[selected], DefinitionInstance{}, arguments, node.Name, local, used, active, dynamic)
 	} else {
@@ -151,15 +151,18 @@ func (c *Compilation) instantiateConstruction(node *constructionNode, header def
 			result.source = c.operandSource(node.Source.noun)
 		}
 		if header.implicitName == nil {
+			if instance.call != nil && instance.call.outputs != 1 {
+				return DefinitionInstance{}, lerrors.TypeMismatch.Errorf("named construction requires one result, got %d", instance.call.outputs)
+			}
 			instance, err = bindDefinitionResult(result, DefinitionArgument{Kind: definitionArgDefinition.String(), Definition: &instance})
 			if err != nil {
 				return DefinitionInstance{}, err
 			}
 		}
 		if instance.result != nil {
-			result.callable = instance.result.callable
-			if node.local != nil && result.callable != nil && c.locals != nil {
-				result.callable = &callableReference{binding: node.local, target: result.callable.target}
+			result.callable, result.indirect = instance.result.callable, instance.result.indirect
+			if node.local != nil && result.hasCallable() && c.locals != nil {
+				result = result.selected(node.local)
 				c.locals[node.local] = result
 			}
 		}
@@ -365,29 +368,25 @@ func (c *Compilation) atomArgument(argument DefinitionArgument) (DefinitionArgum
 	if argument.Definition == nil || argument.Definition.result != nil {
 		return argument, nil
 	}
-	if call := argument.Definition.call; call != nil && len(call.Outputs) != 1 {
-		return DefinitionArgument{}, lerrors.TypeMismatch.Errorf("Function operand requires one result, got %d", len(call.Outputs))
+	if call := argument.Definition.call; call != nil && call.outputs != 1 {
+		return DefinitionArgument{}, lerrors.TypeMismatch.Errorf("Function operand requires one result, got %d", call.outputs)
 	}
-	name := c.definitionLabel()
-	bound, err := bindDefinitionResult(definitionReferenceArgument(name), argument)
+	bound, err := bindDefinitionResult(definitionReferenceArgument(c.definitionLabel()), argument)
 	if err != nil {
 		return DefinitionArgument{}, err
 	}
-	result := definitionReferenceArgument(name)
-	result.source = argument.source
-	bound.result = &result
+	bound.result.source = argument.source
 	argument.Definition = &bound
 	return argument, nil
 }
 
 func (c *Compilation) instantiateTemplate(template *DefinitionTemplate, arguments map[string]DefinitionArgument) (DefinitionInstance, error) {
-	if len(c.definitionTemporaries) == 0 {
+	if c.locals == nil {
 		defer c.definitionScope()()
 	}
-	bindings := make(map[string]DefinitionArgument, len(arguments))
-	maps.Copy(bindings, arguments)
+	bindings := maps.Clone(arguments)
 	for _, slot := range template.Slots {
-		if template.metadataSlots[slot.Name] && (slot.Type == "" || slot.Type == "Atoms" || slot.Type == "Callable") {
+		if _, ok := bindings[slot.Name]; ok && template.valueSlot(slot) {
 			argument, err := c.atomArgument(bindings[slot.Name])
 			if err != nil {
 				return DefinitionInstance{}, err
@@ -396,6 +395,9 @@ func (c *Compilation) instantiateTemplate(template *DefinitionTemplate, argument
 		}
 	}
 	instance, err := template.Instantiate(bindings)
+	if err == nil {
+		instance.returns = template.returns(bindings, instance.sequence)
+	}
 	if err == nil && instance.result == nil && template.hasDeclarationName() && len(template.Slots) > 0 {
 		// A selected declaration's first Key slot names its result even when
 		// forwarded through a named source action. Keep the bound identity;
@@ -403,8 +405,12 @@ func (c *Compilation) instantiateTemplate(template *DefinitionTemplate, argument
 		if name := bindings[template.Slots[0].Name]; name.reference != "" {
 			if template.storedSlot != "" {
 				stored, _ := bindings[template.storedSlot].boundResult()
+				if stored.atoms != nil && len(*stored.atoms) == 1 {
+					stored = (*stored.atoms)[0]
+				}
 				name.callable = stored.callable
 			}
+			name.indirect = instance.indirect
 			instance.result = &name
 		}
 	}

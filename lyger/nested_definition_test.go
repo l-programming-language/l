@@ -13,7 +13,7 @@ func TestNestedDefinitionOperands(t *testing.T) {
 		"Define \"Count|-s|-ed|-ing|-er\" to `<DEF>MOB{|Key: ~<@Name|Label@>~|}^KY{|Key: ~fetch_add~, Receiver: ~<@Value@>~, Inputs: ~&[1, std::sync::atomic::Ordering::SeqCst]&~|}<DEF>`.\n\n" +
 		"    Publicly create \"Echo|-es|-ed|-ing|-er\" as a Generic Function with Inputs of \"value\" as `&std::sync::atomic::AtomicUsize` and Outputs of `usize`.\nReturn a New Counter of Value.\n\n" +
 		"Use Echo as \"Relay|-s|-ed|-ing|-er\".\n\n" +
-		"    Publicly create \"Calculate|-s|-d|--ing|-r\" as a Generic `result` Function with Inputs of \"__l_nested_0\" as `&std::sync::atomic::AtomicUsize` and Outputs of `usize`.\nCreate \"Previous\" as a New Holder of a New Relay of __l_nested_0.\nReturn a New Holder of a New Relay of __l_nested_0.\n"
+		"    Publicly create \"Calculate|-s|-d|--ing|-r\" as a Generic `result` Function with Inputs of \"__l_nested_0\" as `&std::sync::atomic::AtomicUsize` and Outputs of `usize`.\nCreate \"Previous\" as a New Holder of a New Relayer of __l_nested_0.\nReturn a New Holder of a New Relayer of __l_nested_0.\n"
 	c := compileDefinitionSource(t, source, "nested.l")
 	definition, err := c.ComposeDefinition("Calculate")
 	if err != nil {
@@ -30,6 +30,16 @@ func TestNestedDefinitionOperands(t *testing.T) {
 		t.Fatal("nested result lost its use-site source span")
 	}
 	testNativeDefinitionLibrary(t, c, "Calculate", "nested", `#[path="src/nested.rs"] mod generated; fn main(){let value=std::sync::atomic::AtomicUsize::new(7);assert_eq!(generated::result(&value),8);assert_eq!(value.load(std::sync::atomic::Ordering::SeqCst),9);}`)
+}
+
+func TestNestedExplicitNames(t *testing.T) {
+	const echo = "    Publicly create \"Echo|-es|-ed|-ing|-er\" as a Generic `echo` Function with Inputs of \"Value\" as `f64` and Outputs of `f64`.\nReturn Value.\n"
+	for _, name := range []string{"__l_nested_0", "echo"} {
+		t.Run(name, func(t *testing.T) {
+			source := echo + exerciseHeader + "Echo 1 as \"First\".\nEcho a New `" + name + "` Echoer of 2 as \"Second\".\nReturn First.\n"
+			testNativeDefinitionLibrary(t, compileDefinitionSource(t, source, "named.l"), "Exercise", "named", `#[path="src/named.rs"]mod generated;fn main(){assert_eq!(generated::exercise(),1.0);}`)
+		})
+	}
 }
 
 func TestDefinitionChildAndSiblingGrouping(t *testing.T) {

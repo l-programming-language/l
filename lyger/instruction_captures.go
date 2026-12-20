@@ -41,7 +41,7 @@ func (b *instructionBuilder) prepareCaptures() error {
 					if err != nil {
 						return err
 					}
-					if found == nil || found == rec || seen[found] {
+					if found == nil || found == rec || found.function != nil || seen[found] {
 						continue
 					}
 					kind, err := instructionType(found)
@@ -82,9 +82,6 @@ func (b *instructionBuilder) declarationInstruction(site registrationSite, ctx i
 	if err != nil {
 		return nil, err
 	}
-	if target == nil {
-		return nil, nil
-	}
 	rec := b.semantics.Subjects[target]
 	if rec == nil {
 		return nil, nil
@@ -120,14 +117,10 @@ func (b *instructionBuilder) declarationInstruction(site registrationSite, ctx i
 	if template == nil {
 		return nil, nil
 	}
-	event := ctx.newInstruction(instructionBindAction)
-	event.Callable = rec
-	event.Target = template.Target
-	event.Captures = template.Captures
-	event.CaptureCalls = template.CaptureCalls
-	event.Definition = template.Definition
-	event.SourceToken = target
-	return event, nil
+	event := *template
+	event.SourceToken, event.Source, event.Statement = target, ctx.statement.source.Span, ctx.statement
+	event.Order, event.CallSite = ctx.order, ctx.callSite
+	return &event, nil
 }
 
 // Immutable compile-time captures keep their existing expansion and introduce
@@ -146,80 +139,50 @@ func (b *instructionBuilder) activateCaptures(body []*instruction) ([]*instructi
 			}
 		}
 	}
+	// Propagate through both the selected binding and its source. Aliases
+	// keep their local identity in capture layouts.
 	for changed := true; changed; {
 		changed = false
+		for alias, target := range b.semantics.Aliases {
+			if enabled[target] && !enabled[alias] {
+				enabled[alias], changed = true, true
+			}
+		}
 		for rec, event := range b.captures {
 			for _, binding := range event.CaptureCalls {
-				canonical, err := canonicalRecord(binding, b.semantics.Aliases)
-				if err != nil {
-					return nil, err
-				}
-				if enabled[canonical] && !enabled[rec] {
-					enabled[rec] = true
-					changed = true
+				if enabled[binding] && !enabled[rec] {
+					enabled[rec], changed = true, true
 				}
 			}
 		}
 	}
-	var filter func([]*instruction) ([]*instruction, error)
-	filter = func(input []*instruction) ([]*instruction, error) {
+	var filter func([]*instruction) []*instruction
+	filter = func(input []*instruction) []*instruction {
 		var output []*instruction
 		for _, current := range input {
-			if current.Kind == instructionBindAction && !enabled[current.Callable] {
-				continue
-			}
-			if current.Kind == instructionAliasAction {
-				canonical, err := canonicalRecord(current.Target.Record, b.semantics.Aliases)
-				if err != nil {
-					return nil, err
-				}
-				if !enabled[canonical] {
+			switch current.Kind {
+			case instructionBindAction, instructionAliasAction:
+				if !enabled[current.Callable] {
 					continue
 				}
-			}
-			if current.Kind == instructionCall {
-				canonical, err := canonicalRecord(current.Callable, b.semantics.Aliases)
-				if err != nil {
-					return nil, err
-				}
-				if !enabled[canonical] {
-					current.Callable = nil
-				}
-			}
-			if current.Kind == instructionBindAction {
 				var calls []*record
 				for _, binding := range current.CaptureCalls {
-					canonical, err := canonicalRecord(binding, b.semantics.Aliases)
-					if err != nil {
-						return nil, err
-					}
-					if enabled[canonical] {
+					if enabled[binding] {
 						calls = append(calls, binding)
 					}
 				}
 				current.CaptureCalls = calls
-			}
-			for _, nested := range []*[]*instruction{&current.Actions, &current.Then, &current.Else} {
-				*nested, err = filter(*nested)
-				if err != nil {
-					return nil, err
+			case instructionCall:
+				if !enabled[current.Callable] {
+					current.Callable = nil
 				}
 			}
-			if current.Block != nil {
-				current.Block.Body, err = filter(current.Block.Body)
-				if err != nil {
-					return nil, err
-				}
-			}
-			if current.Kind == instructionFunction && current.Function != nil {
-				current.Function.Body, err = filter(current.Function.Body)
-				if err != nil {
-					return nil, err
-				}
+			for _, nested := range current.children() {
+				*nested = filter(*nested)
 			}
 			output = append(output, current)
 		}
-		return output, nil
+		return output
 	}
-	return filter(body)
+	return filter(body), nil
 }

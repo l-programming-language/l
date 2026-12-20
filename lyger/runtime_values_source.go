@@ -136,11 +136,7 @@ func (b *instructionBuilder) constructedValue(object *objectGram, ctx instructio
 	}
 	objects := object.phrase.orderedObjects()
 	if len(objects) == 1 && (kind == valueMap || kind == valueList && sourceTypeObject(objects[0])) {
-		element, err := sourceTypeFromObject(objects[0])
-		if err != nil {
-			return nil, err
-		}
-		element, err = canonicalRuntimeType(element, b.semantics.Aliases)
+		element, err := b.semantics.sourceType(objects[0])
 		if err != nil {
 			return nil, err
 		}

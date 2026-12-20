@@ -20,14 +20,12 @@ func TestLucidFutureExecution(t *testing.T) {
 			}
 			project := filepath.Join(dir, "actual", "app-000")
 			lucidWrite(t, filepath.Join(project, "Cargo.lock"), lucidRead(t, lucidCaseFor(name).lock))
-			lucidCompileProject(t, r, project)
+			target := t.TempDir()
+			lucidCompileProject(t, r, project, target)
 			if t.Failed() {
 				return
 			}
-			binary, err := filepath.Abs(filepath.Join("..", ".harness", "cache", "lucid-rust-"+lucidToolchain, "debug", "lucid_nested_rust"))
-			if err != nil {
-				t.Fatal(err)
-			}
+			binary := filepath.Join(target, "debug", "lucid_nested_rust")
 			stdout, stderr, err := nativetest.RuntimeExecution.Run(t, binary, project, nil)
 			if err != nil || len(stdout) != 0 || len(stderr) != 0 {
 				lucidIssue(t, r, "execution stdout=%q stderr=%q error=%v", stdout, stderr, err)

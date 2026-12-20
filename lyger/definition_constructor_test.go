@@ -309,7 +309,7 @@ func TestIdentityRetainsPrerequisites(t *testing.T) {
 
 // Retain existing characterization entry points while production uses the shared binder.
 func (c *Compilation) instantiateNamedDefinition(rec *record, arguments map[string]DefinitionArgument, used map[string]bool, active map[*record]bool, values ...DefinitionArgument) (DefinitionInstance, error) {
-	return c.instantiateSourceCall(rec, values, arguments, used, active, nil)
+	return c.instantiateSourceCall(rec, nil, values, arguments, used, active, nil)
 }
 
 func definitionArguments(template *DefinitionTemplate, args []DefinitionArgument) (map[string]DefinitionArgument, error) {

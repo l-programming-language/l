@@ -34,6 +34,7 @@ func (c *Compilation) publishRegistration(stmt *lStatement, prepared statementRe
 	for index, tok := range stmt.tokens {
 		positions[tok] = index
 	}
+	invoke := c.Semantics.invoke
 	var pending []declarationPublication
 	for _, declaration := range prepared.declarations {
 		tok, rec := declaration.Token, declaration.Record
@@ -99,6 +100,12 @@ func (c *Compilation) publishRegistration(stmt *lStatement, prepared statementRe
 		}
 		if destination == nil {
 			destination = c.Scope.Root
+		}
+		if stmt.source.Unit != nil && stmt.source.Unit.Kind == SourceBuiltin && strings.EqualFold(id, "Invoke") {
+			if !destination.isParagraph() || invoke != nil {
+				return lerrors.InvalidConfiguration.Errorf("core requires one private Invoke definition")
+			}
+			invoke = declaration.Record
 		}
 		rejectDuplicate := stmt.source.imported == nil && (destination.isParagraph() || destination.kind == lexicalProcess || destination.kind == lexicalDictionary || declaration.Visibility == visibilityPublic)
 		var prior *record
@@ -170,14 +177,6 @@ func (c *Compilation) publishRegistration(stmt *lStatement, prepared statementRe
 			return lerrors.Internal.Errorf("descriptor %s has no prepared or published declaration", descriptor.Record.ID)
 		}
 	}
-	returns := make([]*record, len(prepared.functions))
-	for index, function := range prepared.functions {
-		selected, err := canonicalRecord(function.Return, c.Semantics.Aliases)
-		if err != nil {
-			return err
-		}
-		returns[index] = selected
-	}
 	for tok, reservation := range prepared.processBindings {
 		scope, original := reservation.Scope, c.Scope.declarations[tok]
 		moveProcessReservation(original, scope)
@@ -190,22 +189,16 @@ func (c *Compilation) publishRegistration(stmt *lStatement, prepared statementRe
 		}
 		scope.reservations, scope.indexedDeclarations = nil, 0
 	}
+	c.Semantics.invoke = invoke
 	for _, publication := range pending {
 		publication.commit(c, stmt)
 	}
 	for _, descriptor := range prepared.descriptors {
 		c.Semantics.Descriptors[descriptor.Record] = descriptor
 	}
-	for index, function := range prepared.functions {
-		if function.Constructor.Name == "" {
-			name := strings.ToLower(function.Record.ID)
-			if name == "main" && !function.Native {
-				name = "__l_name_main"
-			}
-			function.Constructor.Name = sourceModuleName(name)
-		}
+	for _, function := range prepared.functions {
 		function.Record.function = function
-		c.Semantics.Returns[returns[index]] = true
+		c.Semantics.Returns[function.returnTarget] = true
 		if !function.Native {
 			c.Semantics.Functions[function.Record] = function
 		}
@@ -248,8 +241,13 @@ func (p declarationPublication) commit(c *Compilation, stmt *lStatement) {
 		stmt.records = append(stmt.records, rec)
 	}
 	if p.value.Type == valueApp && c.Semantics.Aliases[rec] == nil && rec.Value.Runtime == nil {
-		app := p.value.Data.(*App) //nolint:errcheck // Declaration preparation validates the tagged payload before this atomic commit.
-		app.ID = id
+		// App value copies share the original declaration, scope and body.
+		app := rec.Value.Applicative.App
+		if owner := c.Semantics.appOwners[app]; owner != nil {
+			c.Semantics.Aliases[rec] = owner
+			return
+		}
+		c.Semantics.appOwners[app], app.ID = rec, id
 		c.Semantics.Apps = append(c.Semantics.Apps, app)
 	}
 }

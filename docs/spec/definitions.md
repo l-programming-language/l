@@ -12,17 +12,15 @@ Declarations retain tokens, formal identities, bindings, descriptor targets and 
 
 In the maintained English grammar, `Define "Word|-s|-like|-ing" as` followed by a complete backtick-delimited `<DEF>…<DEF>` literal declares a noun lexical definition. `Define "Act|-s|-ed|-ing|-or" to` with such a literal declares a verb lexical definition. `Create "Act|-s|-ed|-ing|-or" for ...` declares a source action. These illustrative headers require an appropriate body. The declaration form determines the family: `as` also participates in value bindings and Function construction, so it does not universally mean noun registration. Complete framing alone does not establish that the native body is valid.
 
-A named Function declares a five-form verb, including through a selected source constructor. Its value and verb share canonical identity. A plain label may store or forward the value. Calls through parameters, copies and aliases require a complete verb family on the selected binding, even through actor construction, inert modifiers or signature phrases. Explicit adjective descriptors register their nominal targets and construction rules separately.
+A named Function and its five-form verb share one identity. A plain label can store or forward the reference. Calling through a parameter, result, copy or alias requires a complete verb family on that binding. Only [unqualifying the unchanged canonical root](names-and-scope.md#aliases-and-canonical-identity) inherits a family.
 
-Keep lexical family, grammatical role at use, storage category and canonical identity distinct. A verb's objective form serves as an actor noun. A new noun alias selected from that actor needs its own explicit noun family and retains the actor's nominal role without changing the verb. Only [qualification removal under the unchanged canonical root](names-and-scope.md#aliases-and-canonical-identity) inherits an already validated family. Passive forms do not become descriptors or actor constructors. New/Generic construction requires a nominal role, a Function's root constructor, or a root reference with an applied descriptor targeting its canonical actor. Arbitrary modifiers do not supply that role.
+Use the verb in a clause. To call a Function by construction, select its objective form (the actor), even without `New`. Shared spelling is valid when the grammar selects that role. A noun alias of the actor needs its own noun family and cannot call the Function. Neither a modifier nor a signature grants invocation permission. Descriptors register nominal targets separately. Passive forms do not become descriptors or actors.
 
 See [registration](../../lyger/registration.go), [Function binding](../../lyger/binding.go), and the [Function identity](../../lyger/function_invocation_words_test.go) and [modifier homonym](../../lyger/word_library_pos_test.go) witnesses. The [authoring convention](../guide/definitions.md#organize-words-by-meaning-and-grammatical-role) governs design choices without changing these rules.
 
 ## Source actions
 
-Core Print is a source action composed through Process and its private Log action. Typed operands and definition-site identity survive expansion. Start and Execute remain declared, but their runtime effects reject.
-
-Calls check argument count and nominal type. A one-argument source action with coordinated operands expands its complete body for each operand in order. Definition-site references retain their bindings. Actual arguments and diagnostics belong to the call. Source-action expansion cycles reject. [Function invocations](applicational-types.md#functions-properties-and-operations) have their own callable semantics.
+Print uses Process and private Log. Start and Execute remain declared but require unavailable lifecycle effects. Actions check argument count and nominal type. A one-argument action expands its whole body for each coordinated operand in order. Repeated uses of one argument share its evaluation. References retain their definition-site bindings and diagnostics identify the call. Cyclic expansion rejects. See [Function calls](applicational-types.md#functions-properties-and-operations).
 
 ## Inflection declarations
 
@@ -48,11 +46,11 @@ Main constructs a Function inside an Object inside a Service. Basic supplies tha
 
 <!-- example:definitions-callable-core -->
 
-Process composes ordered Syllables through W. The selected Function definition supplies FW with its name, typed inputs, output types and a Process. Each call evaluates its arguments once in source order and uses the compiler's private core Invoke definition through KY. No form of that definition is available to authors. A local homonym cannot redirect calls. Return binds the selected Function constructor's member after checking [source results](applicational-types.md#functions-properties-and-operations). A Return in an expanded action belongs to its enclosing Function.
+Process composes ordered Syllables through W. Function supplies FW with its name, signature and Process. Calls evaluate arguments once in order. Lyger selects private core Invoke for KY. Authors cannot call it or redirect it with a homonym. Return checks the [results](applicational-types.md#functions-properties-and-operations) against the enclosing Function's constructor. An action defined outside a Function uses the caller's Return. A nested action retains its lexical Return contract.
 
 A structured Process can declare typed Inputs for a selected pattern or iteration body. The [Process contract](../reference/word-glossary.md#word-builtin-process) specifies scope, cardinality and native type/borrow checking. The [native guide](../guide/native-definitions.md#keep-branch-data-inside-its-process) explains their ownership. A Process has no callable outputs or capture runtime.
 
-Native source Function constructors accept explicit generic parameter atoms before their signature. Descriptors on derived invocation nouns retain the base result and forward checked operands once, in source order, including through transparent value definitions. Structured bodies retain their execution placement. One selected signature determines operand boundaries and result bindings: wrappers preserve it, replacements supply it, and source forwarding inherits its remaining parameters. Each declaration owns its body and formal inputs, including declarations sharing a sentence. Native move/borrow checks still apply, and forwarding introduces no clone. The [native guide](../guide/native-definitions.md#compose-a-wrapper) states wrapper requirements.
+Native Function constructors accept explicit generic parameter atoms before the signature. [Wrappers](../guide/native-definitions.md#compose-a-wrapper) on actors retain the base result and signature. Replacements supply their own signature. Transparent forwarding inherits remaining parameters and evaluates operands once in order, without cloning or moving a body out of its execution context. Each declaration owns its body and inputs even in a shared sentence. Rust checks moves and borrows.
 
 <!-- example:main-descriptor -->
 
@@ -88,9 +86,9 @@ A body may be one expression, a JSON string array representing a word, or an arr
 
 Native Thing slots accept Text, Number, Truth and Null without converting them to strings. Core Log requires Text for its single output call. Preserve explicit [value ownership](values.md#conversion-and-aliasing-boundaries); a generic slot does not provide removed runtime values.
 
-Type, Callable, Atoms and Label are frontend roles using existing AML metadata. Nested constructors bind results once, in operand order, before the consuming word. Composition slots retain their selected definitions. Native and ordinary Functions share body lowering and bind their own invocation words. Dependencies retain canonical source ownership.
+These frontend roles use existing AML fields. Nested results bind once in operand order. Composition slots preserve definition identity and dependencies. Native pointers retain their types.
 
-A Callable template requires exactly two ordered slots, Callable followed by terminal Atoms. Declare the Callable as the KY target. Slot roles determine the pair even in inherited headers. Atoms must match the selected input count, including zero. Text containing a Rust path cannot supply a Callable. An untyped slot cannot authorize a Function call. Native pointer operands retain their native types. See the [native example](../guide/native-definitions.md#apply-a-selected-native-function).
+A Callable template has exactly two slots. Callable supplies the named KY `Key`, followed by terminal Atoms in `Inputs`. Roles determine the pair even through inherited headers. Supply one atom per input, including an empty list for zero inputs. Text, untyped targets and stored references without invocation permission cannot authorize a call. See the [native example](../guide/native-definitions.md#apply-a-selected-native-function).
 
 Definition arguments use a finite binary64 encoder.
 It emits the shortest round-trip decimal with an explicit `_f64` suffix,

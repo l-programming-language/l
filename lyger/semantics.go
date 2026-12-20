@@ -9,11 +9,14 @@ import (
 // semanticProgram supplements lexical memory with source-defined constructor
 // rules and ordered effects. Grammar nodes remain attached for attribution.
 type semanticProgram struct {
+	invoke        *record // private composition selected from the builtin unit
 	Descriptors   map[*record]*descriptorDefinition
 	Declarations  map[*record]*lStatement
 	Aliases       map[*record]*record
 	Subjects      map[*token]*record
 	Apps          []*App
+	appOwners     map[*App]*record
+	AppBodies     map[*App][]*lStatement
 	Constructions []*applicationConstruction
 	Instructions  []*instruction
 	Continuations map[*App]*scopedInstructions
@@ -45,7 +48,7 @@ type runtimeReference struct {
 }
 
 func newSemanticProgram() *semanticProgram {
-	return &semanticProgram{Functions: make(map[*record]*sourceFunction), Returns: make(map[*record]bool), Descriptors: make(map[*record]*descriptorDefinition), Declarations: make(map[*record]*lStatement), Aliases: make(map[*record]*record), Subjects: make(map[*token]*record)}
+	return &semanticProgram{appOwners: make(map[*App]*record), Functions: make(map[*record]*sourceFunction), Returns: make(map[*record]bool), Descriptors: make(map[*record]*descriptorDefinition), Declarations: make(map[*record]*lStatement), Aliases: make(map[*record]*record), Subjects: make(map[*token]*record)}
 }
 
 func symbolRoot(tok *token) string {
@@ -325,11 +328,6 @@ func (c *Compilation) prepareRegistration(stmt *lStatement, sites []registration
 			return statementRegistration{}, err
 		}
 		value := declaration.Record.Value
-		if object := site.valueObject(); object != nil && value.Primitive != nil && value.Primitive.Type == valueText && runtimeReadPhrase(object) == nil {
-			if err := c.bindText(value, object); err != nil {
-				return statementRegistration{}, err
-			}
-		}
 		if declaration.Alias == nil && value.Lexeme != nil && value.Lexeme.Value == "" && len(value.Lexeme.Actions) > 0 {
 			formals, err := sourceParametersIn(stmt, site.parameterTokens())
 			if err != nil {
@@ -341,16 +339,18 @@ func (c *Compilation) prepareRegistration(stmt *lStatement, sites []registration
 			}
 		}
 		var typed *objectGram
-		if runtime := value.Runtime; runtime != nil && runtimeReadPhrase(runtime.Expression) != nil {
+		object := site.valueObject()
+		if runtime := value.Runtime; runtime != nil && runtime.Expression == object && runtimeReadPhrase(object) != nil {
 			typed = runtime.Expression
 		} else if value.Applicative != nil && value.Applicative.Function != nil {
-			typed = site.valueObject()
+			typed = object
+		} else if object != nil && value.Primitive != nil && value.Primitive.Type == valueText {
+			if err := c.bindText(value, object); err != nil {
+				return statementRegistration{}, err
+			}
 		}
 		if typed != nil {
-			typ, typeErr := sourceTypeFromObject(typed)
-			if typeErr == nil {
-				typ, typeErr = canonicalRuntimeType(typ, c.Semantics.Aliases)
-			}
+			typ, typeErr := c.Semantics.sourceType(typed)
 			if typeErr != nil {
 				return statementRegistration{}, typeErr
 			}

@@ -186,6 +186,7 @@ func (sg *statementGram) commitForms() error {
 	if collector.err != nil {
 		return collector.err
 	}
+	sg.nativeNames = collector.names
 	for _, tok := range collector.order {
 		collector.forms[tok].commit(tok)
 	}
@@ -196,6 +197,7 @@ type grammarFormCollector struct {
 	seen  map[any]bool
 	forms map[*token]*tokenForm
 	order []*token
+	names []*valueGram
 	err   error
 }
 
@@ -230,6 +232,9 @@ func (c *grammarFormCollector) visit(node any) {
 		collectGrammarForms(c, node.phrase)
 	case *objectGram:
 		c.add(node.noun, node.nounForm, node.adjectiveForms)
+		if node.name != nil {
+			c.names = append(c.names, node.name)
+		}
 		collectGrammarForms(c, node.name)
 		collectGrammarForms(c, node.phrase)
 		collectGrammarForms(c, node.clause)

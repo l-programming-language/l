@@ -14,7 +14,7 @@ A Process supplies a composition body. Typed inputs and intermediate labels belo
 
 ## Compose a wrapper
 
-A wrapper must retain its canonical base, original operands and result identity. State moves, borrows, evaluation order and failure behavior. Do not silently clone a consumed value or communicate through fixed generated names. The former IO and Storage wrappers are absent and are not current examples.
+A wrapper retains its canonical base, operands and result. State moves, borrows, evaluation order and failure behavior. Never clone implicitly or rely on fixed generated names.
 
 ## Typed slots cross an encoding boundary
 
@@ -24,11 +24,11 @@ Text is encoded safely for native use, and Number uses finite binary64 encoding.
 
 ## Apply a selected native Function
 
-Use the Function's verb or its actor. This fragment declares Read with a native `f64` input. Exercise calls it with 7 and forwards its result. Each Function owns its Return.
+Read takes one native `f64`. Exercise calls it and returns the result.
 
 <!-- example:native-function -->
 
-Read and Reader as operands supply a reference. `a New Reader of 7` calls Read. A [renamed verb](../spec/names-and-scope.md#aliases-and-canonical-identity) needs its own five forms. The compiler selects the [call template](../spec/definitions.md#typed-slots) from core.
+As bare operands, `Read` and `Reader` pass a reference. Both `a New Reader of 7` and `Reader of 7` call Read. Construction requires the actor, so `a New Read of 7` and `Read of 7` reject here. A [renamed verb](../spec/names-and-scope.md#aliases-and-canonical-identity) needs its own five forms. Lyger selects the [call template](../spec/definitions.md#typed-slots).
 
 ## Read a complete backend witness
 

@@ -36,7 +36,7 @@ func TestSourceCompositionBindsEachConstructor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(body) != 1 || body[0].Expression != `W^BOD^E{|Statement: ~println!("{}", "first");~|}*W^BOD^E{|Statement: ~println!("{}", "second");~|}` {
+	if len(body) != 1 || body[0].Expression != `W^(BOD^E{|Statement: ~println!("{}", "first");~|}*BOD^E{|Statement: ~println!("{}", "second");~|})` {
 		t.Fatalf("constructor operands lost: %+v", body)
 	}
 	var operands []DefinitionBinding
@@ -171,7 +171,7 @@ func TestStaticFunctionConditionalDeclaration(t *testing.T) {
 func TestSourceSequenceComposesWithoutNesting(t *testing.T) {
 	source := "Define \"Emit|-s|-ted|-ting|-ter\" to `<DEF>BOD^E{|Statement: ~println!(\"{}\", <@Value|Text@>);~|}<DEF>`.\n" +
 		"Create \"Report|-s|-ed|-ing|-er\" for Processing a New Emitter of `first` and then Processing a New Emitter of `second`.\n\n" +
-		"    Publicly create \"Notice|-s|-d|--ing|-r\" as a Generic Function with No Inputs and Outputs of `()`.\nReport.\n"
+		"    Publicly create \"Notice|-s|-d|--ing|-r\" as a Generic Function with No Inputs and No Outputs.\nReport.\n"
 	c := compileDefinitionSource(t, source, "sequence.l")
 	aml, err := c.ComposeLibrary("Notice", "sequence")
 	if err != nil {

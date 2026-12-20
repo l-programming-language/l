@@ -107,6 +107,9 @@ func (r semanticResolver) lookup(tok *token) (*tokenBinding, lookupState, error)
 	for ; scope != nil; scope = scope.parent {
 		binding, state, err := scope.lookupLocal(tok.rawBytes, r.expectedPOS)
 		if err != nil || state != lookupAbsent {
+			if binding != nil && r.semantics != nil && binding.Record == r.semantics.invoke {
+				return nil, lookupAbsent, lerrors.InvalidConfiguration.Errorf("private Invoke is reserved for compiler composition")
+			}
 			if r.contracts != nil && state == lookupFound && err == nil {
 				r.contracts.lookupReasons[tok] = "existing lexical scope: complete qualified query before owner-prefix traversal"
 			}

@@ -13,28 +13,31 @@ type functionParameter struct {
 	Type   runtimeTypeRef
 }
 type sourceFunction struct {
-	Native       bool
-	Constructor  *constructionNode
-	aliases      map[*record]*record
-	Definition   *record
-	Return       *record
-	Record       *record
-	Header       *lStatement
-	Scope        *lexicalScope
-	Inputs       []functionParameter
-	Outputs      []runtimeTypeRef
-	Body         []*instruction
-	Captures     []*instructionValue
-	CaptureCalls []*record
+	reference            string
+	Native               bool
+	Constructor          *constructionNode
+	aliases              map[*record]*record
+	Definition           *record
+	Return, returnTarget *record
+	Record               *record
+	Header               *lStatement
+	Scope                *lexicalScope
+	Inputs               []functionParameter
+	Outputs              []runtimeTypeRef
+	Body                 []*instruction
+	Captures             []*instructionValue
+	CaptureCalls         []*record
 }
 
 func (f *sourceFunction) bindsReturn(tok *token) bool {
-	selected, err := canonicalRecord(f.Return, f.aliases)
-	bound, boundErr := canonicalRecord(tok.binding.Record, f.aliases)
-	return err == nil && boundErr == nil && selected != nil && selected == bound
+	bound, err := canonicalRecord(tok.binding.Record, f.aliases)
+	return err == nil && bound != nil && bound == f.returnTarget
 }
 
 func (f *sourceFunction) signature() runtimeTypeRef {
+	if f.Constructor != nil && f.Constructor.signature != nil {
+		return *f.Constructor.signature
+	}
 	result := runtimeTypeRef{Kind: valueFunction, Definition: f.Definition, Outputs: f.Outputs}
 	for _, parameter := range f.Inputs {
 		result.Inputs = append(result.Inputs, parameter.Type)
@@ -197,6 +200,10 @@ func (c *Compilation) prepareFunctionSite(statement *lStatement, site registrati
 		return true, lerrors.UnresolvedReference.Errorf("Function constructor has no Return definition")
 	}
 	function.Return = binding.Record
+	function.returnTarget, err = canonicalRecord(binding.Record, c.Semantics.Aliases)
+	if err != nil {
+		return true, err
+	}
 	constructor := *object
 	if !native {
 		constructor.phrase = nil // Runtime signatures are resolved below; descriptors still belong to the constructor.
@@ -242,10 +249,7 @@ func (c *Compilation) prepareFunctionSite(statement *lStatement, site registrati
 		if parameter.phrase == nil || parameter.phrase.obj == nil {
 			return true, lerrors.TypeMismatch.Errorf("Function parameter requires a source type")
 		}
-		typ, err := sourceTypeFromObject(parameter.phrase.obj)
-		if err == nil {
-			typ, err = canonicalRuntimeType(typ, c.Semantics.Aliases)
-		}
+		typ, err := c.Semantics.sourceType(parameter.phrase.obj)
 		if err != nil {
 			return true, err
 		}
@@ -257,10 +261,7 @@ func (c *Compilation) prepareFunctionSite(statement *lStatement, site registrati
 		prepared.declarations = append(prepared.declarations, extractedDeclaration{Token: parameter.noun, Record: record})
 	}
 	for _, output := range signaturePhrase.orderedObjects() {
-		typ, err := sourceTypeFromObject(output)
-		if err == nil {
-			typ, err = canonicalRuntimeType(typ, c.Semantics.Aliases)
-		}
+		typ, err := c.Semantics.sourceType(output)
 		if err != nil {
 			return true, err
 		}
@@ -294,13 +295,6 @@ func (b *instructionBuilder) functionOperation(clause *clauseGram, ctx instructi
 		if ctx.function == nil {
 			return nil, lerrors.InvalidInput.Errorf("Return requires a Function activation")
 		}
-		_, isReturn, err := sourceReturnBinding(b.semantics, clause.verb, functionReturnContext(ctx.function))
-		if err != nil {
-			return nil, err
-		}
-		if !isReturn {
-			return nil, lerrors.TypeMismatch.Errorf("Return belongs to a different Function constructor contract")
-		}
 		current.Function = ctx.function
 		if err := checkFunctionValues("Return", ctx.function.Outputs, current.Arguments); err != nil {
 			return nil, err
@@ -315,12 +309,6 @@ func (b *instructionBuilder) functionOperation(clause *clauseGram, ctx instructi
 		}
 		current.Target = target
 		signature := target.RuntimeType
-		if signature.Kind == valueInvalid && target.Record != nil {
-			signature, err = recordRuntimeType(target.Record)
-			if err != nil {
-				return nil, err
-			}
-		}
 		if signature.Kind != valueFunction {
 			return nil, lerrors.TypeMismatch.Errorf("invocation requires Function, got %s", signature.Kind)
 		}
@@ -487,6 +475,9 @@ func (b *instructionBuilder) functionAlias(site registrationSite, ctx instructio
 	}
 	typ := source.RuntimeType
 	target.runtimeType = &typ
+	if ctx.function != nil {
+		return nil, nil
+	}
 	target.runtimeFunctionAlias = true
 	current := ctx.newInstruction(instructionAssign)
 	current.Target = &instructionValue{Kind: operandSymbol, Type: valueFunction, RuntimeType: typ, Record: target, ID: target.ID, Runtime: true}

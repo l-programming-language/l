@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -349,4 +350,40 @@ func TestDistributionDictionarySemantics(t *testing.T) {
 			t.Fatalf("unconfigured provider must report unsupported dependency: %v", err)
 		}
 	})
+}
+
+func TestImportedActionComposition(t *testing.T) {
+	assets := distributiontest.CompleteOverride(t)
+	addDistributionDictionary(t, assets, "tools", "Tools", `Create "Tools" as a Dictionary.
+
+    Define "Emit|-s|-ted|-ting|-ter" to `+"`<DEF>BOD^E{|Statement: ~::std::println!(\"{}\", <@Message|Text@>);~|}<DEF>`"+`.
+Publicly create Tools's "Write|-s|--ten|--ing|--er" for Processing a New Emitter.
+`)
+	if _, err := distributionSource(t, assets, "Use Tools's Emit from `tools`.\n", nil); err == nil || !strings.Contains(err.Error(), "Emit") {
+		t.Fatalf("private helper import: %v", err)
+	}
+	dir := t.TempDir()
+	copyBuildProject(t, "", dir, "main.l", "Use Tools's Write from `tools`.\n"+`
+Create "Report|-s|-ed|-ing|-er" for Writing any Text.
+
+    Publicly create "Wrap|-s|-ped|-ping|-per" as a New Function with Inputs of "Message" as Text and No Outputs.
+Report Message.
+
+    Publicly create "Fetch|-es|-ed|-ing|-er" as a New Function with No Inputs and Outputs of Text.
+Return `+"`first`"+`.
+
+Create "Relay|-s|-ed|-ing|-er" for Writing `+"`second` and then Wrapping `third`"+`.
+Create "Demo" as a New Basic App.
+Demo Writes a New Fetcher.
+Demo Relays.
+`)
+	c, options := pathTestCompiler(t, assets, filepath.Join(dir, "main.l"), dir)
+	binary, err := buildExecutable(context.Background(), c, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, diagnostics, err := nativetest.RuntimeExecution.Run(t, binary, dir, nil)
+	if err != nil || string(out) != "first\nsecond\nthird\n" || len(diagnostics) != 0 {
+		t.Fatalf("imported output %q, stderr %q: %v", out, diagnostics, err)
+	}
 }

@@ -32,8 +32,8 @@ func (e *nativeInstructionComposer) instructions(body []*orchestrationInstructio
 // Only statement positions discard untyped native expressions. Calls with
 // declared outputs must bind them before entering the statement sequence.
 func (instance DefinitionInstance) checkStatement() error {
-	if instance.call != nil && len(instance.call.Outputs) != 0 {
-		return lerrors.TypeMismatch.Errorf("Function requires %d result names", len(instance.call.Outputs))
+	if instance.call != nil && instance.call.outputs != 0 {
+		return lerrors.TypeMismatch.Errorf("Function requires %d result names", instance.call.outputs)
 	}
 	if instance.result != nil && instance.Expression == "" && instance.Words == nil {
 		return lerrors.TypeMismatch.Errorf("a value reference is not an executable definition")
@@ -70,6 +70,16 @@ func (e *nativeInstructionComposer) instruction(current *orchestrationInstructio
 		instance, _, err := e.compilation.instantiateStaticAction(source.Application, nil, e.active, e.dynamic)
 		return instance, err
 	}
+	if source.Kind == instructionAssign && source.Value != nil && source.Value.Kind == operandSymbol && source.Value.Type == valueFunction {
+		value, _, err := e.compilation.callable(source.Value.Record, e.active, e.dynamic)
+		if err != nil {
+			return DefinitionInstance{}, err
+		}
+		if value.callable != nil {
+			e.compilation.locals[source.Target.Record] = value.selected(source.Target.Record)
+			return DefinitionInstance{}, nil
+		}
+	}
 	if source.Kind == instructionCall && len(current.Actions) > 0 {
 		return e.instructions(current.Actions)
 	}
@@ -96,15 +106,9 @@ func (e *nativeInstructionComposer) instruction(current *orchestrationInstructio
 	if len(current.Else) != 0 {
 		parts = append(parts, nativeProcess(otherwise))
 	}
-	expression := "BOG^GI^("
-	for i, part := range parts {
-		if i > 0 {
-			expression += "*"
-		}
-		expression += part.Expression
-	}
 	result := composeDefinitionSequence(parts)
-	result.Expression, result.sequence = expression+")", nil
+	result.Expression, result.sequence = "BOG^GI^("+result.Expression+")", nil
+	result.returns = then.returns && otherwise.returns
 	result.Span = source.Source
 	return result, nil
 }
@@ -186,6 +190,7 @@ func composeDefinitionSequence(steps []DefinitionInstance) DefinitionInstance {
 	result := DefinitionInstance{sequence: []DefinitionInstance{}}
 	var expressions []string
 	for _, step := range steps {
+		result.returns = result.returns || step.returns
 		result.Dependencies = append(result.Dependencies, step.Dependencies...)
 		result.Bindings = append(result.Bindings, step.Bindings...)
 		for _, child := range appendDefinitionSequence(nil, step) {

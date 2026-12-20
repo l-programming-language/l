@@ -62,7 +62,6 @@ runs:
       id: paths
       shell: bash
       env:
-        L_CI_RUST_VERSION: ${{ steps.metadata.outputs.rust }}
         L_CI_NATIVE_CACHE: ${{ steps.metadata.outputs.native-cache }}
       run: |
         {
@@ -71,7 +70,6 @@ runs:
           echo '.harness/cache/golangci-lint'
           echo '.harness/cache/rust-parity'
           echo "$L_CI_NATIVE_CACHE"
-          echo ".harness/cache/lucid-rust-$L_CI_RUST_VERSION"
           echo 'L_CACHE_PATHS'
         } >> "$GITHUB_OUTPUT"
     - name: Restore compiler outputs for all checks

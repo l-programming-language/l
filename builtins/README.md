@@ -1,24 +1,13 @@
 # Rust logeme assets and current integration
 
-The eighteen frozen Rust segments support selection, iteration, callable
-signatures, empty records/traits, keyed matching and local lifetime/generic lists
-through bounded Rust compiler preparation. L, Lyger and Logiceme are implemented
-in Go. The current CLI generates one standalone Rust App. Raw Evaluate calls return
-Rust source bundles; removed runtime support is unavailable.
+Lyger and Logiceme are implemented in Go. Logiceme's `Evaluate` returns Rust
+source bundles. The [segment hashes](../logiceme/testdata/lucid/templates.sha256.json)
+cover all eighteen segments. Four support templates are also frozen.
 
-The templates retain `Meta`, `Funcs`, `Props`, `Ops` and the existing `Conjoinments`
-categories. Qualified cases can supply fragments completed by their parent.
-OC/DOC supplies selection assignments. OG/DOG supplies conditional bindings.
-PO defines a label directly on its Iteration. `Lifetimes` and `GenericTypes` are
-an approved Rust-specific interface on the existing named declaration/application
-cases. The contracts below define their bounded integration. Retained compiler
-entries and unused template routes do not establish additional support.
-
-[templates.sha256.json](../logiceme/testdata/lucid/templates.sha256.json)
-freezes the current asset bytes. The
-[Lucid suite guide](../logiceme/testdata/lucid/README.md) owns the current
-case inventory and validation commands. Its future cases also execute generated
-programs. Deployment scripts remain unexecuted.
+Templates use `Meta`, `Funcs`, `Props`, `Ops` and `Conjoinments`. Parent cases
+can complete qualified fragments. OC/DOC supplies selection assignments,
+OG/DOG conditional bindings and PO a label directly on its Iteration.
+Only the named cases below accept `Lifetimes` and `GenericTypes`.
 
 Calculation, Description and Iteration retain their frozen composition wrappers.
 Declaration renders the file header. Evaluation forwards BI's
@@ -31,25 +20,18 @@ composition does not widen frozen assets, their interfaces or hash expectations.
 
 ## L source counterparts
 
-[Core](eng/core.l) loads directly and supplies the implicit vocabulary, including
-Print. The root [dictionary registry](../dictionaries.json) is empty. Storage,
-IO, Formatting and Runtime have been removed for reconstruction in L; their
-former words and generated/native support are not available.
-
-Native source definitions bind typed operands through existing AML fields.
-The [current build boundary](../docs/cli-build.md) covers one standalone App
-with typed Functions and core Print. The compiler selects the private core call
-definition for KY. Process-operation `.def` resources remain compiler inputs
-but cannot execute without a future L-owned Runtime.
+[Core](eng/core.l) loads directly. The [dictionary registry](../dictionaries.json)
+is empty. A [standalone App](../docs/cli-build.md) can use Print and typed
+Functions. Lyger selects core's private Invoke for checked calls through KY.
+Process supplies a body through W. Neither Process nor the execution templates
+supply App launch, supervision or capture.
 
 ## Verified compositions
 
-The [Lucid suite guide](../logiceme/testdata/lucid/README.md) owns the complete-AML
-case inventory, exact-bundle assertions, native diagnostics and execution scope.
-Its [core compositions](../logiceme/testdata/lucid/README.md#core-compositions)
-and [Declaration adapters](../logiceme/testdata/lucid/README.md#declaration-adapters)
-record the baseline cases; later families exercise the bounded contracts below.
-The inventory reports no validation run.
+The [Lucid suite guide](../logiceme/testdata/lucid/README.md) lists exact bundle
+checks and native diagnostics for [core compositions](../logiceme/testdata/lucid/README.md#core-compositions),
+[Declaration adapters](../logiceme/testdata/lucid/README.md#declaration-adapters)
+and later families. Only the separate future check executes generated programs.
 
 ## Segment pairs
 
@@ -621,15 +603,8 @@ Support resources have responsibilities separate from the eighteen segment templ
 | [operate/start.lu](templates/operate/start.lu) | Native build and launch script. |
 | [operate/stop.lu](templates/operate/stop.lu) | Explicit-PID stop script. |
 
-The six core nonruntime bundles verify the common manifest, config and start/stop
-artifact bytes. They do not execute deployment artifacts or establish process
-supervision. Core Print execution is checked by the temporary hello-world gate.
-
-The [suite guide](../logiceme/testdata/lucid/README.md#run-and-retain-evidence)
-owns commands, pins, locks and artifact reporting. Compile generated files without
-repair or substitution. Preserve the [validation budgets](../docs/development-harness.md#validation-budgets).
-
-Preserve shared interpreter regressions and L/Lyger integration checks.
-The [acceptance guide](../docs/development-harness.md) owns the current temporary
-gate. Do not infer a new gate result from documentation edits, broaden or replace the suite incidentally, or
-update template hashes to accommodate production changes.
+The six core bundles check these bytes without executing deployment scripts.
+Follow the [suite guide](../logiceme/testdata/lucid/README.md#run-and-retain-evidence)
+for pinned builds and reports. Preserve generated files, frozen hashes,
+shared interpreter and Lyger checks, and [validation budgets](../docs/development-harness.md#validation-budgets).
+The [temporary hello-world gate](../docs/development-harness.md) executes Print.

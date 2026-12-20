@@ -12,9 +12,9 @@ import (
 type Compilation struct {
 	pendingDescriptorRules map[*lStatement]descriptorGrammarDependency
 	contractRecorder       *contractRecorder
-	definitionTemporaries  []int
+	definitionTemporary    int
 	definitionReserved     map[string]bool
-	definitionStatements   int
+	definitionFunctions    []*sourceFunction
 	definitionDescriptors  map[*descriptorRule]bool
 	definitionReturn       sourceReturnContext
 	locals                 map[*record]DefinitionArgument
@@ -44,10 +44,7 @@ type Compilation struct {
 
 // newCompilation returns a newly created Compilation struct
 func newCompilation(mainBytes []byte, mainPath string) *Compilation {
-	var comp Compilation
-	comp.MainBytes = mainBytes
-	comp.MainPath = mainPath
-	return &comp
+	return &Compilation{MainBytes: mainBytes, MainPath: mainPath}
 }
 
 // checkError determines if the Compilation structure has an error or not
@@ -287,17 +284,11 @@ func (c *Compilation) analyze() {
 	defer c.Scope.indexBindings()()
 	c.ProcStatements = append([]*lStatement{}, c.Statements...)
 	c.prepareDescriptorGrammar()
-	// 1) determine each c.Statement type (i.e. IMPERATIVE.CREATE.VERB) with Subject and Predicate Tokens (LProcess E.1)
-	//		1.A) Any statement with an unknown is set aside.
-	//		1.B) Create working memory map for declared/defined IDs
-	//		1.C) Recursively repeat steps 1.A & 1.B on unknowns
 	c.buildMemory()
 	if c.Error == nil {
 		c.checkError(c.validateDictionaryExports())
+		c.allocateDefinitionNames()
 	}
-	// 2) analyze SUBJECT and PREDICATE Grammar of each c.Statement (LProcess E.2)
-	// 3) identify working memory records (LProcess F.1)
-	// 4) analyze lexicon of each non-build/run statement and load output to identified memory records (LProcess F.2)
 }
 
 // Make resolves source statements, constructs applications, and publishes AML.

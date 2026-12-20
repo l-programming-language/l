@@ -25,8 +25,42 @@ func TestCoreHelloWorld(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	greeting, _, _ := strings.Cut(string(greet), "Create")
+	const fetch = `    Publicly create "Fetch|-es|-ed|-ing|-er" as a New Function with No Inputs and Outputs of Text.
+Print ` + "`once`" + `.
+Return ` + "`fetched`" + `.
+
+`
 	for _, test := range []struct{ name, source, output string }{
 		{"natural", string(greet), "Ada\nBea\n"},
+		{"shadow", greeting + `    Publicly create "Announce|-s|-d|--ing|--er" as a New Function with Inputs of "Message" as Text and No Outputs.
+Print ` + "`WRONG`" + `.
+
+Use Greet as "Welcome|-s|-d|--ing|--er".
+
+    Publicly create "Wrap|-s|-ped|-ping|-per" as a New Function with Inputs of "Greet" as Announce and No Outputs.
+Welcome ` + "`RIGHT`" + `.
+
+Create "Demo" as a New Basic App.
+Demo Wraps Announce.
+`, "RIGHT\n"},
+		{"collisions", greeting + `Use Greet as "Welcome|-s|-d|--ing|--er".
+
+    Publicly create "Main|-s|-ed|-ing|-er" as a New Function with Inputs of "Greet" as Text and Outputs of Text.
+Welcome Greet.
+Return Greet.
+
+    Publicly create "__l_name_main|-s|-ed|-ing|-er" as a New Function with No Inputs and No Outputs.
+Print ` + "`ALT`" + `.
+
+    Publicly create "__l_nested_0|-s|-ed|-ing|-er" as a New Function with No Inputs and No Outputs.
+Print ` + "`LAST`" + `.
+
+Create "Demo" as a New Basic App.
+Demo Mains ` + "`MAIN`" + ` as "Saved".
+Demo __l_name_mains.
+Demo __l_nested_0s.
+`, "MAIN\nALT\nLAST\n"},
 		{"wrapper", strings.ReplaceAll(strings.Replace(string(greet), "Create \"Demo", "Create \"Relay|-s|-ed|-ing|-er\" for Greeting any Text.\nCreate \"Demo", 1), "App Greets", "App Relays"), "Ada\nBea\n"},
 		{"callback", `    Publicly create "Echo|-es|-ed|-ing|-er" as a New Function with Inputs of "Value" as Text and Outputs of Text.
 Return Value.
@@ -34,6 +68,9 @@ Return Value.
     Publicly create "Apply|--ies|--ied|-ing|--ier" as a New Function with Inputs of "Replay|-s|-ed|-ing|-er" as Echo and "Message" as Text and No Outputs.
 Replay Message as "Nested".
 Print Nested.
+
+    Publicly create "Compare|-s|-d|--ing|--er" as a New Function with Inputs of "Replay|-s|-ed|-ing|-er" as Echo and Outputs of Text and Text.
+Return Echoer of ` + "`first`" + ` and Replayer of ` + "`second`" + `.
 
     Publicly create "Pair|-s|-ed|-ing|-er" as a New Function with No Inputs and Outputs of Text and Number.
 Print ` + "`once`" + `.
@@ -56,7 +93,43 @@ Demo Applies a New Selector and Reply.
 Demo Prints a New Echoer of Reply.
 Demo Echoes a New Echoer of Reply as "Again".
 Demo Delivers Again.
-`, "once\ndone\ndone\ndone\ndone\n"},
+Demo Compares Echo as "Left" and "Right".
+Demo Prints Left and then Prints Right.
+`, "once\ndone\ndone\ndone\ndone\nfirst\nsecond\n"},
+		{"pronoun", greeting + "Create \"Demo\" as a New Basic App.\nIt Greets `hello`.\n", "hello\n"},
+		{"forward", fetch + `Create "Report|-s|-ed|-ing|-er" for Printing any Text.
+Create "Demo" as a New Basic App.
+Demo Reports a New Fetcher.
+`, "once\nfetched\n"},
+		{"ordered-actions", greeting + fetch + `Create "Report|-s|-ed|-ing|-er" for Printing any Text and then Greeting it.
+Create "Relay|-s|-ed|-ing|-er" for Greeting any Text and then Printing it.
+Create "Demo" as a New Basic App.
+Demo Reports a New Fetcher.
+Demo Relays a New Fetcher.
+`, "once\nfetched\nfetched\nonce\nfetched\nfetched\n"},
+		{"typed-wrapper", greeting + `Create "Relay|-s|-ed|-ing|-er" for Greeting any Text.
+Create "Report|-s|-ed|-ing|-er" for Relaying any Text.
+
+    Publicly create "Wrap|-s|-ped|-ping|-per" as a New Function with Inputs of "Message" as Text and No Outputs.
+Report Message.
+Report Message and ` + "`two`" + `.
+Print Message and ` + "`three`" + `.
+
+Create "Demo" as a New Basic App.
+Demo Wraps ` + "`hello`.\n", "hello\nhello\ntwo\nhello\nthree\n"},
+		{"local-alias", greeting + `    Publicly create "Wrap|-s|-ped|-ping|-per" as a New Function with Inputs of "Message" as Text and No Outputs.
+Use Greet as "Welcome|-s|-d|--ing|--er".
+Welcome Message.
+
+Create "Demo" as a New Basic App.
+Demo Wraps ` + "`hello`.\n", "hello\n"},
+		{"text-boundary", `    Publicly create "Pair|-s|-ed|-ing|-er" as a New Function with Inputs of "First" as Text and "Second" as Text and Outputs of Text and Text.
+Return a New Text of First and Second.
+
+Create "Demo" as a New Basic App.
+Demo Pairs a New Text of ` + "`one` and `two`" + ` as "Left" and "Right".
+Demo Prints Left and then Prints Right.
+`, "one\ntwo\n"},
 		{"active-overlap", "Create \"Fold|-|-ed|-ing|-er\" for Printing any Text.\nCreate \"Overlap\" as a New Basic App.\nOverlap Fold `first`.\nThe App Fold `second`.\n", "first\nsecond\n"},
 		{"literal", "Create \"Hello\" as a New Basic App.\nThe App Prints `Hello World!`.\n", "Hello World!\n"},
 		{"binding", "\"message\" is `Rain, \"quoted\" snow 雪!`.\nCreate \"Weather\" as a New Basic App.\nThe App Prints message.\n", "Rain, \"quoted\" snow 雪!\n"},
@@ -134,6 +207,10 @@ func assertCoreBundle(t *testing.T, generated *generatedProgram) {
 func TestCoreHelloWorldRejectsRuntimeEffects(t *testing.T) {
 	for _, action := range []string{
 		"Build Hello.", "Run Hello.", "Stop Hello.", "Await Hello.", "Start Hello.", "Execute Hello.",
+		"No Hello Prints `hidden`.", "No It Prints `hidden`.",
+		"Define \"Message\" as `hello`.\nDefine \"Name\" as No Message from Hello's Output.\nHello Prints Name.",
+		"Define \"Message\" as `hello`.\nDefine \"Name\" as Message from Hello's Error.\nHello Prints Name.",
+		"\n    Publicly create \"Greet|-s|-ed|-ing|-er\" as a New Function with No Inputs and No Outputs.\nPrint `hidden`.\n\nNo Hello Greets.",
 		"Hello Prints a New Text from Hello's Output.", "Hello Prints a New Text of Hello's Output.",
 		"Hello Prints Text from Hello's Output.", "Hello Prints No Text.", "Hello Prints No `hidden`.",
 		"Hello Not Prints `hidden`.", "Hello is Not Printed `hidden`.", "Hello Less Prints `hidden`.",
