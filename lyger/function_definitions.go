@@ -262,11 +262,6 @@ func (c *Compilation) allocateDefinitionNames() {
 				c.definitionReserved[strings.TrimPrefix(input.Key, "r#")] = true
 			}
 		}
-		for _, label := range scoped.Statement.sGram.nativeNames {
-			if fn == nil || label != fn.Constructor.Source.name {
-				c.definitionReserved[strings.TrimPrefix(unquoteImportWord(label.noun.rawBytes), "r#")] = true
-			}
-		}
 	}
 	for _, fn := range c.definitionFunctions {
 		if fn.Constructor.Name == "" {
@@ -281,21 +276,24 @@ func (c *Compilation) allocateDefinitionNames() {
 }
 
 func (c *Compilation) definitionScope() func() {
-	previous, next := c.locals, c.definitionTemporary
-	c.locals, c.definitionTemporary = make(map[*record]DefinitionArgument), 0
-	return func() { c.locals, c.definitionTemporary = previous, next }
+	previous, next, names := c.locals, c.definitionTemporary, c.definitionUsed
+	c.locals, c.definitionTemporary, c.definitionUsed = make(map[*record]DefinitionArgument), 0, make(map[string]bool)
+	return func() { c.locals, c.definitionTemporary, c.definitionUsed = previous, next, names }
 }
 
-func (c *Compilation) definitionLabel() string {
-	if c.locals == nil {
-		panic("definition label has no expansion scope")
+// Authored intermediate labels and compiler temporaries share the caller's
+// lexical namespace. Rust raw identifiers select the same name.
+func (c *Compilation) definitionLabel(preferred string) string {
+	if preferred != "" && (!validDefinitionNativeName(preferred) || preferred == "_") {
+		return preferred // Leave invalid labels for the checked Label slot.
 	}
 	for {
-		name := "__l_nested_" + strconv.Itoa(c.definitionTemporary)
-		c.definitionTemporary++
-		if !c.definitionReserved[name] {
-			return name
+		if name := strings.TrimPrefix(preferred, "r#"); name != "" && !c.definitionReserved[name] && !c.definitionUsed[name] {
+			c.definitionUsed[name] = true
+			return preferred
 		}
+		preferred = "__l_nested_" + strconv.Itoa(c.definitionTemporary)
+		c.definitionTemporary++
 	}
 }
 
@@ -344,10 +342,12 @@ func (c *Compilation) functionBody(function *sourceFunction, active, dynamic map
 }
 
 func localArgument(record *record, name string) DefinitionArgument {
-	return typedReference(record, record.runtimeType, name)
-}
-func typedReference(record *record, t *runtimeTypeRef, name string) DefinitionArgument {
 	arg := definitionReferenceArgument(name)
+	arg.setReferenceType(record, record.runtimeType)
+	return arg
+}
+
+func (arg *DefinitionArgument) setReferenceType(record *record, t *runtimeTypeRef) {
 	if t != nil {
 		if t.Kind == valueFunction {
 			arg.callable = &callableReference{binding: record, signature: t, inputs: len(t.Inputs), outputs: len(t.Outputs)}
@@ -355,15 +355,15 @@ func typedReference(record *record, t *runtimeTypeRef, name string) DefinitionAr
 			arg.Kind = t.Kind.String()
 		}
 	}
-	return arg
 }
 
 func (c *Compilation) bindCallResults(instance DefinitionInstance, labels []*subjectGram) (DefinitionInstance, error) {
 	if instance.call == nil || len(labels) != instance.call.outputs {
 		return DefinitionInstance{}, lerrors.TypeMismatch.Errorf("invalid Function result binding with %d names", len(labels))
 	}
-	name := c.definitionLabel()
-	bound, err := bindDefinitionResult(definitionReferenceArgument(name), DefinitionArgument{Kind: "Definition", Definition: &instance})
+	name := c.definitionLabel("")
+	instance.call = nil // All outputs have distinct consumers.
+	bound, err := instance.bindResult(definitionReferenceArgument(name))
 	if err != nil {
 		return DefinitionInstance{}, err
 	}

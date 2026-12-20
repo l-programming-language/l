@@ -148,12 +148,8 @@ func bindDefinitionArguments(template *DefinitionTemplate, args []DefinitionArgu
 			return nil, lerrors.InvalidInput.Errorf("missing argument for %s", slot.Name)
 		}
 		argument := args[next]
-		if slot.Type == "" {
-			kind, _ := parseDefinitionArgKindExact(argument.Kind)
-			switch kind {
-			case definitionArgText, definitionArgNumber, definitionArgTruth, definitionArgNull:
-				argument = definitionAtomListArgument(argument)
-			}
+		if kind, _ := parseDefinitionArgKindExact(argument.Kind); slot.Type == "" && argument.Definition == nil && kind.scalar() {
+			argument = definitionAtomListArgument(argument)
 		}
 		bindings[slot.Name] = argument
 		next++
@@ -210,14 +206,14 @@ func (c *Compilation) instantiateSourceCall(rec *record, construction *objectGra
 		if function != nil && len(args) == 0 && used != nil {
 			args = make([]DefinitionArgument, len(function.Constructor.Inputs))
 			for i, input := range function.Constructor.Inputs {
-				argument, found, err := namedDefinitionArgument(input.Key, named, used)
+				key, err := definitionArgumentKey(input.Key, named, used)
 				if err != nil {
 					return DefinitionInstance{}, lerrors.InvalidInput.Errorf("ambiguous argument for %s", input.Key)
 				}
-				if !found {
+				if key == "" {
 					return DefinitionInstance{}, lerrors.InvalidInput.Errorf("missing argument for %s", input.Key)
 				}
-				args[i] = argument
+				args[i] = named[key]
 			}
 		}
 		instance, err := c.applyCallable(target, args, active, dynamic)
@@ -442,7 +438,7 @@ func (c *Compilation) definitionOperand(object *objectGram, inherited []Definiti
 		return value, used, c.operandSource(object.noun).wrapError(err)
 	}
 	if argument, found := c.formalArgument(object.noun, inherited); found {
-		if kind, _ := parseDefinitionArgKindExact(argument.Kind); kind >= definitionArgText && kind <= definitionArgNull {
+		if kind, _ := parseDefinitionArgKindExact(argument.Kind); kind.scalar() {
 			if err := object.checkScalar(); err != nil {
 				return DefinitionArgument{}, false, c.operandSource(object.noun).wrapError(err)
 			}
@@ -496,12 +492,10 @@ func (c *Compilation) definitionOperand(object *objectGram, inherited []Definiti
 				}
 				arg := DefinitionArgument{Kind: definitionArgDefinition.String(), Definition: &child}
 				if call := child.call; err == nil && call != nil && call.signature != nil && call.outputs == 1 {
-					arg, err = c.atomArgument(arg)
-					if err == nil {
-						reference := typedReference(nil, &call.signature.Outputs[0], arg.Definition.result.reference)
-						arg.Definition.result = &reference
-						arg.Definition.call = call // A temporary is not a consumer.
-						arg.Kind = reference.Kind
+					// Only metadata needs a temporary. Structural operands retain the call.
+					arg.setReferenceType(nil, &call.signature.Outputs[0])
+					if child.result != nil {
+						child.result.setReferenceType(nil, &call.signature.Outputs[0])
 					}
 				}
 				return arg, used, err
@@ -574,18 +568,19 @@ func (c *Compilation) bindFormalMember(object *objectGram, arguments []Definitio
 	return object, arguments, nil
 }
 
+func (h definitionHeader) bindsResult() bool {
+	return h.implicitName != nil && (h.implicitName.Type == "Label" || h.template.hasDeclarationName())
+}
+
 func (c *Compilation) instantiateStaticConstruction(node *constructionNode, inherited []DefinitionArgument, active, dynamic map[*record]bool) (DefinitionInstance, bool, error) {
-	if err := node.validateRole(dynamic); err != nil {
-		return DefinitionInstance{}, false, err
-	}
-	inputs := c.processInputArguments(node.Source)
-	header, wrappers, selected, err := c.constructionHeader(node, node.Source != nil && node.Source.name != nil, make(map[*record]bool))
+	header, wrappers, selected, err := c.prepareConstruction(node, dynamic, true)
 	if err != nil {
 		return DefinitionInstance{}, false, err
 	}
+	inputs := c.processInputArguments(node.Source)
 	template := header.template
-	if node.Name == "" && (header.implicitName != nil && (header.implicitName.Type == "Label" || template.hasDeclarationName()) || template == nil && len(wrappers) > 0) {
-		node.Name = c.definitionLabel()
+	if node.Name == "" && (header.bindsResult() || template == nil && len(wrappers) > 0) {
+		node.Name = c.definitionLabel("")
 	}
 	arguments := inherited
 	forwarded := len(node.Arguments) == 0

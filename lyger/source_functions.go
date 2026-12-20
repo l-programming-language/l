@@ -46,14 +46,8 @@ func (f *sourceFunction) signature() runtimeTypeRef {
 }
 
 func runtimeRecord(tok *token, typ runtimeTypeRef, statement *lStatement) (*record, error) {
-	kind, category := checkType([]byte(typ.Kind.String()))
-	if typ.Kind == valueError {
-		kind, category = "Error", storagePrimitive
-	}
-	if typ.Kind == valueFunction {
-		kind, category = "Function", storageApplicative
-	}
-	if kind == "Unknown" {
+	category, ok := typ.Kind.StorageKind()
+	if !ok || !runtimeValueKind(typ.Kind) {
 		return nil, lerrors.TypeMismatch.Errorf("%s has no source runtime representation", typ.Kind)
 	}
 	value := initEntry(typ.Kind.String(), category)
@@ -97,8 +91,12 @@ func (c *Compilation) prepareFunctionSite(statement *lStatement, site registrati
 	if site.parameter {
 		return true, nil
 	}
-	if site.resultOf != nil {
-		call := site.resultOf
+	if call := site.resultOf; call != nil {
+		label := site.subject.nominalGram
+		label.adjectives = valueModifiers(label.adjectives)
+		if err := label.checkReference(site.subject.phrase != nil); err != nil {
+			return true, err
+		}
 		rec, err := c.resolver().reference(call.verb)
 		if err != nil {
 			return true, err
@@ -140,24 +138,19 @@ func (c *Compilation) prepareFunctionSite(statement *lStatement, site registrati
 	}
 	native := object.name != nil
 	signaturePhrase := object.signaturePhrase()
-	if signaturePhrase != nil {
-		var types []*objectGram
-		for _, input := range signaturePhrase.subjects {
-			if input.phrase != nil && input.phrase.obj != nil {
-				types = append(types, input.phrase.obj)
-			}
-		}
-		types = append(types, signaturePhrase.orderedObjects()...)
-		for _, typ := range types {
-			name, _, err := c.nativeTypeDefinition(typ.noun)
-			if err != nil {
-				return true, err
-			}
-			native = native || typ.cType == "text" || name != ""
-		}
-	}
 	if !native && object.cType != "callable" && signaturePhrase == nil {
 		return false, nil
+	}
+	items, err := signaturePhrase.signatureItems()
+	if err != nil {
+		return true, err
+	}
+	for _, item := range items {
+		name, _, err := c.nativeTypeDefinition(item.typ.noun)
+		if err != nil {
+			return true, err
+		}
+		native = native || item.typ.cType == "text" || name != ""
 	}
 	template, err := c.callableTemplate(object.noun.binding.Record, make(map[*record]bool))
 	if err != nil {
@@ -168,6 +161,9 @@ func (c *Compilation) prepareFunctionSite(statement *lStatement, site registrati
 			return false, nil
 		}
 		return true, lerrors.TypeMismatch.Errorf("signature requires a Function constructor")
+	}
+	if object.article.hasRole("article", "none") || object.directivePhrase() != nil || !native && object.phrase != signaturePhrase {
+		return true, lerrors.Unsupported.Errorf("unsupported Function header qualifier, operand or directive body")
 	}
 	target, err := site.target()
 	if err != nil {
@@ -206,6 +202,9 @@ func (c *Compilation) prepareFunctionSite(statement *lStatement, site registrati
 	}
 	constructor := *object
 	if !native {
+		if signaturePhrase == nil || signaturePhrase.cType == "inputs_only" {
+			return true, lerrors.InvalidInput.Errorf("Function requires an explicit signature")
+		}
 		constructor.phrase = nil // Runtime signatures are resolved below; descriptors still belong to the constructor.
 	}
 	node, err := c.constructObject(&constructor, make(map[*descriptorRule]bool))
@@ -218,7 +217,15 @@ func (c *Compilation) prepareFunctionSite(statement *lStatement, site registrati
 			return true, lerrors.InvalidInput.Errorf("Function requires an explicit signature")
 		}
 		function.Record = &record{ID: word.Root, Type: "lexeme.verb.generic", Value: &entry{Type: storageLexeme, Lexeme: word}}
-		prepared.declarations = append(prepared.declarations, extractedDeclaration{Token: target, Record: function.Record})
+	} else {
+		value := initEntry("Function", storageApplicative)
+		value.Applicative.Function.Source = function
+		value.Runtime = &runtimeReference{Source: statement}
+		function.Record = &record{ID: word.Root, Type: "applicative.function", Value: value, word: word}
+	}
+	prepared.declarations = append(prepared.declarations, extractedDeclaration{Token: target, Record: function.Record})
+	prepared.functions = append(prepared.functions, function)
+	if native {
 		for i, input := range node.Inputs {
 			token := node.InputTokens[i]
 			parameter, err := nativeReferenceRecord(statement, token, input.Key)
@@ -230,45 +237,35 @@ func (c *Compilation) prepareFunctionSite(statement *lStatement, site registrati
 			}
 			prepared.declarations = append(prepared.declarations, extractedDeclaration{Token: token, Record: parameter})
 		}
-		prepared.functions = append(prepared.functions, function)
 		return true, nil
 	}
-	value := initEntry("Function", storageApplicative)
-	value.Applicative.Function.Source = function
-	value.Runtime = &runtimeReference{Source: statement}
-	rec := &record{ID: word.Root, Type: "applicative.function", Value: value, word: word}
-	function.Record = rec
-	prepared.declarations = append(prepared.declarations, extractedDeclaration{Token: target, Record: rec})
 	seen := make(map[string]bool)
-	for _, parameter := range signaturePhrase.subjects {
-		name := parameter.noun.declarationRoot()
+	for _, item := range items {
+		typ, err := c.Semantics.sourceType(item.typ)
+		if err != nil {
+			return true, err
+		}
+		if err := typ.checkSignature(item.typ); err != nil {
+			return true, err
+		}
+		if item.name == nil {
+			function.Outputs = append(function.Outputs, typ)
+			continue
+		}
+		name := item.name.declarationRoot()
 		if name == "" || seen[name] {
 			return true, lerrors.DuplicateDeclaration.Errorf("duplicate or unnamed Function parameter %s", name)
 		}
 		seen[name] = true
-		if parameter.phrase == nil || parameter.phrase.obj == nil {
-			return true, lerrors.TypeMismatch.Errorf("Function parameter requires a source type")
-		}
-		typ, err := c.Semantics.sourceType(parameter.phrase.obj)
-		if err != nil {
-			return true, err
-		}
-		record, err := runtimeRecord(parameter.noun, typ, statement)
+		record, err := runtimeRecord(item.name, typ, statement)
 		if err != nil {
 			return true, err
 		}
 		function.Inputs = append(function.Inputs, functionParameter{record, typ})
-		prepared.declarations = append(prepared.declarations, extractedDeclaration{Token: parameter.noun, Record: record})
-	}
-	for _, output := range signaturePhrase.orderedObjects() {
-		typ, err := c.Semantics.sourceType(output)
-		if err != nil {
-			return true, err
-		}
-		function.Outputs = append(function.Outputs, typ)
+		prepared.declarations = append(prepared.declarations, extractedDeclaration{Token: item.name, Record: record})
 	}
 	signature := function.signature()
-	rec.runtimeType = &signature
+	function.Record.runtimeType = &signature
 	node.signature = &signature
 	node.InputsDefined, node.OutputsDefined = true, true
 	inputs, outputs, lifetime := signature.nativeSignature("'a")
@@ -277,7 +274,6 @@ func (c *Compilation) prepareFunctionSite(statement *lStatement, site registrati
 		node.Inputs = append(node.Inputs, DefinitionProperty{Key: sourceModuleName(strings.ToLower(input.Record.ID)), Type: inputs[i]})
 	}
 	node.Outputs = outputs
-	prepared.functions = append(prepared.functions, function)
 	return true, nil
 }
 
@@ -446,17 +442,6 @@ func (b *instructionBuilder) functionCaptures(function *sourceFunction) ([]*inst
 	return captures, calls
 }
 
-// A signature owns its ordered items; type phrases cannot consume the next
-// parameter/result or the enclosing constructor's directive body.
-func signatureTypePrefix(tokens []*token) []*token {
-	for index, tok := range tokens {
-		if index > 0 && (tok.hasRole("conjunction", "mutual") || tok.hasRole("preposition", "conjoinment.directive")) {
-			return tokens[:index]
-		}
-	}
-	return tokens
-}
-
 func (b *instructionBuilder) functionAlias(site registrationSite, ctx instructionContext) ([]*instruction, error) {
 	sourceToken, targetToken, err := site.aliasOperands()
 	if err != nil {
@@ -485,11 +470,6 @@ func (b *instructionBuilder) functionAlias(site registrationSite, ctx instructio
 	return []*instruction{current}, nil
 }
 
-// Signature item grammar is selected by its enclosing signature, never by a
-// general declaration; otherwise a quoted native definition becomes a type.
-func inferredSignatureCases(cases map[string]string) map[string]string {
-	return withoutGrammarCase(cases, "signature")
-}
 func withoutGrammarCase(cases map[string]string, excluded ...string) map[string]string {
 	result := maps.Clone(cases)
 	for _, name := range excluded {

@@ -248,10 +248,13 @@ func (b *instructionBuilder) objectValue(object *objectGram, ctx instructionCont
 		}
 		return &instructionValue{Kind: operandError, Type: valueError, RuntimeType: runtimeTypeRef{Kind: valueError}, Payload: payload, Token: object.noun, Runtime: true}, nil
 	}
-	if _, ok, err := runtimeObjectKind(object); err != nil {
+	if typ, ok, err := runtimeObjectType(object); err != nil {
 		return nil, err
 	} else if ok {
-		return b.constructedValue(object, ctx)
+		return b.constructedValue(object, typ, ctx)
+	}
+	if err := object.checkScalar(); err != nil {
+		return nil, err
 	}
 	return b.nominalValue(object.noun, object.tokens, ctx)
 }
@@ -685,56 +688,43 @@ func (b *instructionBuilder) customCall(clause *clauseGram, ctx instructionConte
 	return []*instruction{call}, nil
 }
 
-func (b *instructionBuilder) condition(condition *conditionGram, ctx instructionContext) (*instructionCondition, error) {
-	if condition == nil || len(condition.values) == 0 {
-		return nil, lerrors.Internal.Errorf("conditional has no value grammar")
-	}
-	result := &instructionCondition{Operator: condition.cType}
-	left := condition.values[0]
-	var err error
-	result.Left, err = b.nominalValue(left.noun, left.tokens, ctx)
-	if err != nil {
-		return nil, err
-	}
-	if len(condition.values) > 1 {
-		right := condition.values[1]
-		rightContext := ctx
-		if condition.cType == "has" {
-			rightContext.owner = result.Left
-		}
-		result.Right, err = b.nominalValue(right.noun, right.tokens, rightContext)
-		if err != nil {
-			return nil, err
-		}
-	}
-	if len(condition.values) > 2 {
-		return nil, lerrors.Unsupported.Errorf("condition %s has unsupported operand count", condition.cType)
-	}
-	result.Negated = condition.article.hasRole("article", "none") || (condition.adverb != nil && strings.Contains(condition.adverb.tType, ".nullification"))
-	return result, nil
-}
-
 func (b *instructionBuilder) conditional(conditional *conditionalGram, ctx instructionContext) (*instruction, error) {
 	current := ctx.newInstruction(instructionIf)
 	if len(conditional.tokens) > 0 {
 		current.SourceToken = conditional.tokens[0]
 	}
-	if len(conditional.conditions) == 0 {
-		return nil, lerrors.Internal.Errorf("conditional has no parsed condition")
-	}
 	if len(conditional.conditions) > 1 {
 		return nil, lerrors.Unsupported.Errorf("multiple condition joins need an explicit instruction operator")
 	}
+	if len(conditional.conditions) == 0 || conditional.conditions[0] == nil || len(conditional.conditions[0].values) == 0 {
+		return nil, lerrors.Internal.Errorf("conditional has no value grammar")
+	}
+	condition := conditional.conditions[0]
+	if len(condition.values) > 2 {
+		return nil, lerrors.Unsupported.Errorf("condition %s has unsupported operand count", condition.cType)
+	}
+	result := &instructionCondition{Operator: condition.cType}
+	result.Negated = condition.article.hasRole("article", "none") || (condition.adverb != nil && strings.Contains(condition.adverb.tType, ".nullification"))
+	current.Condition = result
+	for i, value := range condition.values {
+		if err := value.checkReference(false); err != nil {
+			return nil, err
+		}
+		operand, err := b.nominalValue(value.noun, value.tokens, ctx)
+		if err != nil {
+			return nil, err
+		}
+		if i == 0 {
+			result.Left = operand
+			if result.Operator == "has" {
+				ctx.owner = operand
+			}
+		} else {
+			result.Right = operand
+		}
+	}
 	var err error
-	current.Condition, err = b.condition(conditional.conditions[0], ctx)
-	if err != nil {
-		return nil, err
-	}
-	branchContext := ctx
-	if current.Condition.Operator == "has" {
-		branchContext.owner = current.Condition.Left
-	}
-	current.Then, err = b.clauses(conditional.clauses, branchContext)
+	current.Then, err = b.clauses(conditional.clauses, ctx)
 	return current, err
 }
 
@@ -755,23 +745,18 @@ func (b *instructionBuilder) statement(statement *lStatement, ctx instructionCon
 				if branch != nil {
 					return nil, false, lerrors.Syntax.Errorf("unexpected second primary conditional")
 				}
-				var err error
 				branch, err = b.conditional(conditional, ctx)
-				if err != nil {
-					return nil, false, err
-				}
 			case "conditional.else":
 				if branch == nil || branch.ElseStatement != nil {
 					return nil, false, lerrors.Syntax.Errorf("else has no unmatched conditional")
 				}
-				var err error
 				branch.Else, err = b.clauses(conditional.clauses, ctx)
-				if err != nil {
-					return nil, false, err
-				}
 				branch.ElseStatement = statement
 			default:
 				return nil, false, lerrors.Unsupported.Errorf("unsupported instruction conditional %s", conditional.gType)
+			}
+			if err != nil {
+				return nil, false, err
 			}
 		}
 		return []*instruction{branch}, false, nil
@@ -792,8 +777,8 @@ func (b *instructionBuilder) statement(statement *lStatement, ctx instructionCon
 	// The integrating pass owns declarations and application-body effects.
 	// Other subjective effects must not silently disappear from outer IR.
 	if subject := statement.sGram.subject; subject != nil && subject.noun != nil {
-		if subject.article.hasRole("article", "none") {
-			return nil, false, lerrors.Unsupported.Errorf("No cannot select an action subject")
+		if err := subject.checkReference(subject.phrase != nil); err != nil {
+			return nil, false, err
 		}
 		if len(predicate.clauses) > 0 && predicate.clauses[0].passiveKind() != instructionInvalid {
 			instructions, err := b.passive(subject, predicate.clauses, ctx)

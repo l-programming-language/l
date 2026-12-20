@@ -51,18 +51,17 @@ func TestTypedFormalMemberSelection(t *testing.T) {
 
 func TestTypedFormalFunctionDependenciesReachAppObject(t *testing.T) {
 	files := dictionaryIndexFilesystem(t)
-	installTestDictionary(t, files, "catalog", "Catalog", "Create \"Catalog\" as a Dictionary.\n")
-	files["stdlib/eng/catalog/dictionary.l"].Data = []byte("Create \"Catalog\" as a Dictionary.\nDefine any Thing's \"Render|-s|-ed|-ing|-er\" as a New Verb.\n" +
-		"Define \"Discard|-s|-ed|-ing|-er\" to `<DEF>MOB{|Key: ~_~|}^(<@Value@>)<DEF>`.\n\n" +
-		"    Publicly create any Number's \"Render|-s|-ed|-ing|-er\" as a Generic `owned` Function with Inputs of \"value\" as `f64` and Outputs of `f64`.\nReturn Value.\n\n" +
-		"Create Catalog's \"Print|-s|-ed|-ing|-er\" for Processing a New Discarder of any Thing's Renderer.\n")
+	installTestDictionary(t, files, "catalog", "Catalog", "Create \"Catalog\" as a Dictionary.\nDefine any Thing's \"Render|-s|-ed|-ing|-er\" as a New Verb.\n"+
+		"Define \"Display|-s|-ed|-ing|-er\" to `<DEF>BOD^E{|Statement: ~println!(\"{}\", <@Value@>);~|}<DEF>`.\n\n"+
+		"    Publicly create any Number's \"Render|-s|-ed|-ing|-er\" as a Generic `owned` Function with Inputs of \"value\" as `f64` and Outputs of `f64`.\nReturn Value.\n\n"+
+		"Create Catalog's \"Print|-s|-ed|-ing|-er\" for Processing a New Displayer of any Thing's Renderer.\n")
 	c := NewLygerService(Options{Resources: files}).NewCompilation([]byte("Use Catalog's Print from `catalog`.\nCreate \"Worker\" as a New Basic App.\nThe App Prints 2.\nThe App Prints 3.\n"), "member.l")
 	c.Make()
 	if c.Error != nil {
 		t.Fatal(c.Error)
 	}
 	aml := string(c.Program.BackendBytes)
-	if strings.Count(aml, "FW{|Key: ~owned~") != 1 || strings.Count(aml, "KY{|Key: ~(owned)~") != 2 {
+	if strings.Count(aml, "FW{|Key: ~owned~") != 1 || strings.Count(aml, "KY{|Key: ~(owned)~") != 2 || strings.Count(aml, "println!(") != 2 {
 		t.Fatalf("App lost dependency identity or invocation cardinality: %s", aml)
 	}
 }

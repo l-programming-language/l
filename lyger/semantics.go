@@ -1,6 +1,8 @@
 package Lyger
 
 import (
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/l-programming-language/l/lerrors"
@@ -117,14 +119,6 @@ type statementRegistration struct {
 	processBindings map[*token]*scopeDeclaration
 }
 
-func (d *descriptorDefinition) clone() *descriptorDefinition {
-	copy := &descriptorDefinition{Record: d.Record, Targets: make(map[nominalIdentity]bool), Rules: append([]*descriptorRule(nil), d.Rules...)}
-	for target, enabled := range d.Targets {
-		copy.Targets[target] = enabled
-	}
-	return copy
-}
-
 func (c *Compilation) prepareAlias(site registrationSite) (extractedDeclaration, error) {
 	source, alias, err := site.aliasOperands()
 	if err != nil {
@@ -164,31 +158,26 @@ func (c *Compilation) prepareAlias(site registrationSite) (extractedDeclaration,
 		// Only an actual possessive reference to the unchanged canonical root
 		// removes qualification. Renamed or actor aliases cannot launder a
 		// different root or role through an intermediate complete family.
-		sourceQualified, aliasQualified := false, false
-		for i, tok := range site.clause.tokens {
-			if i > 0 {
-				_, qualified := possessiveOwner(string(site.clause.tokens[i-1].rawBytes))
-				if tok == source {
-					sourceQualified = qualified
-				} else if tok == alias {
-					aliasQualified = qualified
-				}
+		qualified := func(tok *token) bool {
+			i := slices.Index(site.clause.tokens, tok)
+			if i <= 0 {
+				return false
 			}
+			_, ok := possessiveOwner(string(site.clause.tokens[i-1].rawBytes))
+			return ok
 		}
 		canonicalWord := canonical.bindingWord()
-		inherit := len(label.Slots) == 1 && sourceQualified && !aliasQualified && binding.Form == "root" &&
+		inherit := len(label.Slots) == 1 && qualified(source) && !qualified(alias) && binding.Form == "root" &&
 			canonicalWord != nil && canonicalWord.POS == original.POS && canonicalWord.validateFamily() == nil &&
 			strings.EqualFold(label.Root, canonicalWord.Root) && strings.EqualFold(label.Root, original.Root) && original.validateFamily() == nil
+		// Typed inputs and local results carry data, not vocabulary.
 		if canonical.definitionArgument != nil {
-			// Typed inputs and local results use nominal records to carry native
-			// references. Renaming their data does not declare vocabulary.
-			if err := word.reLabel(string(alias.rawBytes)); err != nil {
-				return extractedDeclaration{}, err
-			}
+			err = word.reLabel(string(alias.rawBytes))
 		} else if !inherit {
-			if err := word.declareFamily(string(alias.rawBytes)); err != nil {
-				return extractedDeclaration{}, err
-			}
+			err = word.declareFamily(string(alias.rawBytes))
+		}
+		if err != nil {
+			return extractedDeclaration{}, err
 		}
 		if value.Type == storageLexeme {
 			value.Lexeme = word
@@ -245,8 +234,8 @@ func (c *Compilation) prepareDescriptor(stmt *lStatement, site registrationSite,
 				break
 			}
 		}
-		if descriptor == nil && c.Semantics.Descriptors[rec] != nil {
-			descriptor = c.Semantics.Descriptors[rec].clone()
+		if original := c.Semantics.Descriptors[rec]; descriptor == nil && original != nil {
+			descriptor = &descriptorDefinition{Record: rec, Targets: maps.Clone(original.Targets), Rules: slices.Clone(original.Rules)}
 		}
 	}
 	if descriptor == nil {
@@ -281,12 +270,9 @@ func (c *Compilation) prepareDescriptor(stmt *lStatement, site registrationSite,
 		descriptor.Targets[target] = true
 		descriptor.Rules = append(descriptor.Rules, &descriptorRule{Source: stmt, Target: target, Object: obj, Template: template})
 	}
-	for _, staged := range prepared.descriptors {
-		if staged == descriptor {
-			return nil
-		}
+	if !slices.Contains(prepared.descriptors, descriptor) {
+		prepared.descriptors = append(prepared.descriptors, descriptor)
 	}
-	prepared.descriptors = append(prepared.descriptors, descriptor)
 	return nil
 }
 
@@ -297,25 +283,21 @@ func (c *Compilation) prepareRegistration(stmt *lStatement, sites []registration
 		return prepared, err
 	}
 	for _, site := range sites {
-		if err := c.constructionValueRoles(site.valueObject()); err != nil {
+		object := site.valueObject()
+		if err := c.constructionValueRoles(object); err != nil {
 			return statementRegistration{}, err
 		}
-		if handled, err := c.prepareDefinitionBindingSite(stmt, site, &prepared); handled || err != nil {
-			if err != nil {
-				return statementRegistration{}, err
-			}
-			continue
+		handled, err := c.prepareDefinitionBindingSite(stmt, site, &prepared)
+		if !handled && err == nil {
+			handled, err = c.prepareFunctionSite(stmt, site, &prepared)
 		}
-		if handled, err := c.prepareFunctionSite(stmt, site, &prepared); handled || err != nil {
-			if err != nil {
-				return statementRegistration{}, err
-			}
-			continue
+		if !handled && err == nil && site.isDescriptor() {
+			handled, err = true, c.prepareDescriptor(stmt, site, &prepared)
 		}
-		if site.isDescriptor() {
-			if err := c.prepareDescriptor(stmt, site, &prepared); err != nil {
-				return statementRegistration{}, err
-			}
+		if err != nil {
+			return statementRegistration{}, err
+		}
+		if handled {
 			continue
 		}
 		var declaration extractedDeclaration
@@ -338,23 +320,28 @@ func (c *Compilation) prepareRegistration(stmt *lStatement, sites []registration
 				value.Lexeme.Inputs[index] = formal.Name
 			}
 		}
-		var typed *objectGram
-		object := site.valueObject()
-		if runtime := value.Runtime; runtime != nil && runtime.Expression == object && runtimeReadPhrase(object) != nil {
-			typed = runtime.Expression
-		} else if value.Applicative != nil && value.Applicative.Function != nil {
-			typed = object
-		} else if object != nil && value.Primitive != nil && value.Primitive.Type == valueText {
-			if err := c.bindText(value, object); err != nil {
+		if object != nil {
+			switch {
+			case declaration.Record.isFunction() || value.Runtime != nil && value.Runtime.Expression == object && runtimeReadPhrase(object) != nil:
+				var typ runtimeTypeRef
+				typ, err = c.Semantics.sourceType(object)
+				declaration.Record.runtimeType = &typ
+			case object.noun.binding != nil && object.noun.binding.Record.function != nil && declaration.Record.hasInvocationFamily() &&
+				object.phrase == nil && !object.article.hasRole("article", "none"):
+				// Share the declaration and signature, never the source binding's permissions.
+				var target *record
+				target, err = c.transparentReference(object)
+				if target != nil && target.function.Native {
+					declaration.Record.function = target.function
+				}
+			case value.Primitive != nil && value.Primitive.Type == valueText:
+				err = c.bindText(value, object)
+			case value.Type != storageLexeme && (object.noun.binding != nil || object.article.hasRole("article", "none")):
+				err = object.checkScalar()
+			}
+			if err != nil {
 				return statementRegistration{}, err
 			}
-		}
-		if typed != nil {
-			typ, typeErr := c.Semantics.sourceType(typed)
-			if typeErr != nil {
-				return statementRegistration{}, typeErr
-			}
-			declaration.Record.runtimeType = &typ
 		}
 		prepared.declarations = append(prepared.declarations, declaration)
 	}

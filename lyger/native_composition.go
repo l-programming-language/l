@@ -41,6 +41,13 @@ func (instance DefinitionInstance) checkStatement() error {
 	return nil
 }
 
+func (instance DefinitionInstance) checkOperand() error {
+	if call := instance.call; call != nil && call.outputs != 1 {
+		return lerrors.TypeMismatch.Errorf("Function operand requires one result, got %d", call.outputs)
+	}
+	return nil
+}
+
 func appendStatement(steps []DefinitionInstance, instance DefinitionInstance) ([]DefinitionInstance, error) {
 	if err := instance.checkStatement(); err != nil {
 		return nil, err

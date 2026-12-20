@@ -56,7 +56,7 @@ Declaring a [Function](../reference/word-glossary.md#word-builtin-function) defi
 
 For example, suppose Echo accepts and returns Text. Apply can declare `"Replay|-s|-ed|-ing|-er" as Echo` and `"Message" as Text` as its inputs. Given Echo and a message, `Replay Message as "Nested".` calls the supplied Function. `Return Nested.` forwards its result. A single label can hold a Function reference. Calling it requires a [verb family on the selected binding](names-and-scope.md#aliases-and-canonical-identity).
 
-Every output needs a consumer, including through aliases, callbacks, wrappers and expanded actions. A binding counts as consumption.
+Declare both Inputs and Outputs. Use `No Inputs` or `No Outputs` for an empty side. Types and result labels cannot contain runtime reads. Each output needs a consumer, including through aliases, callbacks and wrappers. Binding a name consumes one output. A discard pattern or compiler temporary does not.
 
 | Declared outputs | Call in a compatible body |
 | --- | --- |

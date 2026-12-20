@@ -17,6 +17,12 @@ func (r *CompilationResult) ValidateStandaloneApp() error {
 	if semantics == nil {
 		return lerrors.Internal.Errorf("standalone compilation requires semantic instructions")
 	}
+	if owner := semantics.appOwners[program.Apps[0]]; owner != nil {
+		site := semantics.Declarations[owner].source
+		if r.Compilation.Scope.environment(site).enclosingFunction(nil) != nil {
+			return site.Span.wrapError(lerrors.Unsupported.Errorf("a Function-local App cannot be the standalone entry"))
+		}
+	}
 	if err := r.Compilation.checkFunctionBodies(); err != nil {
 		return err
 	}

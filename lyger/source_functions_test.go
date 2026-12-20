@@ -19,7 +19,20 @@ var identityFunction = functionSource("Echo|-es|-ed|-ing|-er", "\"Value\" as Tex
 var pairFunction = functionSource("Pair|-s|-ed|-ing|-er", "\"First\" as Text and \"Second\" as Number", "Text and Number", "Return First and Second.")
 
 func TestOrdinaryFunctionSourceCases(t *testing.T) {
+	const app = "Create \"Demo\" as a New Basic App.\n\n"
 	tests := []struct{ name, source, want string }{
+		{"input read", app + strings.Replace(identityFunction, "as Text", "as Text from Demo's Output", 1), "unsupported qualifier"},
+		{"output read", app + strings.Replace(identityFunction, "of Text", "of Text from Demo's Error", 1), "unsupported qualifier"},
+		{"result read", app + identityFunction + "Demo Echoes `ok` as \"Value\" from Demo's Output.", "unsupported qualifier"},
+		{"negated result", pairFunction + "Pair `ok` and 7 as \"First\" and No \"Second\".", "unsupported qualifier"},
+		{"native input", functionSource("Greet|-s|-ed|-ing|-er", "\"Value\" as No `&str`", "", "Print Value."), "unsupported qualifier"},
+		{"native output", strings.Replace(nativeFamilyFunction, "of `f64`", "of No `f64`", 1), "unsupported qualifier"},
+		{"callback modifier", identityFunction + functionSource("Apply|--ies|--ied|-ing|--ier", "\"Replay\" as a New Echoer", "", "Return."), "unsupported reference modifier"},
+		{"nested read", app + functionSource("Keep|-s|---pt|-ing|-er", "\"Items\" as List of Text from Demo's Output", "List of Text", "Return Items."), "unsupported qualifier"},
+		{"negated header", strings.Replace(identityFunction, "a New Function", "No Function", 1), "unsupported Function header"},
+		{"header read", app + strings.Replace(identityFunction, "Function with", "Function of a New Text from Demo's Output with", 1), "unsupported Function header"},
+		{"extra directive", strings.Replace(identityFunction, "of Text.", "of Text for Printing `hidden`.", 1), "unsupported Function header"},
+		{"missing outputs", strings.Replace(identityFunction, " and Outputs of Text.\nReturn", ".\nPrint", 1), "explicit signature"},
 		{"multiple results", pairFunction + "Pair `hello` and 7 as \"TextResult\" and \"NumberResult\".\nShow TextResult.\nShow NumberResult.\n", ""},
 		{"partial results", pairFunction + "Pair `hello` and 7 as \"First\".\n", "result names"},
 		{"duplicate results", pairFunction + "Pair `hello` and 7 as \"Left\" and \"left\".\n", "duplicate declaration"},
@@ -144,6 +157,10 @@ fn main(){generated::exercise(); assert_eq!(&*EVENTS.lock().unwrap(), &[1,2]);}`
 }
 
 func TestNaturalNativeResult(t *testing.T) {
+	const wrappers = "Define \"Bind|-s|---ound|-ing|-er\" to `<DEF>MOB{|Key: ~<@Name|Label@>~|}^(<@Body|Syllable@>)<DEF>`.\n" +
+		"Define \"Pass|-es|-ed|-ing|-er\" to `<DEF>(MOB){|Key: ~_~|}^<@Body@><DEF>`.\n\n"
+	typed := functionSource("Read|-s|-|-ing|-er", "", "Number", "Return 7.")
+	testExercise(t, compileDefinitionSource(t, typed+wrappers+exerciseHeader+"Create \"Packed\" as a New Binder of a New Reader.\nReturn Packed.\n", "typed-binder.l"))
 	const pair = "    Publicly create \"Pair|-s|-ed|-ing|-er\" as a Generic `pair` Function with No Inputs and Outputs of `f64` and `f64`.\nReturn 7 and 8.\n\n"
 	const write = "    Publicly create \"Write|-s|--ten|--ing|--er\" as a Generic `write` Function with No Inputs and No Outputs.\nPrint `ok`.\n\n"
 	const supply = "Define \"Tuple|-s|-like|-ing\" as `<DEF>E{|Statement: ~(7.0,8.0)~|}<DEF>`.\n\n" +
@@ -152,12 +169,16 @@ func TestNaturalNativeResult(t *testing.T) {
 		{"Read.", "f64", "requires 1 result"}, {"Read as \"Value\" and \"Extra\".", "f64", "got 2 result names"},
 		{"Create \"Packed\" as a New Pairer.\nReturn Packed.", "(f64,f64)", "one result, got 2"},
 		{"Create \"Packed\" as a New Writer.\nReturn Packed.", "()", "one result, got 0"},
+		{"Create \"Packed\" as a New Binder of a New Pairer.\nReturn Packed.", "(f64,f64)", "one result, got 2"},
+		{"Create \"Packed\" as a New Binder of a New Writer.\nReturn Packed.", "()", "one result, got 0"},
+		{"Pass a New Reader.\nReturn 9.", "f64", "requires 1 result"},
+		{"Create \"Packed\" as a New Binder of a New Reader.\nReturn Packed.", "f64", ""},
 		{"Return 7 and 8.", "(f64,f64)", "Return requires 1"}, {"Print `ok`.", "()", "does not return"},
 		{"Return a New Supplier.", "f64` and `f64", "Return requires 2"},
 		{"Return a New Read.", "f64", "actor form"}, {"Return a New Reader with No Outputs.", "f64", "signature"},
 		{"Read as \"Value\".\nReturn Value.", "f64", ""},
 	} {
-		source := nativeFamilyFunction + pair + write + supply + strings.Replace(exerciseHeader, "f64", tc.outputs, 1) + tc.body + "\n"
+		source := nativeFamilyFunction + pair + write + supply + wrappers + strings.Replace(exerciseHeader, "f64", tc.outputs, 1) + tc.body + "\n"
 		c := NewLygerService(canonicalTestOptions()).NewCompilation([]byte(source), "result.l")
 		c.Make()
 		if tc.want == "" {
@@ -165,6 +186,17 @@ func TestNaturalNativeResult(t *testing.T) {
 		} else if _, err := c.ComposeDefinition("Exercise"); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: want %q, got %v", tc.body, tc.want, err)
 		}
+	}
+}
+
+func TestTypedFunctionMetadata(t *testing.T) {
+	for _, slot := range []string{"Thing", "text"} {
+		t.Run(slot, func(t *testing.T) {
+			source := functionSource("Fetch|-es|-ed|-ing|-er", "", "Text", "Return `fetched`.") +
+				"Define \"Check|-s|-ed|-ing|-er\" to `<DEF>BOD^E{|Statement: ~assert_eq!(<@Value|" + slot + "@>, \"fetched\");~|}<DEF>`.\n" +
+				exerciseHeader + "Check a New Fetcher.\nReturn 7.\n"
+			testExercise(t, compileDefinitionSource(t, source, "typed-slot.l"))
+		})
 	}
 }
 
@@ -218,6 +250,14 @@ fn main(){let input=String::from("ok");assert_eq!(generated::exercise(&input).as
 
 func TestCopiedActor(t *testing.T) {
 	const echo = "    Publicly create \"Echo|-es|-ed|-ing|-er\" as a Generic `echo` Function with Inputs of \"value\" as `f64` and Outputs of `f64`.\nReturn Value.\n\n"
+	for _, fn := range []struct{ source, target, input string }{{nativeFamilyFunction, "Read", ""}, {echo, "Echo", " 7"}} {
+		for _, copy := range nativeFunctionFamilyCopies("Task|-s|-ed|-ing|-er", fn.target, true) {
+			t.Run(fn.target+"/"+copy.name, func(t *testing.T) {
+				source := fn.source + copy.source + exerciseHeader + "Task" + fn.input + " as \"Reply\".\nReturn Reply.\n"
+				testExercise(t, compileDefinitionSource(t, source, "copy.l"))
+			})
+		}
+	}
 	for _, copy := range nativeFunctionFamilyCopies("Task|-s|-ed|-ing|-er", "Echo", false) {
 		for _, expr := range []string{"Task of 7", "Task using 7", "a New Tasker of 7"} {
 			c := compileDefinitionSource(t, echo+copy.source+exerciseHeader+"Return "+expr+".\n", "copy.l")

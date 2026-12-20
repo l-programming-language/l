@@ -65,6 +65,17 @@ func TestFunctionModuleHeaderHasNoInitializationEffects(t *testing.T) {
 
 const functionHeaderCaptureSource = "Define \"Enclose\" as a New Pointer of `first`.\n\n    Publicly Define \"Items\" as a New List of `snapshot` and then Define \"Handle\" as Enclose and then Publicly create \"HeaderRead|-s|-|-ing|-er\" as a New Function with Inputs of \"Suffix\" as Text and Outputs of Text and then Put `shared` in Enclose.\nDefine \"Local\" as a New Text from Items at 0.\nDefine \"Shared\" as a New Text from Handle.\nShow Local and Shared.\nReturn Suffix.\n\nPlace `changed` in Items at 0.\nHeaderRead `done` as \"Final\".\nShow Final.\n"
 
+func TestFunctionLocalAppCannotBeEntry(t *testing.T) {
+	source := functionSource("Wrap|-s|-ped|-ping|-per", "", "", "Create \"Child\" as a New Basic App.\nThe App Prints `escape`.\nReturn.")
+	r, err := NewLygerService(canonicalTestOptions()).Compile([]byte(source), "child.l")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.ValidateStandaloneApp(); err == nil || !strings.Contains(err.Error(), "standalone") {
+		t.Fatalf("Function-local App became the entry: %v", err)
+	}
+}
+
 func TestFunctionHeaderCapturesOnlyOuterValues(t *testing.T) {
 	c := executableTestResult(t, memberResolutionSource{main: functionHeaderCaptureSource}).Compilation
 	for _, function := range c.Semantics.Functions {

@@ -25,12 +25,16 @@ func (object *objectGram) textOperand() (*objectGram, error) {
 }
 
 func (object *objectGram) checkScalar() error {
-	if object.article.hasRole("article", "none") || object.name != nil || object.phrase != nil || object.clause != nil {
-		return lerrors.Unsupported.Errorf("unsupported qualifier or read on scalar operand %q", object.noun.rawBytes)
+	return object.checkReference(object.name != nil || object.phrase != nil || object.clause != nil)
+}
+
+func (n *nominalGram) checkReference(qualified bool) error {
+	if qualified || n.article.hasRole("article", "none") {
+		return lerrors.Unsupported.Errorf("unsupported qualifier or read on %q", n.noun.rawBytes)
 	}
-	for _, adjective := range object.adjectives {
+	for _, adjective := range n.adjectives {
 		if !adjective.isPossessive() {
-			return lerrors.Unsupported.Errorf("unsupported scalar modifier %q", adjective.rawBytes)
+			return lerrors.Unsupported.Errorf("unsupported reference modifier %q", adjective.rawBytes)
 		}
 	}
 	return nil
@@ -65,50 +69,43 @@ func (c *Compilation) bindText(value *entry, object *objectGram) error {
 	return nil
 }
 
-func runtimeObjectKind(object *objectGram) (valueType, bool, error) {
+func runtimeObjectType(object *objectGram) (runtimeTypeRef, bool, error) {
 	if object == nil || object.noun == nil {
-		return valueInvalid, false, nil
+		return runtimeTypeRef{}, false, nil
 	}
 	initialized := runtimeInitialization(object)
 	// A typed read names a type (including a bound Function signature), not
 	// a constructor. Ordinary App and native Function construction stays separate.
 	if initialized && runtimeReadPhrase(object) != nil {
 		typ, err := sourceTypeFromObject(object)
-		return typ.Kind, true, err
+		return typ, true, err
 	}
 	if object.noun.binding != nil {
-		return valueInvalid, false, nil
+		return runtimeTypeRef{}, false, nil
 	}
 	if role, native := object.noun.nativeRole(); native && role == roleError && object.phrase != nil {
-		return valueError, true, nil
+		return runtimeTypeRef{Kind: valueError}, true, nil
 	}
 	name, _ := checkType(object.noun.rawBytes)
-	kind, ok := parseValueType(name)
-	if !ok {
-		return valueInvalid, false, nil
-	}
+	kind, _ := parseValueType(name)
 	explicit := initialized || kind == valueNull || kind == valueList || kind == valueMap
-	runtime := runtimeValueKind(kind)
-	return kind, explicit && runtime && kind != valueApp && kind != valueFunction, nil
+	return runtimeTypeRef{Kind: kind}, explicit && runtimeValueKind(kind) && kind != valueApp && kind != valueFunction, nil
 }
 
 func runtimeObjectEntry(object *objectGram) (*entry, string, bool, error) {
-	kind, ok, err := runtimeObjectKind(object)
+	typ, ok, err := runtimeObjectType(object)
 	if !ok || err != nil {
 		return nil, "", ok, err
 	}
-	category, _ := kind.StorageKind()
-	value := initEntry(kind.String(), category)
+	category, _ := typ.Kind.StorageKind()
+	value := initEntry(typ.Kind.String(), category)
 	value.Runtime = &runtimeReference{Expression: object}
-	return value, strings.ToLower(category.String()) + "." + strings.ToLower(kind.String()), true, nil
+	return value, strings.ToLower(category.String()) + "." + strings.ToLower(typ.Kind.String()), true, nil
 }
 
-func (b *instructionBuilder) constructedValue(object *objectGram, ctx instructionContext) (*instructionValue, error) {
-	kind, _, err := runtimeObjectKind(object)
-	if err != nil {
-		return nil, err
-	}
-	result := &instructionValue{Kind: operandConstruct, Type: kind, Runtime: true, Token: object.noun, RuntimeType: runtimeTypeRef{Kind: kind}}
+func (b *instructionBuilder) constructedValue(object *objectGram, typ runtimeTypeRef, ctx instructionContext) (*instructionValue, error) {
+	kind := typ.Kind
+	result := &instructionValue{Kind: operandConstruct, Type: kind, Runtime: true, Token: object.noun, RuntimeType: typ}
 	if read := runtimeReadPhrase(object); read != nil {
 		result.Kind = operandRead
 		var err error
@@ -122,10 +119,6 @@ func (b *instructionBuilder) constructedValue(object *objectGram, ctx instructio
 				return nil, err
 			}
 		}
-		result.RuntimeType, err = sourceTypeFromObject(object)
-		if err != nil {
-			return nil, err
-		}
 		if read == object.phrase && (kind == valueList || kind == valueMap || kind == valuePointer) {
 			if element := result.Owner.RuntimeType.Element; element != nil && element.Kind == kind {
 				result.RuntimeType = *element
@@ -137,40 +130,30 @@ func (b *instructionBuilder) constructedValue(object *objectGram, ctx instructio
 	objects := object.phrase.orderedObjects()
 	if len(objects) == 1 && (kind == valueMap || kind == valueList && sourceTypeObject(objects[0])) {
 		element, err := b.semantics.sourceType(objects[0])
+		result.RuntimeType.Element = &element
+		return result, err
+	}
+	for _, child := range objects {
+		value, err := b.objectValue(child, ctx)
 		if err != nil {
 			return nil, err
 		}
-		result.RuntimeType.Element = &element
-	} else {
-		for _, child := range objects {
-			value, err := b.objectValue(child, ctx)
-			if err != nil {
-				return nil, err
-			}
-			result.Elements = append(result.Elements, value)
-		}
+		result.Elements = append(result.Elements, value)
 	}
 	if kind == valueList || kind == valueMap || kind == valuePointer {
-		if result.RuntimeType.Element == nil {
-			result.RuntimeType.Element = &runtimeTypeRef{Kind: valueThing}
-			if len(result.Elements) > 0 {
-				element := result.Elements[0].RuntimeType
-				if element.Kind == valueInvalid {
-					element.Kind = result.Elements[0].Type
-				}
-				for _, child := range result.Elements[1:] {
-					childType := child.RuntimeType
-					if childType.Kind == valueInvalid {
-						childType.Kind = child.Type
-					}
-					if !childType.equal(element) {
-						element = runtimeTypeRef{Kind: valueThing}
-						break
-					}
-				}
-				result.RuntimeType.Element = &element
+		element := runtimeTypeRef{Kind: valueThing}
+		for i, child := range result.Elements {
+			childType := child.RuntimeType
+			if childType.Kind == valueInvalid {
+				childType.Kind = child.Type
 			}
+			if i > 0 && !element.equal(childType) {
+				element = runtimeTypeRef{Kind: valueThing}
+				break
+			}
+			element = childType
 		}
+		result.RuntimeType.Element = &element
 	}
 	switch kind {
 	case valueNull, valueMap:

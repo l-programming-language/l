@@ -88,6 +88,15 @@ func (sb *conditionGram) loadTyping(sType string) error {
 	return (grammarTyping{&sb.sType, &sb.gType, &sb.cType}).load(sType, familyCondition, grammarCaseInferred)
 }
 
+// A complete rule can contain CASE even after its caller selected an
+// explicit signature. Only unresolved cases need speculative matching.
+func inferCase(current string, choose func() error) error {
+	if current == "UNKNOWN" {
+		return choose()
+	}
+	return nil
+}
+
 func (sb *conditionGram) gramSwitch(term grammarTerm) error {
 	switch {
 	case term.Kind == termGrammar && term.Family == familyValue:
@@ -97,9 +106,7 @@ func (sb *conditionGram) gramSwitch(term grammarTerm) error {
 		}
 		sb.values = append(sb.values, vGram)
 	case term.Kind == termCase:
-		if sb.cType == "UNKNOWN" {
-			return sb.caseBuild()
-		}
+		return inferCase(sb.cType, sb.caseBuild)
 	default:
 		return lerrors.InvalidConfiguration.Errorf("%s", "Unhandled CONDITION Grammar Type: "+term.className())
 	}
@@ -229,13 +236,10 @@ func (sb *conditionalGram) gramSwitch(term grammarTerm) error {
 		return buildGrammarChildren(&sb.conditions, &sb.conjunctions, buildGrammarConditions, term, sb.getUnassociatedTokens(), sb.gram)
 
 	case term.Kind == termCase:
-		if sb.cType == "UNKNOWN" {
-			return sb.caseBuild()
-		}
+		return inferCase(sb.cType, sb.caseBuild)
 	default:
 		return lerrors.InvalidConfiguration.Errorf("%s", "Unhandled CONDITIONAL Grammar Type: "+term.className())
 	}
-	return nil
 }
 
 func (sb *conditionalGram) lexSwitch(term grammarTerm) error {
@@ -355,13 +359,10 @@ type valueGram struct{ nominalGram }
 func (sb *valueGram) gramSwitch(term grammarTerm) error {
 	switch {
 	case term.Kind == termCase:
-		if sb.cType == "UNKNOWN" {
-			return sb.caseBuild()
-		}
+		return inferCase(sb.cType, sb.caseBuild)
 	default:
 		return lerrors.InvalidConfiguration.Errorf("%s", "Unhandled VALUE Grammar Type: "+term.className())
 	}
-	return nil
 }
 
 func (sb *valueGram) lexSwitch(term grammarTerm) error {
@@ -401,33 +402,28 @@ func (sb *subjectGram) gramSwitch(term grammarTerm) error {
 	case term.Kind == termGrammar && term.Family == familyPhrase:
 		return sb.constructorPhrase(&sb.phrase, term, sb.getUnassociatedTokens(), false, false)
 	case term.Kind == termCase:
-		if sb.cType == "UNKNOWN" {
-			return sb.caseBuild()
-		}
+		return inferCase(sb.cType, sb.caseBuild)
 	default:
 		return lerrors.InvalidConfiguration.Errorf("%s", "Unhandled Subject Grammar Type: "+term.className())
 	}
-	return nil
 }
 
 func (sb *subjectGram) lexSwitch(term grammarTerm) error {
 	available := sb.getUnassociatedTokens()
-	if term.Kind == termLexical && term.POS == posAdjective {
+	if term.Kind == termLexical && term.POS == posAdjective && sb.cType == "definitive" {
 		// A definitive subject names a value. A bound descriptor immediately
 		// before the following phrase (or the end) is that reference, not a
 		// modifier with a missing noun. Keep its lexical identity on the token.
-		if sb.cType == "definitive" {
-			for i, tok := range available {
-				if tok.isPossessive() {
-					continue
-				}
-				if tok.getPOS(true) != "adjective" {
-					break
-				}
-				if tok.binding != nil && (i+1 == len(available) || available[i+1].getPOS(true) == "preposition" || available[i+1].getPOS(true) == "conjunction") {
-					available = available[:i]
-					break
-				}
+		for i, tok := range available {
+			if tok.isPossessive() {
+				continue
+			}
+			if tok.getPOS(true) != "adjective" {
+				break
+			}
+			if tok.binding != nil && (i+1 == len(available) || available[i+1].getPOS(true) == "preposition" || available[i+1].getPOS(true) == "conjunction") {
+				available = available[:i]
+				break
 			}
 		}
 	}
@@ -455,7 +451,7 @@ func (sb *subjectGram) buildProcess(casedStr string) error {
 }
 
 func (sb *subjectGram) caseBuild() error {
-	return selectGrammarCase(sb, inferredSignatureCases(sb.rule.Cases), (subjectGram).clone, (*subjectGram).buildProcess, (*subjectGram).getUnassociatedTokens, func(s *subjectGram, name string) { s.cType = name }, sb.tokens)
+	return selectGrammarCase(sb, withoutGrammarCase(sb.rule.Cases, "signature"), (subjectGram).clone, (*subjectGram).buildProcess, (*subjectGram).getUnassociatedTokens, func(s *subjectGram, name string) { s.cType = name }, sb.tokens)
 }
 
 func (sb *subjectGram) build() error {
@@ -514,13 +510,10 @@ func (sb *objectGram) gramSwitch(term grammarTerm) error {
 	case term.Kind == termGrammar && term.Family == familyPhrase:
 		return sb.constructorPhrase(&sb.phrase, term, sb.getUnassociatedTokens(), sb.name != nil, sb.coordinated)
 	case term.Kind == termCase:
-		if sb.cType == "UNKNOWN" {
-			return sb.caseBuild()
-		}
+		return inferCase(sb.cType, sb.caseBuild)
 	default:
 		return lerrors.InvalidConfiguration.Errorf("%s", "Unhandled Object Grammar Type: "+term.className())
 	}
-	return nil
 }
 
 func (sb *objectGram) lexSwitch(term grammarTerm) error {
@@ -600,13 +593,7 @@ func (phrase *phraseGram) orderedObjects() []*objectGram {
 	if phrase == nil {
 		return nil
 	}
-	if len(phrase.objects) > 0 {
-		return phrase.objects
-	}
-	if phrase.obj != nil {
-		return []*objectGram{phrase.obj}
-	}
-	return nil
+	return orderedObjects(phrase.obj, phrase.objects)
 }
 
 func (sb *phraseGram) subTypeSwitch() string {
@@ -653,64 +640,28 @@ func (sb *phraseGram) getUnassociatedTokens() []*token {
 func (sb *phraseGram) gramSwitch(term grammarTerm) error {
 	switch {
 	case term.Kind == termGrammar && term.Family == familyValue:
-		return buildGrammarChildren(&sb.values, &sb.conjunctions, buildGrammarValues, term, sb.getUnassociatedTokens(), sb.gram)
+		values, separators, err := nominalSequence(term, sb.getUnassociatedTokens(), sb.gram, initValueGram, false)
+		return collectChildren(nil, &sb.values, &sb.conjunctions, values, separators, err)
 	case term.Kind == termGrammar && term.Family == familySubject:
-		subjects, separators, err := grammarSequence(sb.getUnassociatedTokens(), term.Multiple, func(input []*token) (*subjectGram, []*token, error) {
-			if sb.gType == "phrase.signature" {
-				input = signatureTypePrefix(input)
-			}
-			subject, err := buildGrammarNode(initSubjectGram(term.Name, input, sb.gram))
-			if err != nil {
-				return nil, nil, err
-			}
-			return subject, subject.tokens, nil
-		})
-		if err != nil {
-			return err
-		}
-		sb.subjects = append(sb.subjects, subjects...)
-		if len(subjects) > 0 && sb.subject == nil {
-			sb.subject = subjects[0]
-		}
-		sb.conjunctions = append(sb.conjunctions, separators...)
-
+		subjects, separators, err := nominalSequence(term, sb.getUnassociatedTokens(), sb.gram, initSubjectGram, sb.gType == "phrase.signature")
+		return collectChildren(&sb.subject, &sb.subjects, &sb.conjunctions, subjects, separators, err)
 	case term.Kind == termGrammar && term.Family == familyObject:
-		var objects []*objectGram
-		var conjunctions []*token
-		var err error
 		if sb.gType == "phrase.signature" {
-			objects, conjunctions, err = grammarSequence(sb.getUnassociatedTokens(), term.Multiple, func(input []*token) (*objectGram, []*token, error) {
-				object, err := buildGrammarNode(initObjectGram(term.Name, signatureTypePrefix(input), sb.gram))
-				if err != nil {
-					return nil, nil, err
-				}
-				return object, object.tokens, nil
-			})
-		} else {
-			objects, conjunctions, err = buildBoundedGrammarObjects(term, sb.getUnassociatedTokens(), sb.gram, sb.objectLimit)
+			objects, separators, err := nominalSequence(term, sb.getUnassociatedTokens(), sb.gram, initObjectGram, true)
+			return collectChildren(&sb.obj, &sb.objects, &sb.conjunctions, objects, separators, err)
 		}
-		if err != nil {
-			return err
-		}
-		sb.objects = append(sb.objects, objects...)
-		if len(objects) > 0 && sb.obj == nil {
-			sb.obj = objects[0]
-		}
-		sb.conjunctions = append(sb.conjunctions, conjunctions...)
-
+		objects, separators, err := buildBoundedGrammarObjects(term, sb.getUnassociatedTokens(), sb.gram, sb.objectLimit)
+		return collectChildren(&sb.obj, &sb.objects, &sb.conjunctions, objects, separators, err)
 	case term.Kind == termGrammar && term.Family == familyPhrase:
 		return buildGrammarChild(&sb.phrase, initPhraseGram, term.Name, sb.getUnassociatedTokens(), sb.gram)
 	case term.Kind == termGrammar && term.Family == familyClause:
 		return buildGrammarChildren(&sb.clauses, &sb.conjunctions, buildGrammarClauses, term, sb.getUnassociatedTokens(), sb.gram)
 
 	case term.Kind == termCase:
-		if sb.cType == "UNKNOWN" {
-			return sb.caseBuild()
-		}
+		return inferCase(sb.cType, sb.caseBuild)
 	default:
 		return lerrors.InvalidConfiguration.Errorf("%s", "Unhandled Type: "+term.className())
 	}
-	return nil
 }
 
 func (sb *phraseGram) lexSwitch(term grammarTerm) error {
@@ -734,7 +685,7 @@ func (sb *phraseGram) buildProcess(casedStr string) error {
 }
 
 func (sb *phraseGram) caseBuild() error {
-	return selectGrammarCase(sb, inferredSignatureCases(sb.rule.Cases), (phraseGram).clone, (*phraseGram).buildProcess, (*phraseGram).getUnassociatedTokens, func(s *phraseGram, name string) { s.cType = name }, sb.tokens)
+	return selectGrammarCase(sb, withoutGrammarCase(sb.rule.Cases, "signature"), (phraseGram).clone, (*phraseGram).buildProcess, (*phraseGram).getUnassociatedTokens, func(s *phraseGram, name string) { s.cType = name }, sb.tokens)
 }
 
 func (sb *phraseGram) build() error {
@@ -780,13 +731,14 @@ func (clause *clauseGram) orderedObjects() []*objectGram {
 	if clause == nil {
 		return nil
 	}
-	if len(clause.objects) > 0 {
-		return clause.objects
+	return orderedObjects(clause.obj, clause.objects)
+}
+
+func orderedObjects(first *objectGram, objects []*objectGram) []*objectGram {
+	if len(objects) == 0 && first != nil {
+		return []*objectGram{first}
 	}
-	if clause.obj != nil {
-		return []*objectGram{clause.obj}
-	}
-	return nil
+	return objects
 }
 
 // loadTyping validates a contextual form against the selected lexical identity.
@@ -868,7 +820,8 @@ func (sb *clauseGram) gramSwitch(term grammarTerm) error {
 		if !slices.ContainsFunc(input, func(tok *token) bool {
 			return tok.hasRole("adjective", "initialization") || tok.binding != nil && tok.binding.Form == "objective" && tok.binding.Record.isFunction()
 		}) {
-			return buildGrammarChildren(&sb.values, &sb.conjunctions, buildGrammarValues, term, input, sb.gram)
+			values, separators, err := nominalSequence(term, input, sb.gram, initValueGram, false)
+			return collectChildren(nil, &sb.values, &sb.conjunctions, values, separators, err)
 		}
 		term.Name = familyObject.String()
 		objects, conjunctions, err := buildBoundedGrammarObjects(term, input, sb.gram, grammarArity{})
@@ -898,16 +851,8 @@ func (sb *clauseGram) gramSwitch(term grammarTerm) error {
 				return err
 			}
 		}
-		objects, conjunctions, err := buildBoundedGrammarObjects(term, sb.getUnassociatedTokens(), sb.gram, limit)
-		if err != nil {
-			return err
-		}
-		sb.objects = append(sb.objects, objects...)
-		if len(objects) > 0 && sb.obj == nil {
-			sb.obj = objects[0]
-		}
-		sb.conjunctions = append(sb.conjunctions, conjunctions...)
-
+		objects, separators, err := buildBoundedGrammarObjects(term, sb.getUnassociatedTokens(), sb.gram, limit)
+		return collectChildren(&sb.obj, &sb.objects, &sb.conjunctions, objects, separators, err)
 	case term.Kind == termGrammar && term.Family == familyPhrase:
 		phrase, err := buildGrammarNode(initPhraseGram(term.Name, sb.getUnassociatedTokens(), sb.gram))
 		if err != nil {
@@ -917,17 +862,15 @@ func (sb *clauseGram) gramSwitch(term grammarTerm) error {
 			sb.phrase = phrase
 		}
 		sb.phrases = append(sb.phrases, phrase)
+		return nil
 	case term.Kind == termGrammar && term.Family == familyClause:
 		return buildGrammarChildren(&sb.clauses, &sb.conjunctions, buildGrammarClauses, term, sb.getUnassociatedTokens(), sb.gram)
 
 	case term.Kind == termCase:
-		if sb.cType == "UNKNOWN" {
-			return sb.caseBuild()
-		}
+		return inferCase(sb.cType, sb.caseBuild)
 	default:
 		return lerrors.InvalidConfiguration.Errorf("%s", "Unhandled CLAUSE Type: "+term.className())
 	}
-	return nil
 }
 
 func (sb *clauseGram) lexSwitch(term grammarTerm) error {
@@ -1096,7 +1039,6 @@ type statementGram struct {
 	gType        string
 	rule         *grammeme
 	tokens       []*token
-	nativeNames  []*valueGram
 	subject      *subjectGram
 	predicate    *predicateGram // because statement case is always a predicateGram
 	clauses      []*clauseGram
@@ -1120,7 +1062,7 @@ func (sg *statementGram) statementCases() (string, string) {
 		if head == nil {
 			return "assign", "assign"
 		}
-		if b := head.binding; b != nil && b.Record.isFunction() && (b.Form == "root" || b.Form == "objective") {
+		if b := head.binding; b != nil && (b.Record.isFunction() || b.Record.function != nil) && (b.Form == "root" || b.Form == "objective") {
 			if head.grammaticalForm("passive") != nil {
 				return "assign", "generic"
 			}

@@ -16,15 +16,13 @@ func composeNativeAML(expression string, span SourceSpan, arguments map[string]D
 	return template.Instantiate(arguments)
 }
 
-// bindDefinitionResult stages an expression exactly once. Explicit source
+// bindResult stages an expression exactly once. Explicit source
 // results retain their ordered prerequisites and are rebound by reference.
-func bindDefinitionResult(name, value DefinitionArgument) (DefinitionInstance, error) {
-	span := value.source
-	original := value.Definition
-	if original != nil {
-		span = original.Span
+func (instance DefinitionInstance) bindResult(name DefinitionArgument) (DefinitionInstance, error) {
+	if err := instance.checkOperand(); err != nil {
+		return DefinitionInstance{}, err
 	}
-	value, before := value.boundResult()
+	value, before := (DefinitionArgument{Kind: definitionArgDefinition.String(), Definition: &instance}).boundResult()
 	name.callable, name.indirect = value.callable, value.hasCallable()
 	expression := "OB{|Key: ~<@Name|Label@>~, Value: ~<@Value@>~|}"
 	if value.Definition != nil {
@@ -34,15 +32,14 @@ func bindDefinitionResult(name, value DefinitionArgument) (DefinitionInstance, e
 		}
 		expression = form + "{|Key: ~<@Name|Label@>~|}^(<@Value@>)"
 	}
-	result, err := composeNativeAML(expression, span, map[string]DefinitionArgument{"Name": name, "Value": value})
+	result, err := composeNativeAML(expression, instance.Span, map[string]DefinitionArgument{"Name": name, "Value": value})
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
 	result.before = append(before, result.before...)
 	result.result = &name
-	if original != nil {
-		result.Bindings = append(append([]DefinitionBinding(nil), original.Bindings...), result.Bindings...)
-	}
+	result.call = instance.call
+	result.Bindings = append(append([]DefinitionBinding(nil), instance.Bindings...), result.Bindings...)
 	return result, nil
 }
 

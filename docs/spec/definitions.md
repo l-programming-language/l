@@ -86,7 +86,7 @@ A body may be one expression, a JSON string array representing a word, or an arr
 
 Native Thing slots accept Text, Number, Truth and Null without converting them to strings. Core Log requires Text for its single output call. Preserve explicit [value ownership](values.md#conversion-and-aliasing-boundaries); a generic slot does not provide removed runtime values.
 
-These frontend roles use existing AML fields. Nested results bind once in operand order. Composition slots preserve definition identity and dependencies. Native pointers retain their types.
+Nested results bind once in operand order. An explicit intermediate label cannot shadow an input or a previous result. Grouping a glyph preserves its slot checks. Composition slots retain identity and dependencies, and native pointers retain their types.
 
 A Callable template has exactly two slots. Callable supplies the named KY `Key`, followed by terminal Atoms in `Inputs`. Roles determine the pair even through inherited headers. Supply one atom per input, including an empty list for zero inputs. Text, untyped targets and stored references without invocation permission cannot authorize a call. See the [native example](../guide/native-definitions.md#apply-a-selected-native-function).
 

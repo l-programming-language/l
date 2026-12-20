@@ -182,7 +182,7 @@ func (c *Compilation) constructObjectMode(obj *objectGram, active map[*descripto
 		node.Arguments = append(node.Arguments, constructorOperands(obj)...)
 		return node, nil
 	}
-	if err := c.constructRelationsMode(node, obj.phrase, active, mode); err != nil {
+	if err := c.constructRelations(node, obj.phrase, active); err != nil {
 		return nil, err
 	}
 	if obj.clause != nil {
@@ -230,7 +230,30 @@ func (c *Compilation) applyDescriptor(node *constructionNode, descriptor *descri
 	return matched, nil
 }
 
-func (c *Compilation) constructRelationsMode(node *constructionNode, phrase *phraseGram, active map[*descriptorRule]bool, mode constructionMode) error {
+// Only inputs have labels. Keep the entire type expression until checked.
+type signatureItem struct {
+	name *token
+	typ  *objectGram
+}
+
+func (p *phraseGram) signatureItems() ([]signatureItem, error) {
+	if p == nil {
+		return nil, nil
+	}
+	var items []signatureItem
+	for _, input := range p.subjects {
+		if input.phrase == nil || input.phrase.obj == nil {
+			return nil, lerrors.InvalidInput.Errorf("Function input requires a type")
+		}
+		items = append(items, signatureItem{input.noun, input.phrase.obj})
+	}
+	for _, output := range p.orderedObjects() {
+		items = append(items, signatureItem{nil, output})
+	}
+	return items, nil
+}
+
+func (c *Compilation) constructRelations(node *constructionNode, phrase *phraseGram, active map[*descriptorRule]bool) error {
 	if phrase == nil {
 		return nil
 	}
@@ -239,48 +262,18 @@ func (c *Compilation) constructRelationsMode(node *constructionNode, phrase *phr
 			node.InputsDefined = node.InputsDefined || marker.hasRole("noun", "functional.inflective")
 			node.OutputsDefined = node.OutputsDefined || marker.hasRole("noun", "functional.deflective")
 		}
-		for _, input := range phrase.subjects {
-			if input.phrase == nil || input.phrase.obj == nil {
-				return lerrors.InvalidInput.Errorf("Function input requires a type")
-			}
-			typ, dependency, err := c.nativeSignatureType(input.phrase.obj.noun)
-			if err != nil {
+		items, err := phrase.signatureItems()
+		if err != nil {
+			return err
+		}
+		for _, item := range items {
+			if err := c.addNativeParameter(node, item.name, item.typ, true); err != nil {
 				return err
 			}
-			if typ == "" {
-				return lerrors.TypeMismatch.Errorf("native Function requires native type atoms")
-			}
-			name := unquoteImportWord(input.noun.rawBytes)
-			if !validDefinitionNativeName(name) {
-				return lerrors.InvalidInput.Errorf("invalid Function parameter %s", name)
-			}
-			node.Inputs = append(node.Inputs, DefinitionProperty{Key: name, Type: typ})
-			if dependency != nil {
-				node.Dependencies = append(node.Dependencies, *dependency)
-			}
-			node.InputTokens = append(node.InputTokens, input.noun)
 		}
-		for _, output := range phrase.orderedObjects() {
-			typ, dependency, err := c.nativeSignatureType(output.noun)
-			if err != nil {
-				return err
-			}
-			if typ == "" {
-				return lerrors.TypeMismatch.Errorf("native Function requires native type atoms")
-			}
-			node.Outputs = append(node.Outputs, typ)
-			if dependency != nil {
-				node.Dependencies = append(node.Dependencies, *dependency)
-			}
-		}
-		return c.constructRelationsMode(node, phrase.phrase, active, mode)
+		return c.constructRelations(node, phrase.phrase, active)
 	}
-	association := false
-	for _, prep := range phrase.prepositions {
-		if prep.hasRole("preposition", "consignment.associative") {
-			association = true
-		}
-	}
+	association := slices.ContainsFunc(phrase.prepositions, func(t *token) bool { return t.hasRole("preposition", "consignment.associative") })
 	for _, obj := range phrase.orderedObjects() {
 		if obj.noun == nil {
 			return lerrors.Internal.Errorf("constructor relation has no object")
@@ -293,7 +286,7 @@ func (c *Compilation) constructRelationsMode(node *constructionNode, phrase *phr
 		}
 		node.Arguments = append(node.Arguments, obj)
 		if association {
-			child, err := c.constructObjectMode(obj, active, mode)
+			child, err := c.constructObject(obj, active)
 			if err != nil {
 				return err
 			}
@@ -303,13 +296,13 @@ func (c *Compilation) constructRelationsMode(node *constructionNode, phrase *phr
 			// Nested operands belong to their own constructor. Existing topology
 			// descriptors still expose their signature relations to this owner.
 			count := len(node.Arguments)
-			if err := c.constructRelationsMode(node, obj.phrase, active, mode); err != nil {
+			if err := c.constructRelations(node, obj.phrase, active); err != nil {
 				return err
 			}
 			node.Arguments = node.Arguments[:count]
 		}
 	}
-	return c.constructRelationsMode(node, phrase.phrase, active, mode)
+	return c.constructRelations(node, phrase.phrase, active)
 }
 
 func (c *Compilation) nativeSignatureType(tok *token) (string, *DefinitionInstance, error) {
@@ -321,17 +314,11 @@ func (c *Compilation) nativeSignatureType(tok *token) (string, *DefinitionInstan
 		return "", nil, nil
 	}
 	argument, err := argumentFromToken(tok)
-	if err != nil {
+	if err != nil || argument.Kind != definitionArgText.String() {
 		return "", nil, err
-	}
-	if argument.Kind != definitionArgText.String() {
-		return "", nil, nil
 	}
 	typed, err := argument.nativeType()
-	if err != nil {
-		return "", nil, err
-	}
-	return typed.typeAtom, nil, nil
+	return typed.typeAtom, nil, err
 }
 
 // bindConstructorSignature reads native signature atoms authored in a compile-time
@@ -346,7 +333,7 @@ func (c *Compilation) bindConstructorSignature(node *constructionNode, object *o
 		return lerrors.InvalidInput.Errorf("function signature is supplied more than once")
 	}
 	*defined = true
-	if object.article != nil && object.article.hasRole("article", "none") {
+	if object.article.hasRole("article", "none") {
 		if object.phrase != nil {
 			return lerrors.InvalidInput.Errorf("absent function signature has values")
 		}
@@ -364,42 +351,55 @@ func (c *Compilation) bindConstructorSignature(node *constructionNode, object *o
 			}
 			continue
 		}
-		typeObject := item
+		var name *token
 		if input {
 			if item.cType != "declarative" || item.phrase == nil || len(item.phrase.orderedObjects()) != 1 {
 				return lerrors.Unsupported.Errorf("nonempty function input signature requires explicit property values")
 			}
-			typeObject = item.phrase.orderedObjects()[0]
+			name, item = item.noun, item.phrase.orderedObjects()[0]
 		}
-		typ, dependency, err := c.nativeSignatureType(typeObject.noun)
-		if err != nil {
+		if err := c.addNativeParameter(node, name, item, false); err != nil {
 			return err
 		}
-		if typ == "" {
-			kind := "output"
-			if input {
-				kind = "input"
-			}
-			return lerrors.Unsupported.Errorf("nonempty function %s signature requires explicit property values", kind)
+	}
+	return nil
+}
+
+// Both signature grammars share the same native types and dependency order.
+// Inputs carry a binding, outputs only their type.
+func (c *Compilation) addNativeParameter(node *constructionNode, name *token, item *objectGram, direct bool) error {
+	if err := item.checkScalar(); err != nil {
+		return err
+	}
+	typ, dependency, err := c.nativeSignatureType(item.noun)
+	if err != nil {
+		return err
+	}
+	if typ == "" {
+		if direct {
+			return lerrors.TypeMismatch.Errorf("native Function requires native type atoms")
 		}
-		if dependency != nil {
-			node.Dependencies = append(node.Dependencies, *dependency)
+		kind := "output"
+		if name != nil {
+			kind = "input"
 		}
-		if input {
-			name := unquoteImportWord(item.noun.rawBytes)
-			if !validDefinitionNativeName(name) {
-				return lerrors.InvalidInput.Errorf("invalid function input name %q", name)
-			}
-			for _, prior := range node.Inputs {
-				if prior.Key == name {
-					return lerrors.DuplicateDeclaration.Errorf("duplicate function input %s", name)
-				}
-			}
-			node.Inputs = append(node.Inputs, DefinitionProperty{Key: name, Type: typ})
-			node.InputTokens = append(node.InputTokens, item.noun)
-		} else {
-			node.Outputs = append(node.Outputs, typ)
+		return lerrors.Unsupported.Errorf("nonempty function %s signature requires explicit property values", kind)
+	}
+	if name == nil {
+		node.Outputs = append(node.Outputs, typ)
+	} else {
+		key := unquoteImportWord(name.rawBytes)
+		if !validDefinitionNativeName(key) {
+			return lerrors.InvalidInput.Errorf("invalid function input name %q", key)
 		}
+		if slices.ContainsFunc(node.Inputs, func(prior DefinitionProperty) bool { return prior.Key == key }) {
+			return lerrors.DuplicateDeclaration.Errorf("duplicate function input %s", key)
+		}
+		node.Inputs = append(node.Inputs, DefinitionProperty{Key: key, Type: typ})
+		node.InputTokens = append(node.InputTokens, name)
+	}
+	if dependency != nil {
+		node.Dependencies = append(node.Dependencies, *dependency)
 	}
 	return nil
 }

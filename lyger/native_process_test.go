@@ -21,12 +21,15 @@ func typedProcessSource(nativeType, signature, body string) string {
 
 func TestTypedProcessInputComposition(t *testing.T) {
 	source := typedProcessSource("String", "Inputs of \"payload\" as `String`", "Returning Payload")
-	c := compileDefinitionSource(t, source, "typed-process.l")
-	generated := generatedDefinitionSource(t, c, "Exercise")
-	if !strings.Contains(generated, ": String;") {
-		t.Fatalf("Process input annotation disappeared: %s", generated)
+	for _, body := range []string{"(<@Body@>)", "<@Body@>", "((<@Body@>))", "(((<@Body|Syllable@>)))"} {
+		t.Run(body, func(t *testing.T) {
+			c := compileDefinitionSource(t, strings.ReplaceAll(source, "(<@Body@>)", body), "typed-process.l")
+			if generated := generatedDefinitionSource(t, c, "Exercise"); !strings.Contains(generated, ": String;") {
+				t.Fatalf("Process input annotation disappeared: %s", generated)
+			}
+			testNativeDefinitionLibrary(t, c, "Exercise", "typed_process", `pub fn fallback()->String{String::new()}#[path="src/typed_process.rs"]mod generated;fn main(){assert_eq!(generated::exercise(Some(String::from("selected"))),"selected");assert_eq!(generated::exercise(None),"");}`)
+		})
 	}
-	testNativeDefinitionLibrary(t, c, "Exercise", "typed_process", `pub fn fallback()->String{String::new()}#[path="src/typed_process.rs"]mod generated;fn main(){assert_eq!(generated::exercise(Some(String::from("selected"))),"selected");assert_eq!(generated::exercise(None),"");}`)
 }
 
 func TestTypedProcessInputMovesOnlySelectedPayload(t *testing.T) {

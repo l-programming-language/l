@@ -34,12 +34,21 @@ func TestNestedDefinitionOperands(t *testing.T) {
 
 func TestNestedExplicitNames(t *testing.T) {
 	const echo = "    Publicly create \"Echo|-es|-ed|-ing|-er\" as a Generic `echo` Function with Inputs of \"Value\" as `f64` and Outputs of `f64`.\nReturn Value.\n"
-	for _, name := range []string{"__l_nested_0", "echo"} {
+	const header = "    Publicly create \"Exercise|-s|-d|--ing|--er\" as a Generic `exercise` Function with Inputs of \"value\" as `f64` and Outputs of `f64` and `f64`.\n"
+	for _, name := range []string{"__l_nested_0", "echo", "value", "r#value"} {
 		t.Run(name, func(t *testing.T) {
-			source := echo + exerciseHeader + "Echo 1 as \"First\".\nEcho a New `" + name + "` Echoer of 2 as \"Second\".\nReturn First.\n"
-			testNativeDefinitionLibrary(t, compileDefinitionSource(t, source, "named.l"), "Exercise", "named", `#[path="src/named.rs"]mod generated;fn main(){assert_eq!(generated::exercise(),1.0);}`)
+			source := echo + "\n" + header + "Echo 1 as \"First\".\nEcho a New `" + name + "` Echoer of 2 as \"Second\".\nReturn First and Value.\n"
+			testNativeDefinitionLibrary(t, compileDefinitionSource(t, source, "named.l"), "Exercise", "named", `#[path="src/named.rs"]mod generated;fn main(){assert_eq!(generated::exercise(42.0),(1.0,42.0));}`)
 		})
 	}
+}
+
+func TestNamedActorResults(t *testing.T) {
+	source := identityFunction + functionSource("Select|-s|-ed|-ing|-or", "", "Echo", "Return Echo.") +
+		functionSource("Apply|--ies|--ied|-ing|--ier", `"Replay|-s|-ed|-ing|-er" as Echo and "Message" as Text`, "Text", "Return a New Replayer of Message.") +
+		functionSource("Exercise|-s|-d|--ing|--er", `"Value" as Text`, "Text",
+			"Echo a New `unique` Echoer of Value as \"Other\".\nReturn a New Applier of a New `nested` Selector and Other.")
+	testNativeDefinitionLibrary(t, compileDefinitionSource(t, source, "typed.l"), "Exercise", "typed", `#[path="src/typed.rs"]mod generated;fn main(){let text=String::from("value");assert_eq!(generated::exercise(&text).as_ptr(),text.as_ptr());}`)
 }
 
 func TestDefinitionChildAndSiblingGrouping(t *testing.T) {

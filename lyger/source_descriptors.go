@@ -1,7 +1,8 @@
 package Lyger
 
 import (
-	"strings"
+	"maps"
+	"slices"
 
 	"github.com/l-programming-language/l/lerrors"
 )
@@ -401,11 +402,7 @@ func (c *Compilation) inheritedHeader(objects []*objectGram, owner string, named
 // An exact forwarding template acquires a value role only from a checked
 // consuming parameter. Unrelated structural/body slots remain structural.
 func (c *Compilation) wrapperValueRoles(node *constructionNode, header *definitionHeader, selected int) error {
-	forwarding := false
-	for _, parameter := range header.parameters {
-		forwarding = forwarding || parameter.Forward
-	}
-	if !forwarding {
+	if !slices.ContainsFunc(header.parameters, func(p definitionParameter) bool { return p.Forward }) {
 		return nil
 	}
 	for _, rule := range node.Wrappers[:selected] {
@@ -446,25 +443,26 @@ func (c *Compilation) wrapperValueRoles(node *constructionNode, header *definiti
 // every wrapper share these checked references and the outer prerequisites.
 func (c *Compilation) bindWrapperOperands(header definitionHeader, values []DefinitionArgument, local map[string]DefinitionArgument) ([]DefinitionArgument, map[string]DefinitionArgument, []DefinitionInstance, error) {
 	bound := make(map[string]DefinitionArgument, len(local))
-	for key, argument := range local {
-		bound[key] = argument
-	}
-	values = append([]DefinitionArgument(nil), values...)
+	maps.Copy(bound, local)
 	named := len(values) == 0
 	if named {
 		values = make([]DefinitionArgument, len(header.parameters))
-		for index, parameter := range header.parameters {
-			argument, _, err := namedDefinitionArgument(parameter.Name, bound, nil)
-			if err != nil {
-				return nil, nil, nil, err
-			}
-			values[index] = argument
-		}
+	} else {
+		values = slices.Clone(values)
 	}
 	var before []DefinitionInstance
 	for index, parameter := range header.parameters {
 		if index >= len(values) {
 			break
+		}
+		var key string
+		if named {
+			var err error
+			key, err = definitionArgumentKey(parameter.Name, local, nil)
+			if err != nil {
+				return nil, nil, nil, err
+			}
+			values[index] = local[key]
 		}
 		if parameter.Value {
 			argument, err := c.atomArgument(values[index])
@@ -475,12 +473,8 @@ func (c *Compilation) bindWrapperOperands(header definitionHeader, values []Defi
 			values[index], steps = argument.boundResult()
 			before = append(before, steps...)
 		}
-		if named {
-			for key := range bound {
-				if strings.EqualFold(key, parameter.Name) {
-					bound[key] = values[index]
-				}
-			}
+		if key != "" {
+			bound[key] = values[index]
 		}
 	}
 	return values, bound, before, nil

@@ -2,7 +2,6 @@ package Lyger
 
 import (
 	"slices"
-	"strings"
 
 	"github.com/l-programming-language/l/lerrors"
 )
@@ -122,36 +121,17 @@ func (t *DefinitionTemplate) returns(bindings map[string]DefinitionArgument, seq
 	if sequence != nil {
 		return slices.ContainsFunc(sequence, func(step DefinitionInstance) bool { return step.returns })
 	}
-	parts := t.parts
-	if len(parts) < 3 {
-		return false
-	}
-	childReturns := func(slot *DefinitionSlot) bool {
-		if slot == nil {
-			return false
-		}
-		d := bindings[slot.Name].Definition
+	childReturns := func(name string) bool {
+		d := bindings[name].Definition
 		return d != nil && d.returns
 	}
 	if slot := t.identitySlot(); slot != nil {
-		return childReturns(slot)
+		return childReturns(slot.Name)
 	}
-	head := strings.TrimSpace(parts[0].text)
-	if strings.HasPrefix(head, "E{|") && strings.HasSuffix(parts[len(parts)-3].text, "|}*(") && parts[len(parts)-1].text == ")" {
-		return childReturns(parts[len(parts)-2].slot)
-	}
-	if !strings.HasPrefix(head, "BOG^GI{|") || !strings.Contains(head, "Key:") {
-		return false
-	}
-	for i, part := range parts {
-		if strings.HasSuffix(part.text, "|}^(") {
-			for i++; i+1 < len(parts); i += 2 {
-				if !childReturns(parts[i].slot) || parts[i+1].text != "*" && parts[i+1].text != ")" {
-					return false
-				}
-			}
-			return i == len(parts) && parts[i-1].text == ")"
+	for _, name := range t.branches {
+		if !childReturns(name) {
+			return false
 		}
 	}
-	return false
+	return len(t.branches) > 0
 }

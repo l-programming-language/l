@@ -69,9 +69,16 @@ func buildGrammarChild[T interface{ build() error }](destination *T, initialize 
 }
 
 // Repeated children and their separators share one successful parse boundary.
-func buildGrammarChildren[T any](destination *[]T, separators *[]*token, parse func(grammarTerm, []*token, *grammar) ([]T, []*token, error), term grammarTerm, tokens []*token, gram *grammar) error {
+func buildGrammarChildren[T any](destination *[]*T, separators *[]*token, parse func(grammarTerm, []*token, *grammar) ([]*T, []*token, error), term grammarTerm, tokens []*token, gram *grammar) error {
 	children, conjunctions, err := parse(term, tokens, gram)
+	return collectChildren(nil, destination, separators, children, conjunctions, err)
+}
+
+func collectChildren[T any](first **T, destination *[]*T, separators *[]*token, children []*T, conjunctions []*token, err error) error {
 	if err == nil {
+		if first != nil && *first == nil && len(children) > 0 {
+			*first = children[0]
+		}
 		*destination = append(*destination, children...)
 		*separators = append(*separators, conjunctions...)
 	}
@@ -406,12 +413,25 @@ func buildGrammarClauses(term grammarTerm, tokens []*token, gram *grammar) ([]*c
 	return clauses, separators, nil
 }
 
-func buildGrammarValues(term grammarTerm, tokens []*token, gram *grammar) ([]*valueGram, []*token, error) {
-	return grammarSequence(tokens, term.Multiple, func(input []*token) (*valueGram, []*token, error) {
-		value, err := buildGrammarNode(initValueGram(term.Name, input, gram))
-		if err != nil {
-			return nil, nil, err
+// A signature owns its ordered items. Type phrases cannot consume the next
+// parameter, result or directive body.
+func nominalSequence[T interface {
+	build() error
+	matchedTokens() []*token
+}](term grammarTerm, tokens []*token, gram *grammar, init func(string, []*token, *grammar) (T, error), signature bool) ([]T, []*token, error) {
+	return grammarSequence(tokens, term.Multiple, func(input []*token) (T, []*token, error) {
+		if signature {
+			for i, tok := range input {
+				if i > 0 && (tok.hasRole("conjunction", "mutual") || tok.hasRole("preposition", "conjoinment.directive")) {
+					input = input[:i]
+					break
+				}
+			}
 		}
-		return value, value.tokens, nil
+		child, err := buildGrammarNode(init(term.Name, input, gram))
+		if err != nil {
+			return child, nil, err
+		}
+		return child, child.matchedTokens(), nil
 	})
 }

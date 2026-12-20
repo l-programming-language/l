@@ -14,6 +14,7 @@ type Compilation struct {
 	contractRecorder       *contractRecorder
 	definitionTemporary    int
 	definitionReserved     map[string]bool
+	definitionUsed         map[string]bool
 	definitionFunctions    []*sourceFunction
 	definitionDescriptors  map[*descriptorRule]bool
 	definitionReturn       sourceReturnContext

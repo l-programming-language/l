@@ -20,6 +20,8 @@ import (
 	Lyger "github.com/l-programming-language/l/lyger"
 )
 
+const checkFlag = "    Publicly create \"Check|-s|-ed|-ing|-er\" as a New Function with Inputs of \"Flag\" as Truth and No Outputs.\n"
+
 func TestCoreHelloWorld(t *testing.T) {
 	greet, err := os.ReadFile("../../demo/greet/main.l")
 	if err != nil {
@@ -97,6 +99,9 @@ Demo Compares Echo as "Left" and "Right".
 Demo Prints Left and then Prints Right.
 `, "once\ndone\ndone\ndone\ndone\nfirst\nsecond\n"},
 		{"pronoun", greeting + "Create \"Demo\" as a New Basic App.\nIt Greets `hello`.\n", "hello\n"},
+		{"negation", checkFlag + "If not Flag, Print `not`.\nIf Flag is No true, Print `no`.\n\n" +
+			"Create \"Demo\" as a New Basic App.\nDefine \"Data\" as true.\nDefine \"Copy\" as Data.\n" +
+			"Demo Checks Copy.\nDemo Prints `then`.\nDemo Checks false.\n", "then\nnot\nno\n"},
 		{"forward", fetch + `Create "Report|-s|-ed|-ing|-er" for Printing any Text.
 Create "Demo" as a New Basic App.
 Demo Reports a New Fetcher.
@@ -205,12 +210,20 @@ func assertCoreBundle(t *testing.T, generated *generatedProgram) {
 }
 
 func TestCoreHelloWorldRejectsRuntimeEffects(t *testing.T) {
+	const greet = "\n    Publicly create \"Greet|-s|-ed|-ing|-er\" as a New Function with No Inputs and No Outputs.\nPrint `hidden`.\n\n"
 	for _, action := range []string{
 		"Build Hello.", "Run Hello.", "Stop Hello.", "Await Hello.", "Start Hello.", "Execute Hello.",
 		"No Hello Prints `hidden`.", "No It Prints `hidden`.",
+		"Hello from Hello's Error Prints `hidden`.", "It from Hello's Output Prints `hidden`.",
+		greet + "No Hello Greets.", greet + "Use Hello as \"Other\".\nIt from Hello's Output Greets.",
+		"Define \"Data\" as 7.\nDefine \"Copy\" as Data from Hello's Output.",
+		"Define \"Data\" as 7.\n\"Copy\" is No Data.",
+		"Define \"Copy\" as No 7.", "Define \"Copy\" as No true.",
+		"Define \"Flag\" as true.\nDefine \"Copy\" as No Flag from Hello's Error.",
+		"Define \"Other\" as No Hello from Hello's Error.\nOther Prints `hidden`.",
+		"\n" + checkFlag + "If No Flag, Print `hidden`.\n\nHello Checks true.",
 		"Define \"Message\" as `hello`.\nDefine \"Name\" as No Message from Hello's Output.\nHello Prints Name.",
 		"Define \"Message\" as `hello`.\nDefine \"Name\" as Message from Hello's Error.\nHello Prints Name.",
-		"\n    Publicly create \"Greet|-s|-ed|-ing|-er\" as a New Function with No Inputs and No Outputs.\nPrint `hidden`.\n\nNo Hello Greets.",
 		"Hello Prints a New Text from Hello's Output.", "Hello Prints a New Text of Hello's Output.",
 		"Hello Prints Text from Hello's Output.", "Hello Prints No Text.", "Hello Prints No `hidden`.",
 		"Hello Not Prints `hidden`.", "Hello is Not Printed `hidden`.", "Hello Less Prints `hidden`.",

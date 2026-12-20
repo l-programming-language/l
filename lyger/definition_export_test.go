@@ -13,6 +13,10 @@ func TestDictionaryLibraryOwnsDeclarationDependencies(t *testing.T) {
 		"    Publicly create \"Echo|-es|-ed|-ing|-er\" as a Generic Function with Inputs of \"value\" as `f64` and Outputs of `f64`.\nReturn Value.\n\n" +
 		"    Publicly create Words's \"Supply|--ies|--ied|-ing|--ier\" as a Generic Function with No Inputs and Outputs of `f64`.\nCreate \"Result\" as a New Echoer of 2.\nReturn Result.\n\n" +
 		"    Publicly create \"Ignore|-s|-d|--ing|-r\" as a Generic `unused` Function with No Inputs and Outputs of `f64`.\nReturn 3.\n"
+	bad := compileDefinitionSource(t, strings.Replace(source, "Return 3.", "If true, Return 3.", 1), "unused.l")
+	if aml, err := bad.ComposeLibrary("Words", "runtime"); err == nil || !strings.Contains(err.Error(), "does not return") || aml != nil {
+		t.Fatalf("partial return in unused Function: %v, %s", err, aml)
+	}
 	c := compileDefinitionSource(t, source, "library.l")
 	aml, err := c.ComposeLibrary("Words", "runtime")
 	if err != nil {

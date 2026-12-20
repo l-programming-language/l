@@ -114,13 +114,18 @@ func TestInvokeCannotBeExported(t *testing.T) {
 }
 
 func TestCheckedFunctionTarget(t *testing.T) {
+	parseTestDefinition(t, "(KY){|Key: ~(<@Callee|Callable@>)~, Inputs: ~&[ <@Args|Atoms@> ]&~|}")
 	const declarations = nativeFamilyFunction + "Use Reader as \"Task|-s|-like|-ing\".\n" +
 		"Define \"Forward|-s|-ed|-ing|-er\" to `<DEF><@Value@><DEF>`.\n" +
 		"Define \"Hold|-s|----eld|-ing|-er\" to `<DEF>OB{|Key: ~<@Name|Label@>~, Value: ~<@Value@>~|}<DEF>`.\n"
 	const stored = "Create \"Stored\" as a New Holder of Task.\n"
 	const spaced = "Define \"Keep|-s|----ept|-ing|-er\" to `<DEF>OB{|Key : ~<@Name|Label@>~, Value: ~<@Value@>~|}<DEF>`.\n"
 	const copies = "Create \"Forwarded\" as a New Forwarder of Task.\nCreate \"Spaced\" as a New Keeper of Task.\n"
-	for _, key := range []string{"KY{|Key: ~(<@Value@>)~", "KY{|Key : ~<@Value@>~", "KY{|Key: ~<@Value|Atoms@>~", "KY{|Key: ~(/* mark, call */ <@Value@>)~", "KYC{|Key: ~(<@Value@>)~"} {
+	for _, key := range []string{
+		"KY{|Key: ~(<@Value@>)~", "KY{|Key : ~<@Value@>~", "KY{|Key: ~<@Value|Atoms@>~",
+		"KY{|Key: ~(/* mark, call */ <@Value@>)~", "KYC{|Key: ~(<@Value@>)~",
+		"(KY){|Key: ~(<@Value@>)~", "K(Y){|Key: ~(<@Value@>)~", "(KYC){|Key: ~(<@Value@>)~",
+	} {
 		for _, target := range []string{"Task", "Read", "a New Forwarder of Task", "Stored", "Forwarded", "Spaced"} {
 			source := declarations + spaced + "Define \"Relay|-s|-ed|-ing|-er\" to `<DEF>" + key + "|}<DEF>`.\n" + exerciseHeader + stored + copies + "Return a New Relayer of " + target + ".\n"
 			c := compileDefinitionSource(t, source, "unchecked.l")
@@ -130,6 +135,11 @@ func TestCheckedFunctionTarget(t *testing.T) {
 		}
 	}
 	for _, storage := range []string{
+		`["OB{|Key: ~<@Name|Label@>~, Value: ~<@Value@>~|}"]`,
+		"W^OB{|Key: ~<@Name|Label@>~, Value: ~<@Value@>~|}",
+		"(OB){|Key: ~<@Name|Label@>~, Value: ~<@Value@>~|}",
+		"O(B){|Key: ~<@Name|Label@>~, Value: ~<@Value@>~|}",
+		"(DOB){|Key: ~<@Name|Label@>~|}^E{|Statement: ~<@Value@>~|}",
 		"OB{|Keys: ~&[<@Name|Label@>]&~, Values: ~&[<@Value@>]&~|}",
 		"DOB{|Key: ~<@Name|Label@>~|}^E{|Statement: ~<@Value@>~|}",
 		"OB{|Key: ~<@Name|Label@>~, Values: ~&[<@Value@>]&~|}",

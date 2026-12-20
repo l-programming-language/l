@@ -38,14 +38,12 @@ func (c *Compilation) processTemplate(object *objectGram) (bool, error) {
 // nothing about whether the body runs or returns from its caller.
 func ownsProcessDefinitionBody(template *DefinitionTemplate) bool {
 	return template != nil && len(template.Slots) == 1 && template.Slots[0].Type == "Syllables" &&
-		len(template.parts) >= 2 && strings.HasPrefix(strings.TrimSpace(template.parts[0].text), "W^")
+		strings.HasPrefix(template.shape, "W^")
 }
 
 // Only a transparent W sequence carries an unconditional exit from its body.
 func isProcessDefinitionTemplate(template *DefinitionTemplate) bool {
-	return template != nil && len(template.Slots) == 1 && template.Slots[0].Type == "Syllables" &&
-		len(template.parts) == 3 && strings.TrimSpace(template.parts[0].text) == "W^" &&
-		template.parts[1].slot != nil && strings.TrimSpace(template.parts[2].text) == ""
+	return template != nil && template.wraps("W^") && template.parts[1].slot.Type == "Syllables"
 }
 
 func (c *Compilation) prepareProcessInputs(stmt *lStatement, prepared *statementRegistration) error {
@@ -234,13 +232,13 @@ func (c *Compilation) processInputArguments(object *objectGram) []DefinitionArgu
 			continue
 		}
 		argument := *rec.definitionArgument
-		argument.reference = c.definitionLabel()
+		argument.reference = c.definitionLabel("")
 		*rec.definitionArgument = argument
 		inputs = append(inputs, argument)
 	}
 	for _, tok := range object.directivePhrase().tokens {
 		if rec := c.Semantics.Subjects[tok]; tok.isDeclare() && rec != nil && rec.staticConstructor != nil {
-			name := c.definitionLabel()
+			name := c.definitionLabel("")
 			rec.staticConstructor.Name, rec.definitionArgument.reference = name, name
 		}
 	}
@@ -258,7 +256,7 @@ func (c *Compilation) annotateProcessInputs(body DefinitionInstance, inputs []De
 			continue
 		}
 		annotation, err := composeNativeAML("OB{|Key: ~<@Temporary|Label@>~, Value: ~<@Value@>~|}*BO{|Key: ~<@Name|Label@>~, Type: ~<@Type|Type@>~|}*O{|Key: ~<@Name|Label@>~, Value: ~<@Temporary|Label@>~|}", input.source, map[string]DefinitionArgument{
-			"Temporary": definitionReferenceArgument(c.definitionLabel()), "Name": input, "Type": *input.processType, "Value": input,
+			"Temporary": definitionReferenceArgument(c.definitionLabel("")), "Name": input, "Type": *input.processType, "Value": input,
 		})
 		if err != nil {
 			return DefinitionInstance{}, err

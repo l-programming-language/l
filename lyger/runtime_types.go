@@ -91,35 +91,41 @@ func (s *semanticProgram) sourceType(object *objectGram) (runtimeTypeRef, error)
 	return canonicalRuntimeType(typ, s.Aliases)
 }
 
+// Only the element type may qualify a signature. Runtime reads also use
+// sourceTypeFromObject, but their owner and key belong to the instruction.
+func (t runtimeTypeRef) checkSignature(item *objectGram) error {
+	p := item.phrase
+	if t.Element == nil || p == nil {
+		return item.checkScalar()
+	}
+	if err := item.checkReference(item.name != nil || item.clause != nil || p.phrase != nil || len(p.clauses) != 0 ||
+		len(p.prepositions) != 1 || !p.prepositions[0].hasRole("preposition", "definement.definitive") || len(p.orderedObjects()) != 1); err != nil {
+		return err
+	}
+	return t.Element.checkSignature(p.obj)
+}
+
 func sourceTypeFromObject(object *objectGram) (runtimeTypeRef, error) {
 	if object == nil || object.noun == nil {
 		return runtimeTypeRef{}, lerrors.TypeMismatch.Errorf("missing runtime type")
 	}
 	if object.noun.binding != nil {
 		rec := object.noun.binding.Record
-		if rec != nil && rec.Value != nil && rec.Value.Applicative != nil && rec.Value.Applicative.Function != nil && rec.Value.Applicative.Function.Source != nil {
+		if rec.isFunction() && rec.Value.Applicative.Function.Source != nil {
 			return rec.Value.Applicative.Function.Source.signature(), nil
 		}
 		if rec != nil && rec.runtimeType != nil && rec.runtimeType.Kind == valueFunction {
 			return *rec.runtimeType, nil
 		}
 	}
-	name, _ := checkType(object.noun.rawBytes)
-	kind, ok := parseValueType(name)
-	if !ok || kind == valueUnknown {
-		ok = false
-		for k, spelling := range valueTypeNames {
-			if strings.EqualFold(spelling, string(object.noun.rawBytes)) {
-				kind, ok = valueType(k), true
-				break
-			}
-		}
+	name := string(object.noun.rawBytes)
+	index := slices.IndexFunc(valueTypeNames[:], func(s string) bool { return strings.EqualFold(s, name) })
+	if index <= 0 {
+		return runtimeTypeRef{}, lerrors.TypeMismatch.Errorf("unknown runtime type %s", name)
 	}
-	if !ok {
-		return runtimeTypeRef{}, lerrors.TypeMismatch.Errorf("unknown runtime type %s", object.noun.rawBytes)
-	}
+	kind := valueType(index)
 	if !runtimeValueKind(kind) {
-		return runtimeTypeRef{}, lerrors.TypeMismatch.Errorf("%s is a source structure, not a runtime type", name)
+		return runtimeTypeRef{}, lerrors.TypeMismatch.Errorf("%s is a source structure, not a runtime type", kind)
 	}
 	result := runtimeTypeRef{Kind: kind}
 	if kind == valueFunction && object.noun.binding != nil {

@@ -75,17 +75,15 @@ func (c *Compilation) instantiateNamedObject(object *objectGram, arguments map[s
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
-	if len(node.Arguments) > 0 {
-		if len(values) > 0 {
-			return DefinitionInstance{}, lerrors.InvalidInput.Errorf("%s received %d unused arguments", node.Nominal, len(values))
+	if len(node.Arguments) > 0 && len(values) > 0 {
+		return DefinitionInstance{}, lerrors.InvalidInput.Errorf("%s received %d unused arguments", node.Nominal, len(values))
+	}
+	for _, parameter := range node.Arguments {
+		value, _, err := c.namedObjectArgument(parameter, arguments, used, active, dynamic)
+		if err != nil {
+			return DefinitionInstance{}, err
 		}
-		for _, parameter := range node.Arguments {
-			value, _, err := c.namedObjectArgument(parameter, arguments, used, active, dynamic)
-			if err != nil {
-				return DefinitionInstance{}, err
-			}
-			values = append(values, value)
-		}
+		values = append(values, value)
 	}
 	return c.instantiateNamedConstruction(node, arguments, used, active, dynamic, values...)
 }
@@ -97,15 +95,24 @@ func (c *Compilation) namedObjectArgument(object *objectGram, arguments map[stri
 	})
 }
 
-func (c *Compilation) instantiateNamedConstruction(node *constructionNode, local map[string]DefinitionArgument, localUsed map[string]bool, active, dynamic map[*record]bool, values ...DefinitionArgument) (DefinitionInstance, error) {
+func (c *Compilation) prepareConstruction(node *constructionNode, dynamic map[*record]bool, inspect bool) (definitionHeader, []*DefinitionTemplate, int, error) {
 	if err := node.validateRole(dynamic); err != nil {
-		return DefinitionInstance{}, err
+		return definitionHeader{}, nil, 0, err
 	}
 	var signatures map[*record]bool
-	if len(node.Wrappers) > 0 || len(values) > 0 || node.Name != "" {
+	if inspect || len(node.Wrappers) > 0 || node.Name != "" {
 		signatures = make(map[*record]bool)
 	}
-	header, wrappers, selected, err := c.constructionHeader(node, node.Source != nil && node.Source.name != nil, signatures)
+	named := node.Source != nil && node.Source.name != nil
+	header, wrappers, selected, err := c.constructionHeader(node, named, signatures)
+	if err == nil && named && node.local == nil && (header.implicitName == nil || header.bindsResult()) {
+		node.Name = c.definitionLabel(node.Name)
+	}
+	return header, wrappers, selected, err
+}
+
+func (c *Compilation) instantiateNamedConstruction(node *constructionNode, local map[string]DefinitionArgument, localUsed map[string]bool, active, dynamic map[*record]bool, values ...DefinitionArgument) (DefinitionInstance, error) {
+	header, wrappers, selected, err := c.prepareConstruction(node, dynamic, len(values) > 0)
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
@@ -145,37 +152,31 @@ func (c *Compilation) instantiateConstruction(node *constructionNode, header def
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
-	if node.Name != "" && (selected == len(wrappers) || wrappers[selected] != nil) && (header.implicitName == nil || header.implicitName.Type == "Label" || header.template.hasDeclarationName()) {
+	if node.Name != "" && (selected == len(wrappers) || wrappers[selected] != nil) && (header.implicitName == nil || header.bindsResult()) {
 		result := definitionReferenceArgument(node.Name)
 		if node.Source != nil {
 			result.source = c.operandSource(node.Source.noun)
 		}
 		if header.implicitName == nil {
-			if instance.call != nil && instance.call.outputs != 1 {
-				return DefinitionInstance{}, lerrors.TypeMismatch.Errorf("named construction requires one result, got %d", instance.call.outputs)
-			}
-			instance, err = bindDefinitionResult(result, DefinitionArgument{Kind: definitionArgDefinition.String(), Definition: &instance})
+			instance, err = instance.bindResult(result)
 			if err != nil {
 				return DefinitionInstance{}, err
 			}
 		}
+		result.indirect = instance.indirect
 		if instance.result != nil {
 			result.callable, result.indirect = instance.result.callable, instance.result.indirect
-			if node.local != nil && result.hasCallable() && c.locals != nil {
-				result = result.selected(node.local)
-				c.locals[node.local] = result
-			}
+		}
+		if node.local != nil && result.hasCallable() && c.locals != nil {
+			result = result.selected(node.local)
+			c.locals[node.local] = result
 		}
 		instance.result = &result
-		if local == nil {
-			local = make(map[string]DefinitionArgument)
+		if selected > 0 {
+			local["Name"] = result
 		}
-		local["Name"] = result
 	}
-	if function := node.Definition.function; function != nil && function.Native && len(values) > 0 {
-		if local == nil {
-			local = make(map[string]DefinitionArgument)
-		}
+	if function := node.Definition.function; selected > 0 && function != nil && function.Native && len(values) > 0 {
 		for index, input := range function.Constructor.Inputs {
 			local[input.Key] = values[index]
 		}
@@ -189,6 +190,9 @@ func (c *Compilation) instantiateConstruction(node *constructionNode, header def
 		if err != nil {
 			return DefinitionInstance{}, err
 		}
+	}
+	if node.local != nil && instance.result != nil {
+		instance.call = nil // The source declaration consumes its result.
 	}
 	instance.before = append(before, instance.before...)
 	instance.Symbol, instance.definition = node.Definition.ID, node.Definition
@@ -238,17 +242,11 @@ func (c *Compilation) descriptorBaseSlot(rule *descriptorRule, wrapper *Definiti
 			matches = strings.EqualFold(slot.Name, rule.Target.String())
 		} else if rule.Object != nil && rule.Object.noun != nil {
 			query := &token{rawBytes: []byte(slot.Name), scope: rule.Object.noun.scope}
-			binding, _, err := (semanticResolver{scopes: c.Scope, semantics: c.Semantics}).lookup(query)
+			record, err := (semanticResolver{scopes: c.Scope, semantics: c.Semantics}).reference(query)
 			if err != nil {
 				return "", err
 			}
-			if binding != nil {
-				record, err := canonicalRecord(binding.Record, c.Semantics.Aliases)
-				if err != nil {
-					return "", err
-				}
-				matches = record == rule.Target.definition
-			}
+			matches = record == rule.Target.definition
 		}
 		if matches {
 			if base != "" {
@@ -260,12 +258,12 @@ func (c *Compilation) descriptorBaseSlot(rule *descriptorRule, wrapper *Definiti
 	return base, nil
 }
 
-func namedDefinitionArgument(name string, arguments map[string]DefinitionArgument, used map[string]bool) (DefinitionArgument, bool, error) {
+func definitionArgumentKey(name string, arguments map[string]DefinitionArgument, used map[string]bool) (string, error) {
 	key := ""
 	for candidate := range arguments {
 		if strings.EqualFold(candidate, name) {
 			if key != "" {
-				return DefinitionArgument{}, false, lerrors.AmbiguousReference.Errorf("parameter %s matches multiple input bindings", name)
+				return "", lerrors.AmbiguousReference.Errorf("parameter %s matches multiple input bindings", name)
 			}
 			key = candidate
 		}
@@ -273,7 +271,7 @@ func namedDefinitionArgument(name string, arguments map[string]DefinitionArgumen
 	if key != "" && used != nil {
 		used[key] = true
 	}
-	return arguments[key], key != "", nil
+	return key, nil
 }
 
 func (c *Compilation) instantiateDescriptorWrapper(rule *descriptorRule, wrapper *DefinitionTemplate, base DefinitionInstance, local map[string]DefinitionArgument, used map[string]bool) (DefinitionInstance, error) {
@@ -281,23 +279,27 @@ func (c *Compilation) instantiateDescriptorWrapper(rule *descriptorRule, wrapper
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
+	call := base.call
+	if base.result != nil {
+		base.call = nil // The wrapper receives the declaration and references its bound result.
+	}
 	bindings := make(map[string]DefinitionArgument, len(wrapper.Slots))
 	for _, slot := range wrapper.Slots {
 		if slot.Name == baseSlot {
 			bindings[slot.Name] = DefinitionArgument{Kind: definitionArgDefinition.String(), Definition: &base}
 			continue
 		}
-		argument, found, err := namedDefinitionArgument(slot.Name, local, used)
+		key, err := definitionArgumentKey(slot.Name, local, used)
 		if err != nil {
 			return DefinitionInstance{}, err
 		}
-		if found {
-			bindings[slot.Name] = argument
+		if key != "" {
+			bindings[slot.Name] = local[key]
 		}
 	}
 	instance, err := c.instantiateTemplate(wrapper, bindings)
 	if err == nil && instance.result == nil {
-		instance.result = base.result
+		instance.result, instance.call = base.result, call
 	}
 	return instance, err
 }
@@ -368,14 +370,14 @@ func (c *Compilation) atomArgument(argument DefinitionArgument) (DefinitionArgum
 	if argument.Definition == nil || argument.Definition.result != nil {
 		return argument, nil
 	}
-	if call := argument.Definition.call; call != nil && call.outputs != 1 {
-		return DefinitionArgument{}, lerrors.TypeMismatch.Errorf("Function operand requires one result, got %d", call.outputs)
-	}
-	bound, err := bindDefinitionResult(definitionReferenceArgument(c.definitionLabel()), argument)
+	bound, err := argument.Definition.bindResult(definitionReferenceArgument(c.definitionLabel("")))
 	if err != nil {
 		return DefinitionArgument{}, err
 	}
 	bound.result.source = argument.source
+	if call := bound.call; call != nil && call.signature != nil {
+		bound.result.setReferenceType(nil, &call.signature.Outputs[0])
+	}
 	argument.Definition = &bound
 	return argument, nil
 }

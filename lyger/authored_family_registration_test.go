@@ -115,6 +115,8 @@ func TestFunctionArguments(t *testing.T) {
 		{"Define \"Pass|-es|-ed|-ing|-er\" to `<DEF>[\"<@Body@>\"]<DEF>`.\n", "Pass a New Reader."},
 		{"Define \"Pass|-es|-ed|-ing|-er\" to `<DEF>W^(<@Body@>)<DEF>`.\n", "Pass a New Reader."},
 		{"Define \"Pass|-es|-ed|-ing|-er\" to `<DEF><@Body|Syllable@><DEF>`.\n", "Pass a New Reader."},
+		{"Define \"Pass|-es|-ed|-ing|-er\" to `<DEF>(MOB){|Key: ~ /* note */ (_) ~|}^<@Body@><DEF>`.\n", "Pass a New Reader."},
+		{"Define \"Pass|-es|-ed|-ing|-er\" to `<DEF>[\"MOB{|Key: ~some~|}^<@Body@>\",\"MOB{|Key: ~_~|}^<@Body@>\"]<DEF>`.\n", "Pass a New Reader."},
 	} {
 		c := compileDefinitionSource(t, nativeFamilyFunction+tc.wrapper+exerciseHeader+tc.action+"\nReturn 7.\n", "typed-discard.l")
 		if _, err := c.ComposeDefinition("Exercise"); !errors.Is(err, lerrors.TypeMismatch) || !strings.Contains(err.Error(), "requires 1 result") {
