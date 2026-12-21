@@ -51,10 +51,7 @@ func TestExplicitConstructorParameters(t *testing.T) {
 	source := parametricConstructorSource + "\n" +
 		"    Publicly create \"Carry|--ies|--ied|-ing|--ier\" as a Generic Parameterised of `T` with Inputs of \"value\" as `T` and Outputs of `T`.\nReturn Value.\n"
 	c := compileDefinitionSource(t, source, "explicit-parameters.l")
-	definition, err := c.ComposeDefinition("Carry")
-	if err != nil {
-		t.Fatal(err)
-	}
+	definition := composeTestDefinition(t, c, "Carry")
 	for _, want := range []string{"GenericTypes: ~T~", "Type: T", "Statement: ~return value;~"} {
 		if !strings.Contains(definition.Expression, want) {
 			t.Fatalf("explicit constructor parameters lost %q: %s", want, definition.Expression)
@@ -115,23 +112,32 @@ func TestSourceWrapperOwnership(t *testing.T) {
 	}
 }
 
-func generatedDefinitionSource(t *testing.T, compilation *Compilation, name string) string {
+func composeTestDefinition(t *testing.T, c *Compilation, name string) DefinitionInstance {
 	t.Helper()
-	aml, err := compilation.ComposeLibrary(name, "word_library")
+	instance, err := c.ComposeDefinition(name)
 	if err != nil {
 		t.Fatal(err)
 	}
-	bundle, err := Logiceme.NewLogicemeService(compilation.Gram.resources).Evaluate(aml)
+	return instance
+}
+
+func generateTestLibrary(t *testing.T, c *Compilation, name, filename string) ([]byte, Logiceme.Executable) {
+	t.Helper()
+	aml, err := c.ComposeLibrary(name, filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bundle, err := Logiceme.NewLogicemeService(c.Gram.resources).Evaluate(aml)
 	if err != nil {
 		t.Fatalf("%v\nAML: %s", err, aml)
 	}
-	var source strings.Builder
-	for index, path := range bundle.MapArrays[0] {
-		if strings.HasSuffix(path, ".rs") {
-			source.Write(bundle.ByteArrays[0][index])
-		}
-	}
-	return source.String()
+	return aml, bundle
+}
+
+func generatedDefinitionSource(t *testing.T, c *Compilation, name string) string {
+	t.Helper()
+	_, bundle := generateTestLibrary(t, c, name, "word_library")
+	return generatedRustSource(bundle)
 }
 
 func TestSourceWrapperIdentity(t *testing.T) {
@@ -297,10 +303,7 @@ func TestIdentityRetainsPrerequisites(t *testing.T) {
 	}
 	prior := DefinitionInstance{Expression: "MOB{|Key: ~value~|}^KY{|Key: ~crate::acquire~|}", Span: SourceSpan{Path: "operand.l"}}
 	body := DefinitionInstance{Expression: "BOD^E{|Statement: ~crate::consume(value);~|}", before: []DefinitionInstance{prior}, Span: SourceSpan{Path: "body.l"}}
-	instance, err := template.Instantiate(map[string]DefinitionArgument{"Body": {Kind: "Definition", Definition: &body}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	instance := bindTestDefinition(t, template, map[string]DefinitionArgument{"Body": {Kind: "Definition", Definition: &body}})
 	steps := definitionSteps(instance)
 	if len(steps) != 2 || steps[0].Expression != prior.Expression || steps[0].Span != prior.Span || steps[1].Expression != body.Expression {
 		t.Fatalf("identity lost or reordered an operand prerequisite: %+v", steps)
@@ -371,10 +374,7 @@ func TestNamedSourceWrapperEvaluatesForwardedInputOnce(t *testing.T) {
 		"Publicly define \"Tracked\" as a New Adjective describing any Transmitter.\n" +
 		"It describes any Transmitter as a New Completer of any Thing and any Transmitter.\n"
 	c := compileDefinitionSource(t, source, "named-source-wrapper.l")
-	acquire, err := c.ComposeDefinition("Acquire")
-	if err != nil {
-		t.Fatal(err)
-	}
+	acquire := composeTestDefinition(t, c, "Acquire")
 	descriptor := c.Semantics.Descriptors[c.Memory["Tracked"]]
 	if descriptor == nil || len(descriptor.Rules) != 1 {
 		t.Fatal("source descriptor was not registered")
@@ -404,10 +404,7 @@ func TestSourceSequenceRetainsPrerequisite(t *testing.T) {
 		"Create \"Prepare|-s|-d|--ing|--er\" for Forwarding a New Next.\n" +
 		"Create \"Exercise|-s|-d|--ing|-r\" for Processing a Generic `exercise` Function of a New Process of a New Preparer with No Inputs and No Outputs.\n"
 	c := compileDefinitionSource(t, source, "source-sequence-prerequisite.l")
-	instance, err := c.ComposeDefinition("Exercise")
-	if err != nil {
-		t.Fatal(err)
-	}
+	instance := composeTestDefinition(t, c, "Exercise")
 	if strings.Count(instance.Expression, "Key: ~crate::next_value~") != 1 || strings.Count(instance.Expression, "crate::mark(") != 1 || strings.Index(instance.Expression, "Key: ~crate::next_value~") > strings.Index(instance.Expression, "crate::mark(") {
 		t.Fatalf("flattened source Process lost, repeated, or reordered its prerequisite: %s", instance.Expression)
 	}
@@ -474,7 +471,9 @@ func TestTransparentValueWrapper(t *testing.T) {
 }
 
 func TestNamedCallableKeyIsOperand(t *testing.T) {
-	source := "Define \"Relay|-s|-ed|-ing|-er\" to `<DEF>KY{|Key: ~<@Target@>~, Inputs: ~&[<@Value@>]&~|}<DEF>`.\n\n    Publicly create \"Exercise|-s|-d|--ing|-r\" as a Generic Function with Inputs of \"target\" as `fn(f64)->f64` and \"value\" as `f64` and Outputs of `f64`.\nCreate \"Receipt\" as a New Relayer of Target and Value.\nReturn Receipt.\n"
+	testExercise(t, compileDefinitionSource(t, nativeFamilyFunction+relayTemplate+exerciseHeader+"Create \"Receipt\" as a New Relayer of Read.\nReturn Receipt.\n", "named.l"))
+	source := functionSource("Echo|-es|-ed|-ing|-er", `"Value" as Number`, "Number", "Return Value.") +
+		functionSource("Exercise|-s|-d|--ing|-r", `"Replay|-s|-ed|-ing|-er" as Echo and "Value" as Number`, "Number", "Replay Value as \"Receipt\".\nReturn Receipt.")
 	c := compileDefinitionSource(t, source, "callable-key.l")
 	testNativeDefinitionLibrary(t, c, "Exercise", "callable_key", `#[path="src/callable_key.rs"]mod generated;fn main(){assert_eq!(generated::exercise(std::convert::identity,7.0),7.0);}`)
 }

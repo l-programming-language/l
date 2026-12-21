@@ -138,10 +138,7 @@ func TestFunctionInvocationUsesEnclosingReturnComposition(t *testing.T) {
 	if c.Error != nil {
 		t.Fatal(c.Error)
 	}
-	caller, err := c.ComposeDefinition("Call")
-	if err != nil {
-		t.Fatal(err)
-	}
+	caller := composeTestDefinition(t, c, "Call")
 	if !strings.Contains(caller.Expression, "/* selected invocation */") || !strings.Contains(caller.Expression, "return ") || strings.Contains(caller.Expression, "/* callee */") {
 		t.Fatalf("callee Return replaced its caller's Return: %s", caller.Expression)
 	}

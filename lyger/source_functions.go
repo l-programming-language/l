@@ -92,11 +92,6 @@ func (c *Compilation) prepareFunctionSite(statement *lStatement, site registrati
 		return true, nil
 	}
 	if call := site.resultOf; call != nil {
-		label := site.subject.nominalGram
-		label.adjectives = valueModifiers(label.adjectives)
-		if err := label.checkReference(site.subject.phrase != nil); err != nil {
-			return true, err
-		}
 		rec, err := c.resolver().reference(call.verb)
 		if err != nil {
 			return true, err

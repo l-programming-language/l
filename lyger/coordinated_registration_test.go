@@ -11,6 +11,13 @@ import (
 
 func TestProcessRegistrationFailureIsAtomic(t *testing.T) {
 	for _, tc := range []struct{ source, diagnostic string }{
+		{`Define "first" as 1 and define No "last" as 2.`, "unsupported qualifier"},
+		{`Define "first" as 1 and use Print as No "Display|-s|-ed|-ing|-er".`, "unsupported qualifier"},
+		{`Create "Relay|-s|-ed|-ing|-er" for Using Print as No "Display|-s|-ed|-ing|-er".`, "unsupported qualifier"},
+		{`Create "Relay|-s|-ed|-ing|-er" for Using a New Print as "Display|-s|-ed|-ing|-er".`, "unsupported reference modifier"},
+		{"Create \"Hello\" as a New Basic App.\n" + `Create "Task|-s|-ed|-ing|-er" for Using Print from Hello's Error as "Display|-s|-ed|-ing|-er".`, "unsupported qualifier"},
+		{`Create "Task|-s|-ed|-ing|-er" for Using Print of a New Printer as "Display|-s|-ed|-ing|-er".`, "unsupported qualifier"},
+		{"Define \"Body|-ies|-like|-ing\" as a New Process with Inputs of \"payload\" as `String` for Creating No \"local|-s|-like|-ing\" as a New Process for Printing Payload.", "unsupported qualifier"},
 		{"Define \"Bare\" as a New Process with Inputs of \"payload\" as `String` for Printing Payload.", "family"},
 		{"Define \"Body|-ies|-like|-ing\" as a New Process with Inputs of \"payload\" as `String` and \"bad|-s\" as `String` for Printing Payload.", "family"},
 		{"Define \"Body|-ies|-like|-ing\" as a New Process with Inputs of \"payload\" as `String` for Creating \"local|-s\" as a New Process for Printing Payload.", "family"},
@@ -20,7 +27,7 @@ func TestProcessRegistrationFailureIsAtomic(t *testing.T) {
 		t.Run(tc.source, func(t *testing.T) {
 			c := paragraphPublicationSource(t, tc.source)
 			if c.Error == nil || !strings.Contains(c.Error.Error(), tc.diagnostic) {
-				t.Fatalf("invalid Process did not reject with %s: %v", tc.diagnostic, c.Error)
+				t.Fatalf("invalid registration did not reject with %s: %v", tc.diagnostic, c.Error)
 			}
 			var failed *lStatement
 			for _, statement := range c.Statements {

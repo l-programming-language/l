@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"strings"
 	"testing"
-
-	Logiceme "github.com/l-programming-language/l/logiceme"
 )
 
 func TestDictionaryLibraryOwnsDeclarationDependencies(t *testing.T) {
@@ -18,16 +16,9 @@ func TestDictionaryLibraryOwnsDeclarationDependencies(t *testing.T) {
 		t.Fatalf("partial return in unused Function: %v, %s", err, aml)
 	}
 	c := compileDefinitionSource(t, source, "library.l")
-	aml, err := c.ComposeLibrary("Words", "runtime")
-	if err != nil {
-		t.Fatal(err)
-	}
+	aml, bundle := generateTestLibrary(t, c, "Words", "runtime")
 	if !bytes.Contains(aml, []byte(`"Kind":"lib"`)) || strings.Count(string(aml), "Key: ~echo~") != 1 || bytes.Contains(aml, []byte("unused")) {
 		t.Fatalf("library lost selected declaration closure: %s", aml)
-	}
-	bundle, err := Logiceme.NewLogicemeService(canonicalTestOptions().Resources).Evaluate(aml)
-	if err != nil {
-		t.Fatal(err)
 	}
 	var generated []byte
 	for i, paths := range bundle.MapArrays {

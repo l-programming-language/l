@@ -181,6 +181,17 @@ func (header definitionHeader) arity() grammarArity {
 	return grammarArity{Count: len(header.parameters), Fixed: header.fixed}
 }
 
+func (header definitionHeader) parameter(index int) *definitionParameter {
+	n := len(header.parameters)
+	if index < n {
+		return &header.parameters[index]
+	}
+	if n > 0 && header.parameters[n-1].Type == "Atoms" {
+		return &header.parameters[n-1]
+	}
+	return nil
+}
+
 func constructorOperands(object *objectGram) (arguments []*objectGram) {
 	for phrase := object.phrase; phrase != nil; phrase = phrase.phrase {
 		if phrase.gType != "phrase.signature" && phrase.gType != "phrase.directive" {
@@ -268,25 +279,17 @@ func sourceParametersIn(source *lStatement, tokens []*token) ([]definitionParame
 	return parameters, nil
 }
 
-func (c *Compilation) sourceParameters(rec *record) ([]definitionParameter, error) {
-	source, site, err := c.Semantics.definitionSite(rec)
-	if err != nil || site == nil {
-		return nil, err
-	}
-	return c.sourceParametersIn(source, site.parameterTokens())
-}
-
 func (c *Compilation) sourceParametersIn(source *lStatement, tokens []*token) ([]definitionParameter, error) {
 	parameters, err := sourceParametersIn(source, tokens)
+	if err != nil || len(parameters) == 0 {
+		return parameters, err
+	}
+	process, err := c.builtinRecord("Process")
 	if err != nil {
 		return nil, err
 	}
 	for index, formal := range parameters {
 		typ, err := c.resolver().reference(formal.token)
-		if err != nil {
-			return nil, err
-		}
-		process, err := c.builtinRecord("Process")
 		if err != nil {
 			return nil, err
 		}
@@ -305,13 +308,6 @@ func (c *Compilation) sourceHeader(rec *record, named bool, active map[*record]b
 	if rec == nil || rec.function != nil || rec.isFunction() {
 		return recordHeader(rec, true, named)
 	}
-	if active[rec] {
-		return definitionHeader{}, lerrors.Cycle.Errorf("recursive constructor signature %s", rec.ID)
-	}
-	if active != nil {
-		active[rec] = true
-		defer delete(active, rec)
-	}
 	shape, err := c.Semantics.selectedDefinition(rec)
 	if err != nil {
 		return definitionHeader{}, err
@@ -322,13 +318,21 @@ func (c *Compilation) sourceHeader(rec *record, named bool, active map[*record]b
 	if shape.template != nil {
 		return templateHeader(shape.template, true, named), nil
 	}
-	header := definitionHeader{fixed: true}
+	return c.compositionHeader(rec, shape, named, active)
+}
+
+func (c *Compilation) compositionHeader(rec *record, shape selectedDefinition, named bool, active map[*record]bool) (definitionHeader, error) {
 	if active == nil {
-		return header, nil
+		return definitionHeader{fixed: true}, nil
 	}
-	header.parameters, err = c.sourceParameters(rec)
-	if err != nil || len(header.parameters) > 0 {
-		return header, err
+	if active[rec] {
+		return definitionHeader{}, lerrors.Cycle.Errorf("recursive constructor signature %s", rec.ID)
+	}
+	active[rec] = true
+	defer delete(active, rec)
+	parameters, err := c.sourceParametersIn(shape.source, shape.site.parameterTokens())
+	if err != nil || len(parameters) > 0 {
+		return definitionHeader{parameters: parameters, fixed: true}, err
 	}
 	var objects []*objectGram
 	if object := shape.object; object != nil {
@@ -364,7 +368,11 @@ func (c *Compilation) inheritedHeader(objects []*objectGram, owner string, named
 			objects = append(objects, operands...)
 			continue
 		}
-		if rec := node.Definition; rec == nil || rec.definitionArgument != nil || rec.bindingWord() == nil {
+		rec := node.Definition
+		if rec == nil || rec.definitionArgument != nil || rec.bindingWord() == nil {
+			continue
+		}
+		if (rec.function != nil || rec.isFunction()) && !nominalContext(nil, object.adjectives) {
 			continue
 		}
 		child, _, _, err := c.constructionHeader(node, object.name != nil, active)
@@ -385,13 +393,9 @@ func (c *Compilation) inheritedHeader(objects []*objectGram, owner string, named
 			header.fixed = child.fixed
 		}
 		for index := range header.parameters {
-			other := index
-			if other >= len(child.parameters) && len(child.parameters) > 0 && child.parameters[len(child.parameters)-1].Type == "Atoms" {
-				other = len(child.parameters) - 1
-			}
-			if other < len(child.parameters) {
-				header.parameters[index].Value = header.parameters[index].Value || child.parameters[other].Value
-				header.parameters[index].Forward = header.parameters[index].Forward && child.parameters[other].Forward
+			if other := child.parameter(index); other != nil {
+				header.parameters[index].Value = header.parameters[index].Value || other.Value
+				header.parameters[index].Forward = header.parameters[index].Forward && other.Forward
 			}
 		}
 		inherited = true
@@ -451,8 +455,9 @@ func (c *Compilation) bindWrapperOperands(header definitionHeader, values []Defi
 		values = slices.Clone(values)
 	}
 	var before []DefinitionInstance
-	for index, parameter := range header.parameters {
-		if index >= len(values) {
+	for index := range values {
+		parameter := header.parameter(index)
+		if parameter == nil {
 			break
 		}
 		var key string
@@ -472,6 +477,9 @@ func (c *Compilation) bindWrapperOperands(header definitionHeader, values []Defi
 			var steps []DefinitionInstance
 			values[index], steps = argument.boundResult()
 			before = append(before, steps...)
+		}
+		if parameter.token != nil {
+			values[index].formal = parameter
 		}
 		if key != "" {
 			bound[key] = values[index]

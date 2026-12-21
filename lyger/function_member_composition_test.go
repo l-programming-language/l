@@ -121,19 +121,24 @@ func TestCheckedFunctionTarget(t *testing.T) {
 	const stored = "Create \"Stored\" as a New Holder of Task.\n"
 	const spaced = "Define \"Keep|-s|----ept|-ing|-er\" to `<DEF>OB{|Key : ~<@Name|Label@>~, Value: ~<@Value@>~|}<DEF>`.\n"
 	const copies = "Create \"Forwarded\" as a New Forwarder of Task.\nCreate \"Spaced\" as a New Keeper of Task.\n"
+	reject := func(key, source string) {
+		t.Helper()
+		c := compileDefinitionSource(t, source, "unchecked.l")
+		if _, err := c.ComposeDefinition("Exercise"); !errors.Is(err, lerrors.TypeMismatch) || !strings.Contains(err.Error(), "Callable") {
+			t.Errorf("unchecked target %s: %v", key, err)
+		}
+	}
 	for _, key := range []string{
 		"KY{|Key: ~(<@Value@>)~", "KY{|Key : ~<@Value@>~", "KY{|Key: ~<@Value|Atoms@>~",
-		"KY{|Key: ~(/* mark, call */ <@Value@>)~", "KYC{|Key: ~(<@Value@>)~",
+		"KY{|Key: ~(/* mark, call */ <@Value@>)~", "KY{|Key: ~(/* ~, call */ <@Value@>)~", "KYC{|Key: ~(<@Value@>)~",
 		"(KY){|Key: ~(<@Value@>)~", "K(Y){|Key: ~(<@Value@>)~", "(KYC){|Key: ~(<@Value@>)~",
 	} {
 		for _, target := range []string{"Task", "Read", "a New Forwarder of Task", "Stored", "Forwarded", "Spaced"} {
 			source := declarations + spaced + "Define \"Relay|-s|-ed|-ing|-er\" to `<DEF>" + key + "|}<DEF>`.\n" + exerciseHeader + stored + copies + "Return a New Relayer of " + target + ".\n"
-			c := compileDefinitionSource(t, source, "unchecked.l")
-			if _, err := c.ComposeDefinition("Exercise"); !errors.Is(err, lerrors.TypeMismatch) || !strings.Contains(err.Error(), "Callable") {
-				t.Errorf("unchecked Function target %s %s: %v", key, target, err)
-			}
+			reject(key+" "+target, source)
 		}
 	}
+	const relay = "Define \"Relay|-s|-ed|-ing|-er\" to `<DEF>KY{|Key: ~(<@Value@>)~|}<DEF>`.\n"
 	for _, storage := range []string{
 		`["OB{|Key: ~<@Name|Label@>~, Value: ~<@Value@>~|}"]`,
 		"W^OB{|Key: ~<@Name|Label@>~, Value: ~<@Value@>~|}",
@@ -148,14 +153,29 @@ func TestCheckedFunctionTarget(t *testing.T) {
 		"E{|Statement: ~<@Value@>~|}",
 		"KY{|Key: ~std::convert::identity~, Inputs: ~&[<@Value@>]&~|}",
 	} {
-		source := strings.Replace(declarations, "OB{|Key: ~<@Name|Label@>~, Value: ~<@Value@>~|}", storage, 1) + "Define \"Relay|-s|-ed|-ing|-er\" to `<DEF>KY{|Key: ~(<@Value@>)~|}<DEF>`.\n" + exerciseHeader + stored + "Return a New Relayer of Stored.\n"
-		c := compileDefinitionSource(t, source, "storage.l")
-		if _, err := c.ComposeDefinition("Exercise"); !errors.Is(err, lerrors.TypeMismatch) || !strings.Contains(err.Error(), "Callable") {
-			t.Errorf("unchecked stored target %s: %v", storage, err)
-		}
+		source := strings.Replace(declarations, "OB{|Key: ~<@Name|Label@>~, Value: ~<@Value@>~|}", storage, 1) + relay + exerciseHeader + stored + "Return a New Relayer of Stored.\n"
+		reject(storage, source)
 	}
 	source := declarations + "\n    Publicly create \"Save|-s|-d|--ing|-r\" as a Generic `save` Function with No Inputs and Outputs of `fn()->f64`.\n" + stored + "Return Stored.\n"
 	testNativeDefinitionLibrary(t, compileDefinitionSource(t, source, "saved.l"), "Save", "saved", `#[path="src/saved.rs"]mod generated;fn main(){let f=generated::save();assert_eq!(f(),7.0);}`)
+	for _, body := range []string{"Save as \"Saved\".\nReturn a New Relayer of Saved.", "Return a New Relayer of a New Saver.", "Return a New Relayer of a New `mine` Saver."} {
+		reject(body, relay+"\n"+source+exerciseHeader+body+"\n")
+	}
+	const apply = "\n    Publicly create \"Apply|--ies|--ied|-ing|--ier\" as a Generic `apply` Function with Inputs of \"Job\" as `fn()->f64` and Outputs of `f64`.\nReturn a New Relayer of Job.\n"
+	reject("native parameter", declarations+relay+apply+exerciseHeader+"Return a New Applier of Task.\n")
+	reject("type", nativeFamilyFunction+strings.Replace(relay, "<@Value@>", "<@Value|Type@>", 1)+exerciseHeader+"Read as \"Seed\".\nReturn a New Relayer of `read`.\n")
+	for _, key := range []string{
+		`["(KY){|Key: ~(<@Value|Type@>)~|}"]`, `K(YC){|Key: ~<@Value|Type@>~|}`,
+		`KY{|Func{Key: <@Value|Type@>}Func|}`, `BOM^KY{|Func{Key: <@Value|Type@>}Func|}`,
+		`<@Form|Type@>{|Key: ~<@Value|Type@>~|}`, `KY{|<@Field|Type@>: ~<@Value|Type@>~|}`,
+		`KY{|Inputs: ~&[]&~, K/*|a b|*\ey: ~<@Value|Type@>~|}`,
+		`KY{|K/*|marker|*\ey: ~<@Value|Type@>~|}`, `<@Value|Type@>`,
+	} {
+		values := map[string]DefinitionArgument{"Value": {Kind: "Text", Text: "read"}, "Field": {Kind: "Text", Text: "Key"}, "Form": {Kind: "Text", Text: "KY"}}
+		if _, err := parseTestDefinition(t, key).Instantiate(values); !errors.Is(err, lerrors.TypeMismatch) {
+			t.Errorf("unchecked call %s: %v", key, err)
+		}
+	}
 }
 
 func TestNestedEntrySelectsInvoke(t *testing.T) {

@@ -3,8 +3,6 @@ package Lyger
 import (
 	"strings"
 	"testing"
-
-	Logiceme "github.com/l-programming-language/l/logiceme"
 )
 
 func TestCallableSlotContract(t *testing.T) {
@@ -66,10 +64,7 @@ func TestSourceCompositionConstructsNativeFunction(t *testing.T) {
 	source := "Define \"Echo|-es|-ed|-ing|-er\" to `<DEF>BOD^E{|Statement: ~return <@Value@>;~|}<DEF>`.\n" +
 		"Create \"Produce|-s|-d|--ing|--er\" for Processing a Generic `identity` Function of a New `value` Echoer with Inputs of \"value\" as `f64` and Outputs of `f64`.\n"
 	c := compileDefinitionSource(t, source, "signature.l")
-	instance, err := c.ComposeDefinition("Produce")
-	if err != nil {
-		t.Fatal(err)
-	}
+	instance := composeTestDefinition(t, c, "Produce")
 	want := `W^FW{|Key: ~identity~, Inputs: ~&[Prop{Key: value, Type: f64}Prop]&~, Outputs: ~&[(f64)]&~|}^BOD^E{|Statement: ~return value;~|}`
 	if instance.Expression != want {
 		t.Fatalf("typed source construction = %s", instance.Expression)
@@ -80,17 +75,11 @@ func TestStaticFunctionOwnsInvocation(t *testing.T) {
 	source := "    Publicly create \"Echo|-es|-ed|-ing|-er\" as a Generic Function with Inputs of \"value\" as `f64` and Outputs of `f64`.\nReturn Value.\n\n" +
 		"    Publicly create \"Supply|--ies|--ied|-ing|--ier\" as a Generic `supply` Function with No Inputs and Outputs of `f64`.\nReturn a New Echoer of 2.\n"
 	c := compileDefinitionSource(t, source, "static.l")
-	declaration, err := c.ComposeDefinition("Echo")
-	if err != nil {
-		t.Fatal(err)
-	}
+	declaration := composeTestDefinition(t, c, "Echo")
 	if declaration.definition == nil || declaration.Symbol != "Echo" || declaration.Span.Path != "static.l" {
 		t.Fatalf("declaration provenance: %+v", declaration)
 	}
-	call, err := c.ComposeDefinition("Supply")
-	if err != nil {
-		t.Fatal(err)
-	}
+	call := composeTestDefinition(t, c, "Supply")
 	closure, err := definitionClosure(call)
 	if err != nil {
 		t.Fatal(err)
@@ -104,10 +93,7 @@ func TestStaticFunctionBindsLocalConstructor(t *testing.T) {
 	source := "Define \"Subtract|-s|-ed|-ing|-or\" to `<DEF>DOB{|Key: ~<@Name@>~|}^DE{|Ops: ~&[Op{Type: Calculate, Operator: -, Operands: &[<@Left@>, <@Right@>]&}Op]&~|}<DEF>`.\n\n" +
 		"    Publicly create \"Reduce|-s|-d|--ing|--er\" as a Generic Function with Inputs of \"left\" as `f64` and \"right\" as `f64` and Outputs of `f64`.\nCreate \"Final\" as a New Subtractor of Left and Right.\nReturn Final.\n"
 	c := compileDefinitionSource(t, source, "locals.l")
-	definition, err := c.ComposeDefinition("Reduce")
-	if err != nil {
-		t.Fatal(err)
-	}
+	definition := composeTestDefinition(t, c, "Reduce")
 	if !strings.Contains(definition.Expression, "Operands: &[left, right]&") || !strings.Contains(definition.Expression, "return __l_name_66696e616c;") {
 		t.Fatalf("local constructor lost references: %s", definition.Expression)
 	}
@@ -123,10 +109,7 @@ func TestStaticSignatureOwnsSelectedTypeDeclaration(t *testing.T) {
 	source := "Define \"Carrier|-s|-like|----ying\" as `<DEF>HY{|Key: ~NativeCarrier~, Props: ~&[]&~|}<DEF>`.\n\n" +
 		"    Publicly create \"Preserve|-s|-d|--ing|--er\" as a Generic Function with Inputs of \"value\" as Carrier and Outputs of Carrier.\nReturn Value.\n"
 	c := compileDefinitionSource(t, source, "types.l")
-	definition, err := c.ComposeDefinition("Preserve")
-	if err != nil {
-		t.Fatal(err)
-	}
+	definition := composeTestDefinition(t, c, "Preserve")
 	closure, err := definitionClosure(definition)
 	if err != nil {
 		t.Fatal(err)
@@ -141,10 +124,7 @@ func TestStaticFunctionReferenceOwnsDeclaration(t *testing.T) {
 		"    Publicly create \"Echo|-es|-ed|-ing|-er\" as a Generic Function with Inputs of \"value\" as `f64` and Outputs of `f64`.\nReturn Value.\n\n" +
 		"    Publicly create \"Provide|-s|-d|--ing|--er\" as a Generic Function with No Inputs and Outputs of `fn(f64) -> f64`.\nCreate \"Callback\" as a New Holder of Echoer.\nReturn Callback.\n"
 	c := compileDefinitionSource(t, source, "references.l")
-	definition, err := c.ComposeDefinition("Provide")
-	if err != nil {
-		t.Fatal(err)
-	}
+	definition := composeTestDefinition(t, c, "Provide")
 	closure, err := definitionClosure(definition)
 	if err != nil {
 		t.Fatal(err)
@@ -158,10 +138,7 @@ func TestStaticFunctionConditionalDeclaration(t *testing.T) {
 	source := "Define \"Hold|-s|----eld|-ing|-er\" to `<DEF>OB{|Key: ~<@Name@>~, Value: ~<@Value@>~|}<DEF>`.\n\n" +
 		"    Publicly create \"Choose|-s|----se|--ing|-r\" as a Generic Function with Inputs of \"flag\" as `bool` and \"value\" as `f64` and Outputs of `f64`.\nIf Flag, Create \"Result\" as a New Holder of Value and then Return Result.\nReturn Value.\n"
 	c := compileDefinitionSource(t, source, "conditional.l")
-	definition, err := c.ComposeDefinition("Choose")
-	if err != nil {
-		t.Fatal(err)
-	}
+	definition := composeTestDefinition(t, c, "Choose")
 	if !strings.Contains(definition.Expression, "Value: ~value~") || !strings.Contains(definition.Expression, "return result;") {
 		t.Fatal(definition.Expression)
 	}
@@ -173,13 +150,7 @@ func TestSourceSequenceComposesWithoutNesting(t *testing.T) {
 		"Create \"Report|-s|-ed|-ing|-er\" for Processing a New Emitter of `first` and then Processing a New Emitter of `second`.\n\n" +
 		"    Publicly create \"Notice|-s|-d|--ing|-r\" as a Generic Function with No Inputs and No Outputs.\nReport.\n"
 	c := compileDefinitionSource(t, source, "sequence.l")
-	aml, err := c.ComposeLibrary("Notice", "sequence")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Logiceme.NewLogicemeService(canonicalTestOptions().Resources).Evaluate(aml); err != nil {
-		t.Fatal(err)
-	}
+	generateTestLibrary(t, c, "Notice", "sequence")
 	sequence := parseTestDefinition(t, `<DEF>W^<@Steps|Syllables@><DEF>`)
 	modified := parseTestDefinition(t, `<DEF>BOD^W^<@Steps|Syllables@><DEF>`)
 	leaf := DefinitionInstance{Expression: "BOD^E"}
@@ -195,13 +166,7 @@ func TestStaticFunctionDescriptorOwnsLocalTypeInputs(t *testing.T) {
 	source := "\"Borrowing\" describes any Function as `<DEF>FW{|Func{Key: <@Name|Text@>, Inputs: <@Inputs|Props@>, Outputs: <@Outputs|Texts@>}Func, Lifetimes: ~'a~, GenericTypes: ~T: 'a~|}^(<@Process@>)<DEF>`.\n\n" +
 		"    Publicly create \"Preserve|-s|-d|--ing|-r\" as a Generic Borrowing Function with Inputs of \"value\" as `&'a T` and Outputs of `&'a T`.\nReturn Value.\n"
 	c := compileDefinitionSource(t, source, "generic.l")
-	aml, err := c.ComposeLibrary("Preserve", "generic")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Logiceme.NewLogicemeService(canonicalTestOptions().Resources).Evaluate(aml); err != nil {
-		t.Fatal(err)
-	}
+	aml, _ := generateTestLibrary(t, c, "Preserve", "generic")
 	for _, local := range []string{"Lifetimes: ~'a~", "GenericTypes: ~T: 'a~"} {
 		if !strings.Contains(string(aml), local) {
 			t.Fatalf("selected Function descriptor lost %s: %s", local, aml)
@@ -220,22 +185,16 @@ func TestSourceTypeSlotRetainsSelectedDeclaration(t *testing.T) {
 		"Define \"Buffer|-s|-like|-ing\" as `<DEF>MOB{|Key: ~<@Name@>~, Type: ~Vec<<@Element|Type@>>~|}^KY{|Key: ~Vec::new~|}<DEF>`.\n\n" +
 		"    Publicly create \"Collect|-s|-ed|-ing|-or\" as a Generic Function with No Inputs and Outputs of `Vec<NativeCarrier>`.\nCreate \"Result\" as a New Buffer of Carrier.\nReturn Result.\n"
 	c := compileDefinitionSource(t, source, "type-slot.l")
-	aml, err := c.ComposeLibrary("Collect", "typed")
-	if err != nil {
-		t.Fatal(err)
-	}
+	aml, _ := generateTestLibrary(t, c, "Collect", "typed")
 	if strings.Count(string(aml), "HY{|Key: ~NativeCarrier~") != 1 || !strings.Contains(string(aml), "Type: ~Vec<NativeCarrier>~") {
 		t.Fatalf("selected type was quoted or lost its declaration: %s", aml)
-	}
-	if _, err := Logiceme.NewLogicemeService(canonicalTestOptions().Resources).Evaluate(aml); err != nil {
-		t.Fatal(err)
 	}
 	template := parseTestDefinition(t, `<DEF>OB{|Key: ~value~, Type: ~<@Shape|Type@>~|}<DEF>`)
 	value := bindTestDefinition(t, template, map[string]DefinitionArgument{"Shape": {Kind: "Text", Text: "Vec<u8>"}})
 	if value.Expression != "OB{|Key: ~value~, Type: ~Vec<u8>~|}" {
 		t.Fatal(value.Expression)
 	}
-	for _, invalid := range []DefinitionArgument{definitionReferenceArgument("runtime_value"), {Kind: "Text", Text: ""}, {Kind: "Definition", Definition: &DefinitionInstance{Expression: "BOD^E"}}} {
+	for _, invalid := range []DefinitionArgument{definitionReferenceArgument("runtime_value"), {Kind: "Text", Text: ""}, {Kind: "Definition", Definition: &DefinitionInstance{Expression: "BOD^E"}}, {Kind: "Text", Text: "&[]&~, Key: ~read"}} {
 		if _, err := template.Instantiate(map[string]DefinitionArgument{"Shape": invalid}); err == nil {
 			t.Fatalf("invalid type data accepted: %+v", invalid)
 		}
@@ -243,16 +202,13 @@ func TestSourceTypeSlotRetainsSelectedDeclaration(t *testing.T) {
 }
 
 func TestSourceInvocationAtomOrderAndCardinality(t *testing.T) {
-	template := parseTestDefinition(t, `<DEF>KY{|Key: ~<@Callee@>~, Inputs: ~&[<@Values|Atoms@>]&~|}<DEF>`)
+	template := parseTestDefinition(t, `<DEF>KY{|Key: ~selected~, Inputs: ~&[<@Values|Atoms@>]&~|}<DEF>`)
 	for _, arguments := range [][]DefinitionArgument{nil, {{Kind: "Number", Text: "2"}, {Kind: "Text", Text: "a\nb"}, definitionReferenceArgument("last")}} {
-		bindings, err := definitionArguments(template, append([]DefinitionArgument{definitionReferenceArgument("selected")}, arguments...))
+		bindings, err := definitionArguments(template, arguments)
 		if err != nil {
 			t.Fatal(err)
 		}
-		instance, err := template.Instantiate(bindings)
-		if err != nil {
-			t.Fatal(err)
-		}
+		instance := bindTestDefinition(t, template, bindings)
 		expected := "KY{|Key: ~selected~, Inputs: ~&[]&~|}"
 		if len(arguments) > 0 {
 			expected = `KY{|Key: ~selected~, Inputs: ~&[2_f64, "a\nb", last]&~|}`
@@ -261,7 +217,7 @@ func TestSourceInvocationAtomOrderAndCardinality(t *testing.T) {
 			t.Fatalf("source invocation changed argument bytes, order or count: %s", instance.Expression)
 		}
 	}
-	bindings, err := definitionArguments(template, []DefinitionArgument{definitionReferenceArgument("selected"), {Kind: "Definition", Definition: &DefinitionInstance{Expression: "BOD^E"}}})
+	bindings, err := definitionArguments(template, []DefinitionArgument{{Kind: "Definition", Definition: &DefinitionInstance{Expression: "BOD^E"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,10 +232,7 @@ func TestSourceNativeDeclarationOwnsConstituentTypes(t *testing.T) {
 		"Define \"Container|-s|-like|---ing\" as a New Layout of Value.\n\n" +
 		"    Publicly create \"Keep|-s|---pt|-ing|-er\" as a Generic Function with Inputs of \"value\" as Container and Outputs of Container.\nReturn Value.\n"
 	c := compileDefinitionSource(t, source, "types.l")
-	declaration, err := c.ComposeDefinition("Keep")
-	if err != nil {
-		t.Fatal(err)
-	}
+	declaration := composeTestDefinition(t, c, "Keep")
 	closure, err := definitionClosure(declaration)
 	if err != nil {
 		t.Fatal(err)
@@ -290,11 +243,5 @@ func TestSourceNativeDeclarationOwnsConstituentTypes(t *testing.T) {
 	if !strings.Contains(closure[1].Expression, "Type: Option<Value>") {
 		t.Fatal(closure[1].Expression)
 	}
-	aml, err := c.ComposeLibrary("Keep", "types")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Logiceme.NewLogicemeService(canonicalTestOptions().Resources).Evaluate(aml); err != nil {
-		t.Fatal(err)
-	}
+	generateTestLibrary(t, c, "Keep", "types")
 }

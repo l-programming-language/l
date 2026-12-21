@@ -4,6 +4,7 @@ import (
 	"maps"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/l-programming-language/l/lerrors"
 )
@@ -248,18 +249,16 @@ func (c *Compilation) composeInstructions(instructions []*instruction, active, d
 func (c *Compilation) allocateDefinitionNames() {
 	used := map[string]bool{"main": true}
 	c.definitionReserved = make(map[string]bool)
-	for rec := range c.Semantics.Declarations {
-		if arg := rec.definitionArgument; arg != nil {
-			c.definitionReserved[strings.TrimPrefix(arg.reference, "r#")] = true
-		}
-	}
 	for _, scoped := range c.Scope.Ordered {
 		fn := scoped.Scope.function
 		if fn != nil && fn.Header == scoped.Statement {
 			c.definitionFunctions = append(c.definitionFunctions, fn)
-			used[strings.TrimPrefix(fn.Constructor.Name, "r#")] = true
+			name := strings.TrimPrefix(fn.Constructor.Name, "r#")
+			used[name] = true
+			c.definitionUnicode = c.definitionUnicode || utf8.RuneCountInString(name) != len(name)
 			for _, input := range fn.Constructor.Inputs {
 				c.definitionReserved[strings.TrimPrefix(input.Key, "r#")] = true
+				c.definitionUnicode = c.definitionUnicode || utf8.RuneCountInString(input.Key) != len(input.Key)
 			}
 		}
 	}
@@ -268,7 +267,7 @@ func (c *Compilation) allocateDefinitionNames() {
 			fn.Constructor.Name = allocateName(used, sourceModuleName(strings.ToLower(fn.Record.ID)))
 		}
 		fn.reference = fn.Constructor.Name
-		if c.definitionReserved[strings.TrimPrefix(fn.reference, "r#")] {
+		if c.definitionUnicode || c.definitionReserved[strings.TrimPrefix(fn.reference, "r#")] {
 			fn.reference = "self::" + fn.reference
 		}
 	}
@@ -286,6 +285,11 @@ func (c *Compilation) definitionScope() func() {
 func (c *Compilation) definitionLabel(preferred string) string {
 	if preferred != "" && (!validDefinitionNativeName(preferred) || preferred == "_") {
 		return preferred // Leave invalid labels for the checked Label slot.
+	}
+	// Rust normalizes Unicode identifiers. Keep local labels in a disjoint
+	// ASCII namespace when byte equality cannot establish distinct names.
+	if c.definitionUnicode || utf8.RuneCountInString(preferred) != len(preferred) {
+		preferred = ""
 	}
 	for {
 		if name := strings.TrimPrefix(preferred, "r#"); name != "" && !c.definitionReserved[name] && !c.definitionUsed[name] {

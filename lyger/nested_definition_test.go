@@ -2,7 +2,6 @@ package Lyger
 
 import (
 	nativetest "github.com/l-programming-language/l/internal/testsupport/native"
-	Logiceme "github.com/l-programming-language/l/logiceme"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -15,10 +14,7 @@ func TestNestedDefinitionOperands(t *testing.T) {
 		"Use Echo as \"Relay|-s|-ed|-ing|-er\".\n\n" +
 		"    Publicly create \"Calculate|-s|-d|--ing|-r\" as a Generic `result` Function with Inputs of \"__l_nested_0\" as `&std::sync::atomic::AtomicUsize` and Outputs of `usize`.\nCreate \"Previous\" as a New Holder of a New Relayer of __l_nested_0.\nReturn a New Holder of a New Relayer of __l_nested_0.\n"
 	c := compileDefinitionSource(t, source, "nested.l")
-	definition, err := c.ComposeDefinition("Calculate")
-	if err != nil {
-		t.Fatal(err)
-	}
+	definition := composeTestDefinition(t, c, "Calculate")
 	line := strings.Count(source[:strings.Index(source, "Return a New Holder")], "\n") + 1
 	provenance := false
 	for _, binding := range definition.Bindings {
@@ -35,10 +31,22 @@ func TestNestedDefinitionOperands(t *testing.T) {
 func TestNestedExplicitNames(t *testing.T) {
 	const echo = "    Publicly create \"Echo|-es|-ed|-ing|-er\" as a Generic `echo` Function with Inputs of \"Value\" as `f64` and Outputs of `f64`.\nReturn Value.\n"
 	const header = "    Publicly create \"Exercise|-s|-d|--ing|--er\" as a Generic `exercise` Function with Inputs of \"value\" as `f64` and Outputs of `f64` and `f64`.\n"
-	for _, name := range []string{"__l_nested_0", "echo", "value", "r#value"} {
+	for _, name := range []string{"__l_nested_0", "echo", "value", "r#value", "other"} {
 		t.Run(name, func(t *testing.T) {
-			source := echo + "\n" + header + "Echo 1 as \"First\".\nEcho a New `" + name + "` Echoer of 2 as \"Second\".\nReturn First and Value.\n"
-			testNativeDefinitionLibrary(t, compileDefinitionSource(t, source, "named.l"), "Exercise", "named", `#[path="src/named.rs"]mod generated;fn main(){assert_eq!(generated::exercise(42.0),(1.0,42.0));}`)
+			call := "a New `" + name + "` Echoer of "
+			body := "Echo 1 as \"First\".\nEcho " + call + "2 as \"Second\".\n" +
+				"Define \"Other\" as " + call + "First.\nDefine \"Later\" as " + call + "2.\nReturn Other and Value.\n"
+			testNativeDefinitionLibrary(t, compileDefinitionSource(t, echo+"\n"+header+body, "named.l"), "Exercise", "named", `#[path="src/named.rs"]mod generated;fn main(){assert_eq!(generated::exercise(42.0),(1.0,42.0));}`)
+		})
+	}
+	for _, names := range []struct{ input, local, label string }{
+		{"r#value", "Value", ""}, {"__l_name_5f", "_", ""},
+		{"K", "Other", "`K` "}, {"K", "Other", "`K` "}, {"é", "Other", "`e\u0301` "},
+	} {
+		input, local := names.input, names.local
+		t.Run(input, func(t *testing.T) {
+			source := echo + "\n" + strings.Replace(header, "\"value\"", "\""+input+"\"", 1) + "Define \"" + local + "\" as a New " + names.label + "Echoer of 2.\nReturn " + local + " and " + input + ".\n"
+			testNativeDefinitionLibrary(t, compileDefinitionSource(t, source, "named.l"), "Exercise", "named", `#[path="src/named.rs"]mod generated;fn main(){assert_eq!(generated::exercise(42.0),(2.0,42.0));}`)
 		})
 	}
 }
@@ -72,14 +80,7 @@ func testNativeDefinitionLibrary(t *testing.T, c *Compilation, name, filename, o
 
 func checkNativeLibrary(t *testing.T, c *Compilation, name, filename, observer, rejection string) {
 	t.Helper()
-	aml, err := c.ComposeLibrary(name, filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	bundle, err := Logiceme.NewLogicemeService(c.Gram.resources).Evaluate(aml)
-	if err != nil {
-		t.Fatal(err)
-	}
+	_, bundle := generateTestLibrary(t, c, name, filename)
 	files := make(map[string][]byte)
 	for index, name := range bundle.MapArrays[0] {
 		files[strings.TrimPrefix(name, "/")] = bundle.ByteArrays[0][index]

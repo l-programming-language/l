@@ -23,7 +23,7 @@ func (instance DefinitionInstance) bindResult(name DefinitionArgument) (Definiti
 		return DefinitionInstance{}, err
 	}
 	value, before := (DefinitionArgument{Kind: definitionArgDefinition.String(), Definition: &instance}).boundResult()
-	name.callable, name.indirect = value.callable, value.hasCallable()
+	name.callable = value.callable
 	expression := "OB{|Key: ~<@Name|Label@>~, Value: ~<@Value@>~|}"
 	if value.Definition != nil {
 		form, err := definitionValueBindingForm(*value.Definition)

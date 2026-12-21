@@ -157,8 +157,25 @@ fn main(){generated::exercise(); assert_eq!(&*EVENTS.lock().unwrap(), &[1,2]);}`
 }
 
 func TestNaturalNativeResult(t *testing.T) {
-	const wrappers = "Define \"Bind|-s|---ound|-ing|-er\" to `<DEF>MOB{|Key: ~<@Name|Label@>~|}^(<@Body|Syllable@>)<DEF>`.\n" +
+	const wrappers = "Define \"Bind|-s|----ound|-ing|-er\" to `<DEF>MOB{|Key: ~<@Name|Label@>~|}^(<@Body|Syllable@>)<DEF>`.\n" +
 		"Define \"Pass|-es|-ed|-ing|-er\" to `<DEF>(MOB){|Key: ~_~|}^<@Body@><DEF>`.\n\n"
+	for _, form := range []string{
+		"O{|Key: ~_~, Value: ~<@V@>~|}", "DOB{|Key: ~_~|}^E{|Statement: ~<@V@>~|}",
+		"DOB{|Key: ~_~|}^E{|Statement: ~\t<@V@>\t~|}", "DOB{|Key: ~_~|}^E{|Statement: ~/* marker */ <@V@>~|}",
+		`OB{|Key: ~_~, Val/*|a b|*\ue: ~<@V@>~|}`, `OB{|Key: ~_~, Val/*|a:b|*\ue: ~<@V@>~|}`,
+		`O/*|foo|*\B{|Key: ~_~, Value: ~<@V@>~|}`, `OB{|Key: ~_~, Val/*|foo|*\ue: ~<@V@>~|}`,
+		"OB{|Key: ~_~, Value: ~<@V@>~|}", "(OB){|Key: ~_~, Values: ~&[<@V@>]&~|}",
+		"OB{|Keys: ~&[_]&~, Values: ~&[<@V|Atoms@>]&~|}", `["OB{|Key: ~_~, Value: ~<@V@>~|}"]`,
+	} {
+		source := nativeFamilyFunction + "Define \"Pass|-es|-ed|-ing|-er\" to `<DEF>" + form + "<DEF>`.\n\n" + exerciseHeader + "Pass a New Reader.\nReturn 9.\n"
+		want := "requires 1 result"
+		if strings.Contains(form, "/*|") {
+			want = "fixed glyph and field names"
+		}
+		if _, err := compileDefinitionSource(t, source, "discard.l").ComposeDefinition("Exercise"); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s discarded an output: %v", form, err)
+		}
+	}
 	typed := functionSource("Read|-s|-|-ing|-er", "", "Number", "Return 7.")
 	testExercise(t, compileDefinitionSource(t, typed+wrappers+exerciseHeader+"Create \"Packed\" as a New Binder of a New Reader.\nReturn Packed.\n", "typed-binder.l"))
 	const pair = "    Publicly create \"Pair|-s|-ed|-ing|-er\" as a Generic `pair` Function with No Inputs and Outputs of `f64` and `f64`.\nReturn 7 and 8.\n\n"
@@ -269,15 +286,20 @@ func TestCopiedActor(t *testing.T) {
 	}
 }
 
+func standaloneFunctionError(source string) error {
+	r, err := NewLygerService(canonicalTestOptions()).Compile([]byte(source), "unused.l")
+	if err != nil {
+		return err
+	}
+	return r.ValidateStandaloneApp()
+}
+
 func TestForwardedReturnType(t *testing.T) {
 	prefix := functionContractSource(t)
 	for _, body := range []string{"Printing `start` and then ", "Processing a New Process for "} {
 		for result, output := range map[string]string{"7": "Text", "Respond": "Echo", "Echo": "Echo"} {
 			source := prefix + "Create \"Finish|-es|-ed|-ing|-er\" for " + body + "Function's Returning " + result + ".\n\n" + functionSource("Select|-s|-ed|-ing|-or", "", output, "Finish.") + "Create \"Demo\" as a New Basic App.\nDemo Prints `ok`.\n"
-			r, err := NewLygerService(canonicalTestOptions()).Compile([]byte(source), "unused.l")
-			if err == nil {
-				err = r.ValidateStandaloneApp()
-			}
+			err := standaloneFunctionError(source)
 			if (err == nil) != (result == output) {
 				t.Errorf("%s%s as %s: %v", body, result, output, err)
 			}
@@ -286,8 +308,19 @@ func TestForwardedReturnType(t *testing.T) {
 }
 
 func TestProcessActorResults(t *testing.T) {
-	for _, action := range []string{"Processing a New Reader", "Printing `start` and then Processing a New Reader"} {
-		source := functionSource("Read|-s|-|-ing|-er", "", "Number", "Return 7.") + "Create \"Hide|-s|--|--ing|--er\" for " + action + ".\nCreate \"Demo\" as a New Basic App.\nDemo Hides.\n"
+	const wrappers = "Define \"Bind|-s|----ound|-ing|-er\" to `<DEF>MOB{|Key: ~<@Name|Label@>~|}^<@Body@><DEF>`.\n" +
+		"Define \"Hold|-s|----eld|-ing|-er\" to `<DEF>OB{|Key: ~<@Name|Label@>~, Value: ~<@Value@>~|}<DEF>`.\n"
+	read := functionSource("Read|-s|-|-ing|-er", "", "Number", "Return 7.") + wrappers
+	for _, branch := range []string{"If false, Hide, else Print `ok`.", "If true, Print `ok`, else Hide."} {
+		source := read + "Create \"Hide|-s|---dden|--ing|--er\" for Processing a New Holder of a New Reader.\n\n" +
+			functionSource("Try|--ies|--ied|-ing|--ier", "", "", branch) + "Create \"Demo\" as a New Basic App.\nDemo Prints `ok`.\n"
+		err := standaloneFunctionError(source)
+		if err == nil || !strings.Contains(err.Error(), "result") {
+			t.Errorf("unchecked branch %s: %v", branch, err)
+		}
+	}
+	for _, action := range []string{"Processing a New Reader", "Printing `start` and then Processing a New Reader", "Processing a New Binder of a New Reader", "Processing a New Holder of a New Reader"} {
+		source := read + "Create \"Hide|-s|---dden|--ing|--er\" for " + action + ".\nCreate \"Demo\" as a New Basic App.\nDemo Hides.\n"
 		if _, err := NewLygerService(canonicalTestOptions()).Compile([]byte(source), "discard.l"); err == nil || !strings.Contains(err.Error(), "result") {
 			t.Errorf("%s discarded a result: %v", action, err)
 		}
@@ -297,10 +330,7 @@ func TestProcessActorResults(t *testing.T) {
 func TestUnusedFunctionContract(t *testing.T) {
 	for _, body := range []string{"Print `oops`.", "If false, Return `unreachable`.", "Print 7.\nReturn `ok`."} {
 		source := functionSource("Fail|-s|-ed|-ing|-er", "", "Text", body) + "Create \"Demo\" as a New Basic App.\nDemo Prints `ok`.\n"
-		r, err := NewLygerService(canonicalTestOptions()).Compile([]byte(source), "unused.l")
-		if err == nil {
-			err = r.ValidateStandaloneApp()
-		}
+		err := standaloneFunctionError(source)
 		if err == nil {
 			t.Errorf("accepted invalid unused body %s", body)
 		}

@@ -26,15 +26,9 @@ import (
 func TestDistributionBundleParity(t *testing.T) {
 	parallelIndependentBuildRoot(t)
 	t.Run("FS11", func(t *testing.T) {
-		root := distributiontest.RepoRoot(t)
-		source, err := os.ReadFile(filepath.Join(root, "demo/basic/main.l"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		main := filepath.Join(t.TempDir(), "main.l")
-		if err := os.WriteFile(main, source, 0600); err != nil {
-			t.Fatal(err)
-		}
+		dir := t.TempDir()
+		copyBuildProject(t, distributiontest.RepoRoot(t), dir, "main.l", "")
+		main := filepath.Join(dir, "main.l")
 		generate := func(options compilerInitOptions) *generatedProgram {
 			c := newCompiler(&cliData{jobType: "build", mainPath: main, osType: "ubuntu"})
 			c.initialize(options)
@@ -77,20 +71,13 @@ func distributionSource(t testing.TB, assets, source string, files map[string]st
 	if err := os.WriteFile(main, []byte(source), 0600); err != nil {
 		t.Fatal(err)
 	}
-	options := canonicalCompilerOptions(t)
-	if assets != "" {
-		options = compilerInitOptions{AssetRoot: assets}
+	if assets == "" {
+		assets = distributiontest.RepoRoot(t)
 	}
 	c := newCompiler(&cliData{jobType: "build", mainPath: main, osType: "ubuntu"})
-	c.initialize(options)
-	if c.err != nil {
-		return nil, c.err
-	}
+	c.initialize(compilerInitOptions{AssetRoot: assets})
 	r := c.compile()
-	if c.err != nil {
-		return nil, c.err
-	}
-	return r, nil
+	return r, c.err
 }
 
 func requireDistributionSource(t testing.TB, assets, source string, files map[string]string) *Lyger.CompilationResult {
@@ -363,27 +350,49 @@ Publicly create Tools's "Write|-s|--ten|--ing|--er" for Processing a New Emitter
 		t.Fatalf("private helper import: %v", err)
 	}
 	dir := t.TempDir()
-	copyBuildProject(t, "", dir, "main.l", "Use Tools's Write from `tools`.\n"+`
+	source := "Use Tools's Write from `tools`.\n" + `
 Create "Report|-s|-ed|-ing|-er" for Writing any Text.
+Create "Repeat|-s|-ed|-ing|-er" for Processing a New Writer and then Processing a New Writer.
+Create "Copy|--ies|--ied|-ing|--ier" for Processing a New Writer of any Text and then Processing a New Writer of it.
+Define "Combine|-s|-d|--ing|--er" to ` + "`<DEF>BOD^E{|Statement: ~::std::println!(\"{}{}\", <@Values|Atoms@>);~|}<DEF>`" + `.
+Create "Pair|-s|-ed|-ing|-er" for Processing a New Combiner and then Processing a New Combiner.
 
     Publicly create "Wrap|-s|-ped|-ping|-per" as a New Function with Inputs of "Message" as Text and No Outputs.
+If false, Repeat a New Fetcher.
 Report Message.
 
     Publicly create "Fetch|-es|-ed|-ing|-er" as a New Function with No Inputs and Outputs of Text.
-Return `+"`first`"+`.
+Print ` + "`fetch`" + `.
+Return ` + "`first`" + `.
 
-Create "Relay|-s|-ed|-ing|-er" for Writing `+"`second` and then Wrapping `third`"+`.
+    Publicly create "Read|-s|-|-ing|-er" as a New Function with No Inputs and Outputs of Text.
+Print ` + "`read`" + `.
+Return ` + "`last`" + `.
+
+Create "Relay|-s|-ed|-ing|-er" for Writing ` + "`second` and then Wrapping `third`" + `.
+Create "Collect|-s|-ed|-ing|-or" for Processing a New Pairer of a New Fetcher and a New Reader.
+Create "Refresh|-es|-ed|-ing|-er" for Writing a New Fetcher and then Writing a New Fetcher.
 Create "Demo" as a New Basic App.
 Demo Writes a New Fetcher.
 Demo Relays.
-`)
+Demo Repeats a New Fetcher.
+Demo Copies a New Fetcher.
+Demo Collects.
+Demo Refreshes.
+`
+	if _, err := distributionSource(t, assets, source+"Demo Repeats 7.\n", nil); !errors.Is(err, lerrors.TypeMismatch) {
+		t.Fatalf("implicit writer input: %v", err)
+	}
+	copyBuildProject(t, "", dir, "main.l", source)
 	c, options := pathTestCompiler(t, assets, filepath.Join(dir, "main.l"), dir)
 	binary, err := buildExecutable(context.Background(), c, options)
 	if err != nil {
 		t.Fatal(err)
 	}
 	out, diagnostics, err := nativetest.RuntimeExecution.Run(t, binary, dir, nil)
-	if err != nil || string(out) != "first\nsecond\nthird\n" || len(diagnostics) != 0 {
+	const want = "fetch\nfirst\nsecond\nthird\nfetch\nfirst\nfirst\nfetch\nfirst\nfirst\n" +
+		"fetch\nread\nfirstlast\nfirstlast\nfetch\nfirst\nfetch\nfirst\n"
+	if err != nil || string(out) != want || len(diagnostics) != 0 {
 		t.Fatalf("imported output %q, stderr %q: %v", out, diagnostics, err)
 	}
 }

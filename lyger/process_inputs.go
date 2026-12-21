@@ -233,14 +233,8 @@ func (c *Compilation) processInputArguments(object *objectGram) []DefinitionArgu
 		}
 		argument := *rec.definitionArgument
 		argument.reference = c.definitionLabel("")
-		*rec.definitionArgument = argument
+		c.locals[rec] = argument
 		inputs = append(inputs, argument)
-	}
-	for _, tok := range object.directivePhrase().tokens {
-		if rec := c.Semantics.Subjects[tok]; tok.isDeclare() && rec != nil && rec.staticConstructor != nil {
-			name := c.definitionLabel("")
-			rec.staticConstructor.Name, rec.definitionArgument.reference = name, name
-		}
 	}
 	return inputs
 }

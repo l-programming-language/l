@@ -17,24 +17,42 @@ type registrationSite struct {
 }
 
 func (s registrationSite) isAlias() bool {
-	return s.clause != nil && strings.HasPrefix(s.clause.sType, "clause.associative.")
+	c := s.clause
+	return c != nil && strings.HasPrefix(c.sType, "clause.associative.") &&
+		(c.obj == nil || c.phrase != nil || c.obj.phrase != nil && c.obj.phrase.cType == "alias")
+}
+
+// Visibility belongs to the declaration. Only ownership may qualify its name.
+func (sb *subjectGram) checkLabel(qualified bool) error {
+	label := sb.nominalGram
+	label.adjectives = valueModifiers(label.adjectives)
+	return label.checkReference(qualified)
 }
 
 func (s registrationSite) aliasOperands() (*token, *token, error) {
-	if !s.isAlias() {
-		return nil, nil, lerrors.Internal.Errorf("alias operands require an associative clause")
-	}
 	clause := s.clause
-	var source *nominalGram
-	if clause.subject != nil {
-		source = &clause.subject.nominalGram
-	} else if clause.obj != nil {
-		source = &clause.obj.nominalGram
+	phrase := clause.phrase
+	if phrase == nil && clause.obj != nil {
+		// In an applicative clause the operand can own the alias phrase.
+		phrase = clause.obj.phrase
 	}
-	if source == nil || source.noun == nil || source.article.hasRole("article", "none") || clause.phrase == nil || clause.phrase.cType != "alias" || clause.phrase.subject == nil || clause.phrase.subject.noun == nil || !clause.phrase.subject.noun.isDeclare() {
-		return nil, nil, lerrors.Syntax.Errorf("associative declaration requires a source and alias target")
+	if phrase == nil || phrase.cType != "alias" {
+		return nil, nil, lerrors.Syntax.Errorf("associative declaration requires an alias phrase")
 	}
-	return source.noun, clause.phrase.subject.noun, nil
+	target := phrase.subject
+	if target == nil || target.noun == nil || !target.noun.isDeclare() {
+		return nil, nil, lerrors.Syntax.Errorf("alias requires a quoted label")
+	}
+	if err := target.checkLabel(target.phrase != nil); err != nil {
+		return nil, nil, err
+	}
+	if source := clause.subject; source != nil && source.noun != nil {
+		return source.noun, target.noun, source.checkLabel(source.phrase != nil)
+	}
+	if source := clause.obj; source != nil && source.noun != nil {
+		return source.noun, target.noun, source.checkReference(source.name != nil || source.clause != nil || source.phrase != nil && source.phrase != phrase)
+	}
+	return nil, nil, lerrors.Syntax.Errorf("alias requires a source")
 }
 
 func (s registrationSite) target() (*token, error) {
@@ -42,10 +60,14 @@ func (s registrationSite) target() (*token, error) {
 		_, target, err := s.aliasOperands()
 		return target, err
 	}
-	if s.subject != nil {
-		return s.subject.noun, nil
+	sb := s.subject
+	if sb == nil || sb.noun == nil {
+		return nil, nil
 	}
-	return nil, nil
+	if !sb.noun.isDeclare() {
+		return sb.noun, nil
+	}
+	return sb.noun, sb.checkLabel(sb.phrase != nil && (s.predicate != nil || s.resultOf != nil))
 }
 
 func (s registrationSite) valueObject() *objectGram {
@@ -79,23 +101,25 @@ func (s registrationSite) literal() (*token, error) {
 }
 
 func (s registrationSite) declaration() (extractedDeclaration, error) {
-	if s.subject == nil || s.subject.noun == nil || !s.subject.noun.isDeclare() {
+	sb := s.subject
+	if sb == nil || sb.noun == nil || !sb.noun.isDeclare() {
 		return extractedDeclaration{}, lerrors.Internal.Errorf("declaration requires its original declaring subject")
 	}
-	if s.predicate != nil {
-		return s.subject.passiveDeclaration(s.predicate)
-	}
-	extracted, err := s.subject.getDeclaration()
+	value, kind, err := s.declarationValue()
 	if err != nil {
 		return extractedDeclaration{}, err
 	}
-	if s.subject.isLexical() && extracted.Record.Value.Type == storageLexeme && s.clause != nil {
-		extracted.Record.Value.Lexeme.POS = s.clause.cType
+	if value == nil || kind == "" {
+		return extractedDeclaration{}, lerrors.Internal.Errorf("cannot extract declaration %q", sb.referenceID())
 	}
-	if err := s.subject.finishDeclaration(extracted.Record); err != nil {
+	if s.predicate == nil && sb.isLexical() && value.Type == storageLexeme && s.clause != nil {
+		value.Lexeme.POS = s.clause.cType
+	}
+	rec := &record{ID: sb.referenceID(), Type: kind, Value: value}
+	if err := sb.finishDeclaration(rec); err != nil {
 		return extractedDeclaration{}, err
 	}
-	return extracted, nil
+	return extractedDeclaration{Token: sb.noun, Record: rec}, nil
 }
 
 // Clauses nested in a value or directive own their modifiers. Visit each
@@ -247,20 +271,22 @@ func (sg *statementGram) registrationSites() ([]registrationSite, error) {
 				}
 			}
 		}
-		if !register {
-			return nil
-		}
 		target, err := site.target()
 		if err != nil {
 			return err
 		}
-		if target != nil && (target.isDeclare() || site.isDescriptor()) {
-			sites = append(sites, site)
-		}
+		// A qualifier may bury the label inside an operand. Even a deferred
+		// clause must own its declaration before it can be used as an alias.
 		for _, tok := range own {
 			if tok.isDeclare() && tok != target {
+				if !register {
+					return lerrors.Unsupported.Errorf("unsupported qualifier before declaration %q", tok.rawBytes)
+				}
 				return lerrors.Internal.Errorf("declaration token %q has no owning grammar site", tok.rawBytes)
 			}
+		}
+		if register && target != nil && (target.isDeclare() || site.isDescriptor()) {
+			sites = append(sites, site)
 		}
 		return nil
 	})

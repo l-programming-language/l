@@ -32,18 +32,18 @@ func (c *Compilation) nativeDeclaration(rec *record) (string, *DefinitionInstanc
 	}
 	c.nativeDeclarations[rec] = true
 	defer delete(c.nativeDeclarations, rec)
-	template, object, err := c.recordDefinition(rec)
+	shape, err := c.recordDefinition(rec)
 	if err != nil {
 		return "", nil, err
 	}
 	var declaration DefinitionInstance
-	if template != nil {
+	if template := shape.template; template != nil {
 		if len(template.Slots) != 0 {
 			return "", nil, nil
 		}
 		declaration, err = template.Instantiate(nil)
-	} else if object != nil {
-		node, err := c.constructObject(object, make(map[*descriptorRule]bool))
+	} else if shape.object != nil {
+		node, err := c.constructObject(shape.object, make(map[*descriptorRule]bool))
 		if err != nil {
 			return "", nil, err
 		}

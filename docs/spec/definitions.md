@@ -6,7 +6,7 @@ L extends vocabulary through declarations, source actions, descriptors and nativ
 
 <a id="create"></a>[Create](../reference/word-glossary.md#word-builtin-create) introduces a value or lexical action. <a id="define"></a>[Define](../reference/word-glossary.md#word-builtin-define) supplies a value or native-backed definition. <a id="describe"></a>[Describe](../reference/word-glossary.md#word-builtin-describe) associates an adjective with nominal targets and constructor or wrapper rules. Active/passive grammar and resolved ownership determine the declaration site.
 
-Declarations retain tokens, formal identities, bindings, descriptor targets and source spans. Publication validates relationships before committing. Expansion creates use-specific instances without mutating prototypes.
+Lyger checks a declaration’s label and both sides of an alias before publishing any binding. Labels can specify ownership and visibility. Negation, actor constructions and Output or Error reads cannot qualify a label or turn an alias into a call. Expansion preserves definition-site identities and spans.
 
 ### Declaration roles and identity
 
@@ -20,7 +20,7 @@ See [registration](../../lyger/registration.go), [Function binding](../../lyger/
 
 ## Source actions
 
-Print uses Process and private Log. Start and Execute remain declared but require unavailable lifecycle effects. Actions check argument count and nominal type. A one-argument action expands its whole body for each coordinated operand in order. Repeated uses of one argument share its evaluation. References retain their definition-site bindings and diagnostics identify the call. Cyclic expansion rejects. See [Function calls](applicational-types.md#functions-properties-and-operations).
+Print uses Process and private Log. Start and Execute remain declared but require unavailable lifecycle effects. Actions check argument count and nominal type. A one-argument action expands its whole body for each coordinated operand in order. Explicit and implicit forwarding evaluate each supplied operand once, in order, when the action runs. Two separate calls still run twice. References retain their definition-site bindings and diagnostics identify the call. Cyclic expansion rejects. See [Function calls](applicational-types.md#functions-properties-and-operations).
 
 ## Inflection declarations
 
@@ -86,9 +86,9 @@ A body may be one expression, a JSON string array representing a word, or an arr
 
 Native Thing slots accept Text, Number, Truth and Null without converting them to strings. Core Log requires Text for its single output call. Preserve explicit [value ownership](values.md#conversion-and-aliasing-boundaries); a generic slot does not provide removed runtime values.
 
-Nested results bind once in operand order. An explicit intermediate label cannot shadow an input or a previous result. Grouping a glyph preserves its slot checks. Composition slots retain identity and dependencies, and native pointers retain their types.
+Templates with slots require fixed glyph and field names. Grouping preserves slot checks, identity and dependencies. Local results cannot shadow inputs or earlier results, even with explicit native labels. A call stored in a compiler temporary still needs a [result consumer](applicational-types.md#functions-properties-and-operations).
 
-A Callable template has exactly two slots. Callable supplies the named KY `Key`, followed by terminal Atoms in `Inputs`. Roles determine the pair even through inherited headers. Supply one atom per input, including an empty list for zero inputs. Text, untyped targets and stored references without invocation permission cannot authorize a call. See the [native example](../guide/native-definitions.md#apply-a-selected-native-function).
+A dynamic call requires a typed L Function binding with a complete verb family. Its KY template has exactly two slots, Callable in `Key` followed by terminal Atoms in `Inputs`, even through inherited headers. Supply one atom per input or an empty list for zero inputs. Fixed host calls remain valid. Text and Type slots cannot select callees. Raw Rust function pointers can be stored, forwarded or returned to Rust, but cannot authorize calls in L. See the [native example](../guide/native-definitions.md#apply-a-selected-native-function).
 
 Definition arguments use a finite binary64 encoder.
 It emits the shortest round-trip decimal with an explicit `_f64` suffix,

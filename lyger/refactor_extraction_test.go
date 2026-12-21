@@ -122,7 +122,7 @@ func TestRefactorDeclarationExtractionPropagatesActionFailure(t *testing.T) {
 		nominalGram: nominalGram{cType: "directive", noun: &token{rawBytes: []byte(`"Action"`)}},
 		phrase:      &phraseGram{cType: "definitive", sType: "phrase.directive", clauses: []*clauseGram{{}}},
 	}
-	if _, err := subject.getDeclaration(); err == nil || err.Error() != "directive action requires a bound lexeme" {
+	if _, err := (registrationSite{subject: subject}).declaration(); err == nil || err.Error() != "directive action requires a bound lexeme" {
 		t.Fatalf("action extraction lost its original failure: %v", err)
 	}
 }

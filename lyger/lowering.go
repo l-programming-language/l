@@ -48,8 +48,8 @@ func (s *semanticProgram) definitionActions(rec *record) ([]*clauseGram, error) 
 }
 
 func (c *Compilation) recordTemplate(rec *record) (*DefinitionTemplate, error) {
-	template, _, err := c.recordDefinition(rec)
-	return template, err
+	selected, err := c.recordDefinition(rec)
+	return selected.template, err
 }
 
 // A selected shape is pure source structure; lowering attaches dependencies.
@@ -78,28 +78,25 @@ func (s *semanticProgram) selectedDefinition(rec *record) (selectedDefinition, e
 	return selected, err
 }
 
-func (c *Compilation) recordDefinition(rec *record) (*DefinitionTemplate, *objectGram, error) {
+func (c *Compilation) recordDefinition(rec *record) (selectedDefinition, error) {
 	rec, err := canonicalRecord(rec, c.Semantics.Aliases)
 	if err != nil {
-		return nil, nil, err
+		return selectedDefinition{}, err
 	}
 	if rec == nil {
-		return nil, nil, lerrors.Internal.Errorf("definition reference has no record")
+		return selectedDefinition{}, lerrors.Internal.Errorf("definition reference has no record")
 	}
 	selected, err := c.Semantics.selectedDefinition(rec)
 	if err != nil {
-		return nil, nil, err
+		return selectedDefinition{}, err
 	}
-	if selected.source == nil {
-		return nil, nil, lerrors.Internal.Errorf("definition %s has no source declaration", rec.ID)
-	}
-	if selected.site == nil {
-		return nil, nil, lerrors.Internal.Errorf("definition %s has no source declaration site", rec.ID)
+	if selected.source == nil || selected.site == nil {
+		return selectedDefinition{}, lerrors.Internal.Errorf("definition %s has no source declaration site", rec.ID)
 	}
 	if selected.template != nil {
 		selected.template.dependencies, err = c.declarationDependencies(rec)
 	}
-	return selected.template, selected.object, err
+	return selected, err
 }
 
 func bindDefinitionArguments(template *DefinitionTemplate, args []DefinitionArgument, named map[string]DefinitionArgument, used map[string]bool) (map[string]DefinitionArgument, error) {
@@ -233,11 +230,11 @@ func (c *Compilation) instantiateSourceCall(rec *record, construction *objectGra
 	}
 	active[rec] = true
 	defer delete(active, rec)
-	template, object, err := c.recordDefinition(rec)
+	shape, err := c.recordDefinition(rec)
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
-	if template != nil {
+	if template := shape.template; template != nil {
 		bindings, err := bindDefinitionArguments(template, args, named, used)
 		if err != nil {
 			return DefinitionInstance{}, fmt.Errorf("%s: %w", rec.ID, err)
@@ -247,68 +244,53 @@ func (c *Compilation) instantiateSourceCall(rec *record, construction *objectGra
 		instance.definition = rec
 		return instance, err
 	}
-	if used != nil {
-		if object != nil {
-			return c.instantiateNamedObject(object, named, used, active, dynamic, args...)
-		}
-		if len(args) > 0 {
-			return DefinitionInstance{}, lerrors.TypeMismatch.Errorf("constructor %s requires a declared parameter signature", rec.ID)
-		}
-		return c.composeSourceActions(rec, func(action *clauseGram) (DefinitionInstance, error) {
-			instance, _, err := c.instantiateSourceAction(action, active, dynamic, func(object *objectGram) (DefinitionArgument, bool, error) {
-				return c.namedObjectArgument(object, named, used, active, dynamic)
-			})
-			return instance, err
-		})
+	if shape.object != nil && used != nil {
+		return c.instantiateNamedObject(shape.object, named, used, active, dynamic, args...)
 	}
-	var before []DefinitionInstance
-	parameters, err := c.sourceParameters(rec)
+	if used != nil && len(args) > 0 {
+		return DefinitionInstance{}, lerrors.TypeMismatch.Errorf("constructor %s requires a declared parameter signature", rec.ID)
+	}
+	header, err := c.compositionHeader(rec, shape, false, make(map[*record]bool))
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
-	if len(parameters) > 0 {
-		if len(args) != len(parameters) {
-			return DefinitionInstance{}, lerrors.InvalidInput.Errorf("source definition requires %d arguments, got %d", len(parameters), len(args))
-		}
-		args, _, before, err = c.bindWrapperOperands(definitionHeader{parameters: parameters}, args, nil)
+	var before []DefinitionInstance
+	if n := len(header.parameters); n > 0 && used == nil && header.fixed && len(args) != n {
+		return DefinitionInstance{}, lerrors.InvalidInput.Errorf("source definition requires %d arguments, got %d", n, len(args))
+	}
+	if len(args) > 0 || len(named) > 0 {
+		args, named, before, err = c.bindWrapperOperands(header, args, named)
 		if err != nil {
 			return DefinitionInstance{}, err
-		}
-		for index := range parameters {
-			args[index].formal = &parameters[index]
 		}
 	}
 	var bound DefinitionInstance
 	forwarded := false
-	if object != nil {
-		bound, forwarded, err = c.instantiateStaticObject(object, args, active, dynamic)
+	if shape.object != nil {
+		bound, forwarded, err = c.instantiateStaticObject(shape.object, args, active, dynamic)
 		bound.Symbol, bound.definition = rec.ID, rec
 	} else {
-		bound, err = c.composeSourceActions(rec, func(action *clauseGram) (DefinitionInstance, error) {
-			instance, used, err := c.instantiateStaticAction(action, args, active, dynamic)
-			forwarded = forwarded || used
-			return instance, err
+		bound, err = c.composeSourceActions(rec, shape, active, dynamic, func(object *objectGram) (DefinitionArgument, bool, error) {
+			if used != nil {
+				return c.namedObjectArgument(object, named, used, active, dynamic)
+			}
+			arg, found, err := c.staticObjectArgument(object, args, active, dynamic)
+			forwarded = forwarded || found
+			return arg, found, err
 		})
 	}
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
-	if len(args) > 0 && !forwarded {
+	if used == nil && len(args) > 0 && !forwarded {
 		return DefinitionInstance{}, lerrors.InvalidInput.Errorf("%s received %d unused arguments", rec.ID, len(args))
 	}
 	bound.before = append(before, bound.before...)
 	return bound, nil
 }
 
-// Both named and positional invocations expand the same source action sequence.
-// Operand binding stays with the caller; ordering, provenance and dependency
-// ownership remain one generic definition operation.
-func (c *Compilation) composeSourceActions(rec *record, invoke func(*clauseGram) (DefinitionInstance, error)) (DefinitionInstance, error) {
-	source := c.Semantics.Declarations[rec]
-	body, err := c.Semantics.definitionActions(rec)
-	if err != nil {
-		return DefinitionInstance{}, err
-	}
+func (c *Compilation) composeSourceActions(rec *record, shape selectedDefinition, active, dynamic map[*record]bool, operand func(*objectGram) (DefinitionArgument, bool, error)) (DefinitionInstance, error) {
+	source, body := shape.source, shape.site.actionClauses()
 	if len(body) == 0 {
 		return DefinitionInstance{}, lerrors.InvalidInput.Errorf("%s has no action definition", rec.ID)
 	}
@@ -319,7 +301,7 @@ func (c *Compilation) composeSourceActions(rec *record, invoke func(*clauseGram)
 	var steps []DefinitionInstance
 	var bound DefinitionInstance
 	for _, action := range body {
-		instance, err := invoke(action)
+		instance, _, err := c.instantiateSourceAction(action, active, dynamic, operand)
 		if err != nil {
 			return DefinitionInstance{}, err
 		}
@@ -572,8 +554,9 @@ func (h definitionHeader) bindsResult() bool {
 	return h.implicitName != nil && (h.implicitName.Type == "Label" || h.template.hasDeclarationName())
 }
 
-func (c *Compilation) instantiateStaticConstruction(node *constructionNode, inherited []DefinitionArgument, active, dynamic map[*record]bool) (DefinitionInstance, bool, error) {
-	header, wrappers, selected, err := c.prepareConstruction(node, dynamic, true)
+func (c *Compilation) instantiateStaticConstruction(original *constructionNode, inherited []DefinitionArgument, active, dynamic map[*record]bool) (DefinitionInstance, bool, error) {
+	node := *original // Names belong to this expansion, not the shared declaration.
+	header, wrappers, selected, err := c.prepareConstruction(&node, dynamic, true)
 	if err != nil {
 		return DefinitionInstance{}, false, err
 	}
@@ -618,9 +601,8 @@ func (c *Compilation) instantiateStaticConstruction(node *constructionNode, inhe
 		if len(arguments) != 1 {
 			return DefinitionInstance{}, false, lerrors.InvalidInput.Errorf("Function constructor must own one body composition")
 		}
-		constructor := *node
-		constructor.Arguments = nil
-		instance, err := c.instantiateFunctionConstructor(&constructor, arguments[0], false, active)
+		node.Arguments = nil
+		instance, err := c.instantiateFunctionConstructor(&node, arguments[0], false, active)
 		return instance, forwarded, err
 	}
 	var ledger []DefinitionBinding
@@ -648,7 +630,7 @@ func (c *Compilation) instantiateStaticConstruction(node *constructionNode, inhe
 		}
 		arguments, used = nil, make(map[string]bool)
 	}
-	instance, err := c.instantiateConstruction(node, header, wrappers, selected, arguments, bindings, used, active, dynamic)
+	instance, err := c.instantiateConstruction(&node, header, wrappers, selected, arguments, bindings, used, active, dynamic)
 	instance.Bindings = append(ledger, instance.Bindings...)
 	instance.inputs = inputs
 	return instance, forwarded, err

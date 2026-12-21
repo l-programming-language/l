@@ -105,7 +105,7 @@ func (c *Compilation) prepareConstruction(node *constructionNode, dynamic map[*r
 	}
 	named := node.Source != nil && node.Source.name != nil
 	header, wrappers, selected, err := c.constructionHeader(node, named, signatures)
-	if err == nil && named && node.local == nil && (header.implicitName == nil || header.bindsResult()) {
+	if err == nil && (named || node.local != nil) && (header.implicitName == nil || header.bindsResult()) {
 		node.Name = c.definitionLabel(node.Name)
 	}
 	return header, wrappers, selected, err
@@ -163,13 +163,8 @@ func (c *Compilation) instantiateConstruction(node *constructionNode, header def
 				return DefinitionInstance{}, err
 			}
 		}
-		result.indirect = instance.indirect
 		if instance.result != nil {
-			result.callable, result.indirect = instance.result.callable, instance.result.indirect
-		}
-		if node.local != nil && result.hasCallable() && c.locals != nil {
-			result = result.selected(node.local)
-			c.locals[node.local] = result
+			result.callable = instance.result.callable
 		}
 		instance.result = &result
 		if selected > 0 {
@@ -192,6 +187,7 @@ func (c *Compilation) instantiateConstruction(node *constructionNode, header def
 		}
 	}
 	if node.local != nil && instance.result != nil {
+		c.locals[node.local] = instance.result.selected(node.local)
 		instance.call = nil // The source declaration consumes its result.
 	}
 	instance.before = append(before, instance.before...)
@@ -316,15 +312,15 @@ func (c *Compilation) callableTemplate(rec *record, active map[*record]bool) (*D
 	}
 	active[rec] = true
 	defer delete(active, rec)
-	template, object, err := c.recordDefinition(rec)
-	if err != nil || template != nil || object == nil {
-		return template, err
+	shape, err := c.recordDefinition(rec)
+	if err != nil || shape.template != nil || shape.object == nil {
+		return shape.template, err
 	}
-	node, err := c.constructObject(object, make(map[*descriptorRule]bool))
+	node, err := c.constructObject(shape.object, make(map[*descriptorRule]bool))
 	if err != nil {
 		return nil, err
 	}
-	template, err = c.callableTemplate(node.Definition, active)
+	template, err := c.callableTemplate(node.Definition, active)
 	if err != nil || template == nil || !template.IsFunction() {
 		return nil, err
 	}
@@ -399,22 +395,6 @@ func (c *Compilation) instantiateTemplate(template *DefinitionTemplate, argument
 	instance, err := template.Instantiate(bindings)
 	if err == nil {
 		instance.returns = template.returns(bindings, instance.sequence)
-	}
-	if err == nil && instance.result == nil && template.hasDeclarationName() && len(template.Slots) > 0 {
-		// A selected declaration's first Key slot names its result even when
-		// forwarded through a named source action. Keep the bound identity;
-		// never recover a name from rendered AML.
-		if name := bindings[template.Slots[0].Name]; name.reference != "" {
-			if template.storedSlot != "" {
-				stored, _ := bindings[template.storedSlot].boundResult()
-				if stored.atoms != nil && len(*stored.atoms) == 1 {
-					stored = (*stored.atoms)[0]
-				}
-				name.callable = stored.callable
-			}
-			name.indirect = instance.indirect
-			instance.result = &name
-		}
 	}
 	return instance, err
 }

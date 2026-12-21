@@ -22,17 +22,18 @@ import (
 
 const checkFlag = "    Publicly create \"Check|-s|-ed|-ing|-er\" as a New Function with Inputs of \"Flag\" as Truth and No Outputs.\n"
 
+const fetch = `    Publicly create "Fetch|-es|-ed|-ing|-er" as a New Function with No Inputs and Outputs of Text.
+Print ` + "`once`" + `.
+Return ` + "`fetched`" + `.
+
+`
+
 func TestCoreHelloWorld(t *testing.T) {
 	greet, err := os.ReadFile("../../demo/greet/main.l")
 	if err != nil {
 		t.Fatal(err)
 	}
 	greeting, _, _ := strings.Cut(string(greet), "Create")
-	const fetch = `    Publicly create "Fetch|-es|-ed|-ing|-er" as a New Function with No Inputs and Outputs of Text.
-Print ` + "`once`" + `.
-Return ` + "`fetched`" + `.
-
-`
 	for _, test := range []struct{ name, source, output string }{
 		{"natural", string(greet), "Ada\nBea\n"},
 		{"shadow", greeting + `    Publicly create "Announce|-s|-d|--ing|--er" as a New Function with Inputs of "Message" as Text and No Outputs.
@@ -216,6 +217,12 @@ func TestCoreHelloWorldRejectsRuntimeEffects(t *testing.T) {
 		"No Hello Prints `hidden`.", "No It Prints `hidden`.",
 		"Hello from Hello's Error Prints `hidden`.", "It from Hello's Output Prints `hidden`.",
 		greet + "No Hello Greets.", greet + "Use Hello as \"Other\".\nIt from Hello's Output Greets.",
+		strings.Replace(greet, "create ", "create No ", 1) + "Hello Greets.",
+		greet + `Use Greet as No "Welcome|-s|-d|--ing|--er".`,
+		"\n" + fetch + `Use a New Fetcher as "Task|-s|-like|-ing".`,
+		`Use Print as "Display|-s|-ed|-ing|-er" from Hello's Error.`,
+		"Define No \"Data\" as 7.", "No \"Data\" is 7.",
+		`"Data" from Hello's Output is 7.`, "\n" + fetch + `"Data" of a New Fetcher is 7.`,
 		"Define \"Data\" as 7.\nDefine \"Copy\" as Data from Hello's Output.",
 		"Define \"Data\" as 7.\n\"Copy\" is No Data.",
 		"Define \"Copy\" as No 7.", "Define \"Copy\" as No true.",
