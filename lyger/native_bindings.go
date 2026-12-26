@@ -16,14 +16,36 @@ func composeNativeAML(expression string, span SourceSpan, arguments map[string]D
 	return template.Instantiate(arguments)
 }
 
+// Preserve the type of an existing reference or a single Function output.
+func (instance *DefinitionInstance) operand() DefinitionArgument {
+	arg := DefinitionArgument{Kind: definitionArgDefinition.String(), Definition: instance}
+	if instance.result != nil {
+		arg.Kind, arg.callable = instance.result.Kind, instance.result.callable
+	} else if call := instance.call; call != nil && call.signature != nil && call.outputs == 1 {
+		arg.setReferenceType(nil, &call.signature.Outputs[0])
+	}
+	return arg
+}
+
+// A native expression without a source signature stays an untyped reference.
+func (name *DefinitionArgument) inheritType(value DefinitionArgument) {
+	if value.atoms != nil && len(*value.atoms) == 1 && !value.tuple {
+		value = (*value.atoms)[0]
+	}
+	if value.Kind != definitionArgDefinition.String() {
+		name.Kind = value.Kind
+	}
+	name.callable = value.callable
+}
+
 // bindResult stages an expression exactly once. Explicit source
 // results retain their ordered prerequisites and are rebound by reference.
 func (instance DefinitionInstance) bindResult(name DefinitionArgument) (DefinitionInstance, error) {
 	if err := instance.checkOperand(); err != nil {
 		return DefinitionInstance{}, err
 	}
-	value, before := (DefinitionArgument{Kind: definitionArgDefinition.String(), Definition: &instance}).boundResult()
-	name.callable = value.callable
+	value, before := instance.operand().boundResult()
+	name.inheritType(value)
 	expression := "OB{|Key: ~<@Name|Label@>~, Value: ~<@Value@>~|}"
 	if value.Definition != nil {
 		form, err := definitionValueBindingForm(*value.Definition)
@@ -50,26 +72,23 @@ func definitionValueBindingForm(instance DefinitionInstance) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	expression = strings.TrimSpace(expression)
 	if siblings {
 		return "", lerrors.TypeMismatch.Errorf("composition requires an explicit result binding")
 	}
+	expression = strings.TrimSpace(expression)
 	end := 0
 	for end < len(expression) && expression[end] >= 'A' && expression[end] <= 'Z' {
 		end++
 	}
-	var form string
 	switch expression[:end] {
 	case "E", "DE", "GE", "CE", "ME":
-		form = "DOB"
+		return "DOB", nil
 	case "I", "GI", "CI", "MI":
-		form = "GOB"
+		return "GOB", nil
 	case "KY", "KYC", "MY", "HY", "FY", "DY":
-		form = "MOB"
+		return "MOB", nil
 	case "BW":
-		form = "KOB"
-	default:
-		return "", lerrors.TypeMismatch.Errorf("composition requires an explicit result binding")
+		return "KOB", nil
 	}
-	return form, nil
+	return "", lerrors.TypeMismatch.Errorf("composition requires an explicit result binding")
 }

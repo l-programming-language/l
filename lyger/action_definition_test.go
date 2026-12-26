@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/l-programming-language/l/lerrors"
 )
 
 func actionDefinitionSnapshot(t *testing.T, value *lexeme) string {
@@ -142,6 +144,23 @@ func TestActionGraphErrorsDoNotPartiallyLoad(t *testing.T) {
 	container := &lexeme{Root: "container"}
 	if err := container.loadActions([]*lexeme{container}); err == nil {
 		t.Fatal("self-containing action sequence accepted")
+	}
+}
+
+func TestActionRejectsSurplusConstructionClauses(t *testing.T) {
+	base := identityFunction + functionSource("Fetch|-es|-ed|-ing|-er", "", "Text", "Print `once`.\nReturn `fetched`.") + "Create \"Hello\" as a New Basic App.\n"
+	for _, call := range []string{"Echoer Printing `extra`", "Fetcher Fetching", "Echoer using `ok` as \"Foo\""} {
+		t.Run(call, func(t *testing.T) {
+			distributionNegative(t, base+"Hello Prints a New "+call+".\n", "unsupported call operand", lerrors.Unsupported)
+		})
+	}
+	for _, operand := range []string{"a New Fetcher", "Hello's Output"} {
+		for _, body := range []string{
+			"Hello Prints a New Echoer of `ok` using " + operand + ".",
+			"Create \"Relay|-s|-ed|-ing|-er\" for Processing a New Printer of `ok` using " + operand + ".\nHello Relays.",
+		} {
+			distributionNegative(t, base+body+"\n", "unsupported call operand", lerrors.Unsupported)
+		}
 	}
 }
 

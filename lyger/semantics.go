@@ -64,39 +64,29 @@ func symbolRoot(tok *token) string {
 }
 
 func nominalType(tok *token) (string, error) {
-	if tok == nil {
-		return "", nil
+	// Until registration only the unbound source spelling is available.
+	if tok == nil || tok.binding == nil && (tok.mem == nil || tok.mem.unresolved()) {
+		return symbolRoot(tok), nil
 	}
+	var value val
 	if tok.mem != nil {
-		// Unbound identifier tokens carry transitional primitive storage until
-		// their source-defined nominal name is registered.
-		if tok.binding == nil && tok.mem.unresolved() {
-			return symbolRoot(tok), nil
-		}
-		value, err := tok.mem.value()
-		if err != nil {
+		var err error
+		if value, err = tok.mem.value(); err != nil {
 			return "", err
 		}
-		if tok.binding != nil {
-			return strings.ToLower(tok.binding.Root), nil
-		}
-		if value.Type == valueLexeme {
-			return strings.ToLower(value.Data.(*lexeme).Root), nil //nolint:errcheck // value() validates the tagged payload before this type-specific projection.
-		}
-		return strings.ToLower(value.Type.String()), nil
 	}
 	if tok.binding != nil {
 		return strings.ToLower(tok.binding.Root), nil
 	}
-	return symbolRoot(tok), nil
+	if value.Type == valueLexeme {
+		return strings.ToLower(value.Data.(*lexeme).Root), nil //nolint:errcheck // value() validates the tagged payload before this type-specific projection.
+	}
+	return strings.ToLower(value.Type.String()), nil
 }
 
 func definitionLiteral(tokens []*token) (*token, error) {
 	for _, tok := range tokens {
-		if tok == nil || tok.mem == nil || tok.mem.Type != storagePrimitive {
-			continue
-		}
-		if tok.binding == nil && tok.mem.unresolved() {
+		if tok == nil || tok.mem == nil || tok.mem.Type != storagePrimitive || tok.binding == nil && tok.mem.unresolved() {
 			continue
 		}
 		value, err := tok.mem.value()
@@ -128,39 +118,61 @@ func (prepared *statementRegistration) borrow(tok *token) {
 	}
 }
 
-func (c *Compilation) prepareAlias(site registrationSite) (extractedDeclaration, error) {
+// Replace the speculative grammar identity before preparing later clauses.
+// Publication rechecks all colliding forms before committing the statement.
+func (prepared *statementRegistration) bindLaterUses(stmt *lStatement, d extractedDeclaration) error {
+	for _, use := range stmt.tokens {
+		if use.pendingDeclaration != d.Token {
+			continue
+		}
+		binding, ok := d.Record.binding(newBindingQuery(use.rawBytes))
+		if !ok {
+			return lerrors.UnresolvedReference.Errorf("invalid declaration form %q", use.rawBytes)
+		}
+		if use.binding != nil {
+			if (d.Record.function == nil && !d.Record.isFunction()) || !d.Record.hasInvocationFamily() {
+				return lerrors.TypeMismatch.Errorf("callable result %s requires a Function", d.Record.ID)
+			}
+			binding.Form = use.binding.Form
+		}
+		prepared.borrow(use)
+		use.binding, use.mem = binding, d.Record.Value
+	}
+	prepared.declarations = append(prepared.declarations, d)
+	return nil
+}
+
+func (c *Compilation) prepareAlias(stmt *lStatement, site registrationSite, prepared *statementRegistration) error {
 	source, alias, err := site.aliasOperands()
 	if err != nil {
-		return extractedDeclaration{}, err
+		return err
 	}
 	// Keep the source edge rather than flattening it to the canonical value.
 	binding := source.binding
 	if binding == nil {
-		binding, _, err = c.resolver().lookup(source)
-	}
-	if err != nil {
-		return extractedDeclaration{}, err
-	}
-	if binding == nil {
-		return extractedDeclaration{}, lerrors.UnresolvedReference.Errorf("alias source %q is unresolved", source.rawBytes)
+		return lerrors.UnresolvedReference.Errorf("alias source %q is unresolved", source.rawBytes)
 	}
 	target := binding.Record
 	canonical, err := canonicalRecord(target, c.Semantics.Aliases)
 	if err != nil {
-		return extractedDeclaration{}, err
+		return err
 	}
 	if _, err := target.Value.value(); err != nil {
-		return extractedDeclaration{}, err
+		return err
 	}
 	value := &entry{}
 	value.bindFrom(target.Value)
 	label, err := parseDeclarationLabel(string(alias.rawBytes))
 	if err != nil {
-		return extractedDeclaration{}, err
+		return err
 	}
-	rec := &record{ID: label.Root, Type: target.Type, Value: value, function: canonical.function}
+	rec := &record{ID: label.Root, Type: target.Type, Value: value, function: canonical.function, runtimeType: target.runtimeType}
 	if original := target.bindingWord(); original != nil {
-		word := original.cloneUse()
+		word := value.Lexeme
+		if word == nil {
+			word = original.cloneUse()
+			rec.word = word
+		}
 		if binding.POS == "verb" && binding.Form == "objective" {
 			word.POS = "noun"
 		}
@@ -169,11 +181,7 @@ func (c *Compilation) prepareAlias(site registrationSite) (extractedDeclaration,
 		// different root or role through an intermediate complete family.
 		qualified := func(tok *token) bool {
 			i := slices.Index(site.clause.tokens, tok)
-			if i <= 0 {
-				return false
-			}
-			_, ok := possessiveOwner(string(site.clause.tokens[i-1].rawBytes))
-			return ok
+			return i > 0 && site.clause.tokens[i-1].isPossessive()
 		}
 		canonicalWord := canonical.bindingWord()
 		inherit := len(label.Slots) == 1 && qualified(source) && !qualified(alias) && binding.Form == "root" &&
@@ -186,18 +194,15 @@ func (c *Compilation) prepareAlias(site registrationSite) (extractedDeclaration,
 			err = word.declareFamily(string(alias.rawBytes))
 		}
 		if err != nil {
-			return extractedDeclaration{}, err
+			return err
 		}
 		if value.Type == storageLexeme {
-			value.Lexeme = word
 			rec.Type = word.getValueType()
-		} else {
-			rec.word = word
 		}
 	} else if err := rec.declareInvocation(string(alias.rawBytes)); err != nil {
-		return extractedDeclaration{}, err
+		return err
 	}
-	return extractedDeclaration{Token: alias, Record: rec, Alias: target}, nil
+	return prepared.bindLaterUses(stmt, extractedDeclaration{Token: alias, Record: rec, Alias: target})
 }
 
 func (c *Compilation) prepareDescriptor(stmt *lStatement, site registrationSite, prepared *statementRegistration) error {
@@ -230,16 +235,10 @@ func (c *Compilation) prepareDescriptor(stmt *lStatement, site registrationSite,
 		rec = &record{ID: strings.Trim(string(subject.rawBytes), `"`), Type: "lexeme.adjective.generic", Value: &entry{Type: storageLexeme, Lexeme: lex}}
 		descriptor = &descriptorDefinition{Record: rec, Targets: make(map[nominalIdentity]bool)}
 		prepared.declarations = append(prepared.declarations, extractedDeclaration{Token: subject, Record: rec})
-	} else {
-		for _, staged := range prepared.descriptors {
-			if staged.Record == rec {
-				descriptor = staged
-				break
-			}
-		}
-		if original := c.Semantics.Descriptors[rec]; descriptor == nil && original != nil {
-			descriptor = &descriptorDefinition{Record: rec, Targets: maps.Clone(original.Targets), Rules: slices.Clone(original.Rules)}
-		}
+	} else if i := slices.IndexFunc(prepared.descriptors, func(d *descriptorDefinition) bool { return d.Record == rec }); i >= 0 {
+		descriptor = prepared.descriptors[i]
+	} else if original := c.Semantics.Descriptors[rec]; original != nil {
+		descriptor = &descriptorDefinition{Record: rec, Targets: maps.Clone(original.Targets), Rules: slices.Clone(original.Rules)}
 	}
 	if descriptor == nil {
 		return lerrors.TypeMismatch.Errorf("%s is not a descriptor", id)
@@ -289,6 +288,9 @@ func (c *Compilation) prepareRegistration(stmt *lStatement, sites []registration
 		if !handled && err == nil {
 			handled, err = c.prepareFunctionSite(stmt, site, prepared)
 		}
+		if !handled && err == nil && site.isAlias() {
+			handled, err = true, c.prepareAlias(stmt, site, prepared)
+		}
 		if !handled && err == nil && site.isDescriptor() {
 			handled, err = true, c.prepareDescriptor(stmt, site, prepared)
 		}
@@ -298,17 +300,12 @@ func (c *Compilation) prepareRegistration(stmt *lStatement, sites []registration
 		if handled {
 			continue
 		}
-		var declaration extractedDeclaration
-		if site.isAlias() {
-			declaration, err = c.prepareAlias(site)
-		} else {
-			declaration, err = site.declaration()
-		}
+		declaration, err := site.declaration()
 		if err != nil {
 			return err
 		}
 		value := declaration.Record.Value
-		if declaration.Alias == nil && value.Lexeme != nil && value.Lexeme.Value == "" && len(value.Lexeme.Actions) > 0 {
+		if value.Lexeme != nil && value.Lexeme.Value == "" && len(value.Lexeme.Actions) > 0 {
 			formals, err := sourceParametersIn(stmt, site.parameterTokens(), sites)
 			if err != nil {
 				return err

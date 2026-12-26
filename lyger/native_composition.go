@@ -76,15 +76,20 @@ func (e *nativeInstructionComposer) instruction(current *orchestrationInstructio
 		instance, _, err := e.compilation.instantiateStaticAction(source.Application, nil, e.active, e.dynamic)
 		return instance, err
 	}
-	if source.Kind == instructionAssign && source.Value != nil && source.Value.Kind == operandSymbol && source.Value.Type == valueFunction {
-		value, _, err := e.compilation.callable(source.Value.Record, e.active, e.dynamic)
+	if source.Initializer != nil && (source.Value.Kind == operandSymbol || source.Initializer.callsFunction()) {
+		value, _, err := e.compilation.staticObjectArgument(source.Initializer, nil, e.active, e.dynamic)
 		if err != nil {
 			return DefinitionInstance{}, err
 		}
-		if value.callable != nil {
-			e.compilation.locals[source.Target.Record] = value.selected(source.Target.Record)
-			return DefinitionInstance{}, nil
+		staged, err := e.compilation.atomArgument(value)
+		if err != nil {
+			return DefinitionInstance{}, err
 		}
+		result, steps := staged.boundResult()
+		rec := source.Target.Record
+		result.pending = nil // The assignment consumes the output.
+		e.compilation.locals[rec] = result.selected(rec)
+		return composeDefinitionSequence(steps), nil
 	}
 	if source.Kind == instructionCall && len(current.Actions) > 0 {
 		return e.instructions(current.Actions)

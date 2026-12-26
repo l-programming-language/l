@@ -3,7 +3,8 @@ package Lyger
 import (
 	"errors"
 	"fmt"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/l-programming-language/l/lerrors"
@@ -42,10 +43,8 @@ func grammarPrefix(tokens, remaining []*token) ([]*token, error) {
 	if count <= 0 {
 		return nil, lerrors.Syntax.Errorf("grammar matched no tokens")
 	}
-	for i, tok := range remaining {
-		if tokens[count+i] != tok {
-			return nil, lerrors.Internal.Errorf("grammar associations are not a source prefix")
-		}
+	if !slices.Equal(tokens[count:], remaining) {
+		return nil, lerrors.Internal.Errorf("grammar associations are not a source prefix")
 	}
 	return tokens[:count], nil
 }
@@ -200,11 +199,6 @@ func applyGrammarRule[T any](target *T, rule string, clone func(T) T,
 func selectGrammarCase[T any](target *T, cases map[string]string, clone func(T) T,
 	build func(*T, string) error, remaining func(*T) []*token,
 	setCase func(*T, string), tokens []*token) error {
-	names := make([]string, 0, len(cases))
-	for name := range cases {
-		names = append(names, name)
-	}
-	sort.Strings(names)
 	base := clone(*target)
 	bestCount := -1
 	var best T
@@ -218,7 +212,7 @@ func selectGrammarCase[T any](target *T, cases map[string]string, clone func(T) 
 	}
 	var rejected []failure
 	var candidate T
-	for _, name := range names {
+	for _, name := range slices.Sorted(maps.Keys(cases)) {
 		candidate = clone(base)
 		if err := build(&candidate, cases[name]); err != nil {
 			detail := failure{name: name, err: err, position: true}
@@ -342,41 +336,35 @@ func (s statementGram) clone() statementGram {
 func grammarSequence[T any](tokens []*token, multiple bool, parse func([]*token) (T, []*token, error)) ([]T, []*token, error) {
 	var values []T
 	var separators []*token
-	remaining := tokens
-	value, consumed, err := parse(remaining)
+	var separator *token
 	for {
+		value, consumed, err := parse(tokens)
+		if err != nil && len(values) > 0 {
+			break
+		}
 		if err != nil {
 			return nil, nil, err
 		}
-		if len(consumed) == 0 || len(consumed) > len(remaining) {
+		if len(consumed) == 0 || len(consumed) > len(tokens) {
 			return nil, nil, lerrors.Internal.Errorf("grammar sequence made no progress")
-		}
-		values = append(values, value)
-		remaining = remaining[len(consumed):]
-		if !multiple || len(remaining) == 0 {
-			break
-		}
-		var separator *token
-		next := remaining
-		if remaining[0].getPOS(false) == "conjunctions" {
-			separator = remaining[0]
-			next = remaining[1:]
-		} else if !consumed[len(consumed)-1].conjoined {
-			break
-		}
-		if len(next) == 0 {
-			break
-		}
-		// Retain successful lookahead for the next iteration. Its consumption is
-		// checked there, before publishing the value, just like the first item.
-		value, consumed, err = parse(next)
-		if err != nil {
-			break
 		}
 		if separator != nil {
 			separators = append(separators, separator)
 		}
-		remaining = next
+		values = append(values, value)
+		tokens = tokens[len(consumed):]
+		if !multiple || len(tokens) == 0 {
+			break
+		}
+		separator = nil
+		if tokens[0].getPOS(false) == "conjunctions" {
+			separator, tokens = tokens[0], tokens[1:]
+			if len(tokens) == 0 {
+				break
+			}
+		} else if !consumed[len(consumed)-1].conjoined {
+			break
+		}
 	}
 	return values, separators, nil
 }
@@ -389,25 +377,36 @@ func buildGrammarClauses(term grammarTerm, tokens []*token, gram *grammar, prior
 	// Only an accepted producer bounds a later actor's arguments. This view
 	// belongs to the current grammar candidate and publishes no records.
 	var staged []*record
+	signatures := make(map[*token]*record)
 	defer func() {
 		for _, rec := range staged {
-			rec.runtimeType = nil
+			rec.runtimeType, rec.function = nil, nil
 		}
 	}()
 	clauses, separators, err := grammarSequence(tokens, term.Multiple, func(input []*token) (*clauseGram, []*token, error) {
 		for _, call := range prior {
-			if call == nil || call.verb == nil || call.verb.binding == nil || call.verb.binding.Record == nil {
-				continue
-			}
-			for i, label := range call.resultLabels() {
-				signature := call.verb.binding.Record.runtimeType
-				if signature == nil || i >= len(signature.Outputs) || signature.Outputs[i].Kind != valueFunction {
-					continue
+			if site := (registrationSite{clause: call}); site.isAlias() {
+				if source, label, err := site.aliasOperands(); err == nil {
+					signatures[label] = signatures[source.pendingDeclaration]
+					if source.pendingDeclaration == nil && source.binding != nil {
+						signatures[label] = source.binding.Record
+					}
 				}
-				for _, use := range input {
-					if use.pendingDeclaration == label.noun && use.binding != nil && use.binding.Record.isFunction() && use.binding.Record.runtimeType == nil {
-						use.binding.Record.runtimeType = &signature.Outputs[i]
-						staged = append(staged, use.binding.Record)
+			} else if call != nil && call.verb != nil && call.verb.binding != nil {
+				for i, label := range call.resultLabels() {
+					if sig := call.verb.binding.Record.runtimeType; sig != nil && i < len(sig.Outputs) && sig.Outputs[i].Kind == valueFunction {
+						signatures[label.noun] = &record{runtimeType: &sig.Outputs[i]}
+					}
+				}
+			}
+		}
+		if len(signatures) != 0 {
+			for _, use := range input {
+				if signature := signatures[use.pendingDeclaration]; signature != nil && use.binding != nil {
+					rec := use.binding.Record
+					if rec.isFunction() && rec.runtimeType == nil && rec.function == nil {
+						rec.runtimeType, rec.function = signature.runtimeType, signature.function
+						staged = append(staged, rec)
 					}
 				}
 			}
@@ -430,13 +429,10 @@ func buildGrammarClauses(term grammarTerm, tokens []*token, gram *grammar, prior
 		prior = []*clauseGram{clause}
 		return clause, clause.tokens, nil
 	})
-	if err != nil {
-		return nil, nil, err
-	}
-	if leading != nil {
+	if err == nil && leading != nil {
 		separators = append([]*token{leading}, separators...)
 	}
-	return clauses, separators, nil
+	return clauses, separators, err
 }
 
 // A signature owns its ordered items. Type phrases cannot consume the next

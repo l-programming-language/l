@@ -11,18 +11,9 @@ import (
 
 // These tests use configured grammar, independently of the deferred instruction
 // implementation. A lexical success must not be reported as runtime evidence.
-func configuredGrammar(t *testing.T) *grammar {
-	t.Helper()
-	g, err := loadGrammar(canonicalTestOptions())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return g
-}
-
 func checkConfiguredMorphology(t *testing.T, root, family string, forms map[string]string) {
 	t.Helper()
-	g := configuredGrammar(t)
+	g := scopeTestGrammar(t)
 	for word, suffix := range forms {
 		for _, spelling := range []string{word, strings.ToUpper(word), strings.ToUpper(word[:1]) + word[1:]} {
 			tok := newToken([]byte(spelling), g)
@@ -42,7 +33,7 @@ func checkConfiguredMorphology(t *testing.T, root, family string, forms map[stri
 
 func parseConfiguredGrammar(t *testing.T, source, role string) (*statementGram, error) {
 	t.Helper()
-	g := configuredGrammar(t)
+	g := scopeTestGrammar(t)
 	tokens := grammarTestTokens(t, source, g)
 	// A grammar-only App reference stands in for binding; semantic tests below
 	// compile actual declarations and check their canonical records separately.
@@ -52,10 +43,7 @@ func parseConfiguredGrammar(t *testing.T, source, role string) (*statementGram, 
 			tok.defined = true
 		}
 	}
-	s, err := initStatementGram(role, tokens, g)
-	if err == nil {
-		err = s.build()
-	}
+	s, err := buildGrammarNode(initStatementGram(role, tokens, g))
 	if err == nil && len(s.getUnassociatedTokens()) != 0 {
 		t.Fatalf("accepted prefix with unconsumed tokens in %q", source)
 	}
@@ -64,7 +52,7 @@ func parseConfiguredGrammar(t *testing.T, source, role string) (*statementGram, 
 
 func canonicalInstructionTargetAssets(t *testing.T) {
 	t.Helper()
-	g := configuredGrammar(t)
+	g := scopeTestGrammar(t)
 	if err := validateGrammarReferences(g.grammarMap); err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +66,7 @@ func canonicalInstructionTargetAssets(t *testing.T) {
 
 func TestLifecycleGrammarConfiguration(t *testing.T) {
 	t.Run("checked-loading-and-reference-validation", func(t *testing.T) {
-		g := configuredGrammar(t)
+		g := scopeTestGrammar(t)
 		if err := validateGrammarReferences(g.grammarMap); err != nil {
 			t.Fatal(err)
 		}
@@ -162,7 +150,7 @@ func TestLifecycleGrammarConfiguration(t *testing.T) {
 		}
 	})
 	t.Run("checked-loader-rejects-dangling-await-reference", func(t *testing.T) {
-		g := configuredGrammar(t)
+		g := scopeTestGrammar(t)
 		delete(g.grammarMap, "clause.suspensive.applicative")
 		data, err := json.Marshal(g.grammarMap)
 		if err != nil {

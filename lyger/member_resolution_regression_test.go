@@ -307,13 +307,7 @@ func TestNativeTypeMemberDeclarationPreservesNamespace(t *testing.T) {
 func TestNativeMemberBindingDiscardsStaleGlobalValue(t *testing.T) {
 	compilation := compileMemberResolutionSource(t, memberResolutionFixture(t))
 	requireMemberResolutionProgram(t, compilation)
-	statement, err := newLStatement([]byte("Show HelloWorldApp's Output"), compilation.Gram)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := statement.tokenize(); err != nil {
-		t.Fatal(err)
-	}
+	statement := grammarTestStatement(t, "Show HelloWorldApp's Output", compilation.Gram)
 	for _, tok := range statement.tokens {
 		tok.scope = compilation.Scope.Root
 	}
@@ -355,17 +349,11 @@ func TestMemberOwnerBindingRejectsInvalidAliasesAndAmbiguity(t *testing.T) {
 			case "ambiguous reference":
 				compilation.Memory["worker"] = &record{ID: "worker", Value: app.Value}
 			}
-			statement, err := newLStatement([]byte("Show Worker's Output"), compilation.Gram)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := statement.tokenize(); err != nil {
-				t.Fatal(err)
-			}
+			statement := grammarTestStatement(t, "Show Worker's Output", compilation.Gram)
 			for _, tok := range statement.tokens {
 				tok.scope = compilation.Scope.Root
 			}
-			if _, err = compilation.resolver().bindStatementMembers(statement); err == nil || !strings.Contains(err.Error(), want) {
+			if _, err := compilation.resolver().bindStatementMembers(statement); err == nil || !strings.Contains(err.Error(), want) {
 				t.Fatalf("invalid owner resolution returned %v", err)
 			}
 		})

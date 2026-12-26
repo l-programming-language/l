@@ -86,3 +86,12 @@ func TestStructuredProcessBindingArity(t *testing.T) {
 		})
 	}
 }
+
+func TestNativeMatchBranchLabels(t *testing.T) {
+	source := "Define \"Relay|-s|-ed|-ing|-er\" to `<DEF>KY{|Key: ~drop~, Inputs: ~&[0_u8]&~|}<DEF>`.\n" +
+		"Define \"Hold|-s|----eld|-ing|-er\" to `<DEF>OB{|Key: ~drop~, Value: ~<@Value@>~|}<DEF>`.\n" +
+		"Define \"Dispatch|-es|-ed|-ing|-er\" to `<DEF>BOG^GI{|Key: ~<@Value@>~|}^(E{|Statement: ~Some(job)~|}*<@Hit@>*E{|Statement: ~None~|}*<@Miss@>)<DEF>`.\n" +
+		strings.Replace(exerciseHeader, "No Inputs", "Inputs of \"value\" as `Option<f64>`", 1) +
+		"Dispatch Value, a New Process for Holding 7, and a New Process for Relaying.\nRelay.\nReturn 9.\n"
+	testNativeDefinitionLibrary(t, compileDefinitionSource(t, source, "branches.l"), "Exercise", "arms", `#[path="src/arms.rs"]mod generated;fn main(){for v in [Some(7.0),None]{assert_eq!(generated::exercise(v),9.0);}}`)
+}

@@ -161,10 +161,7 @@ func TestSourceWrapperIdentity(t *testing.T) {
 }
 
 func TestConstructorGrammarDiscardsFailedAlternative(t *testing.T) {
-	gram, err := loadGrammar(canonicalTestOptions())
-	if err != nil {
-		t.Fatal(err)
-	}
+	gram := scopeTestGrammar(t)
 	gram.grammarMap["statement.objective.imperative"] = grammeme{Structure: "CASE", Cases: map[string]string{"declarative": "SUBJECT"}}
 	gram.grammarMap["subject"] = grammeme{Structure: "CASE", Cases: map[string]string{
 		"a_rejected": "ID | PHRASE.GENERIC",

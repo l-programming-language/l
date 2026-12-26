@@ -58,11 +58,17 @@ func (object *objectGram) checkCall() error {
 	if object.article.hasRole("article", "none") {
 		return lerrors.Unsupported.Errorf("No cannot qualify a call")
 	}
+	// Only a direct Using relation supplies operands. Other clauses must
+	// never lose their verb or alias when projected onto an argument list.
+	if call := object.clause; call != nil && (call.gType != "clause.associative.applicative" || (registrationSite{clause: call}).isAlias()) {
+		return lerrors.Unsupported.Errorf("unsupported call operand clause")
+	}
 	for p := object.phrase; p != nil; p = p.phrase {
-		for _, prep := range p.prepositions {
-			if prep.hasRole("preposition", "conjoinment.objective") {
-				return lerrors.Unsupported.Errorf("unsupported call operand read")
-			}
+		if len(p.clauses) != 0 && p.gType != "phrase.directive" {
+			return lerrors.Unsupported.Errorf("unsupported call operand clause")
+		}
+		if slices.ContainsFunc(p.prepositions, func(t *token) bool { return t.hasRole("preposition", "conjoinment.objective") }) {
+			return lerrors.Unsupported.Errorf("unsupported call operand read")
 		}
 	}
 	return nil
@@ -195,12 +201,10 @@ func (c *Compilation) constructObjectMode(obj *objectGram, active map[*descripto
 	if err := c.constructRelations(node, obj.phrase, active); err != nil {
 		return nil, err
 	}
-	if obj.clause != nil {
-		// A source-defined `using` relation supplies the enclosing parameter;
-		// it does not create another application component.
-		node.Parameters = append(node.Parameters, obj.clause.orderedObjects()...)
-		node.Arguments = append(node.Arguments, obj.clause.orderedObjects()...)
-	}
+	// A direct Using relation supplies parameters, never a child component.
+	params := obj.clause.orderedObjects()
+	node.Parameters = append(node.Parameters, params...)
+	node.Arguments = append(node.Arguments, params...)
 	return node, nil
 }
 

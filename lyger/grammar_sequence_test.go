@@ -66,10 +66,7 @@ func TestGrammarSequenceConsumptionBoundaries(t *testing.T) {
 }
 
 func TestGrammarSequenceRetainsLongestPrefixAndSortedTies(t *testing.T) {
-	gram, err := loadGrammar(canonicalTestOptions())
-	if err != nil {
-		t.Fatal(err)
-	}
+	gram := scopeTestGrammar(t)
 	gram.grammarMap["object"] = grammeme{Structure: "CASE", Cases: map[string]string{
 		"a_short": "ARTICLE", "b_full": "ARTICLE | #~#", "z_full": "ARTICLE | #~#",
 	}}

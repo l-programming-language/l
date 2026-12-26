@@ -55,7 +55,7 @@ type scopeDeclaration struct {
 	Owner       *token
 	Record      *record
 	provisional bool // grammar has not assigned a signature/body owner yet
-	result      bool // possible output label after a call's 'as'
+	callable    bool // possible Function result or alias, subject to registration
 }
 
 type scopedStatement struct {
@@ -152,7 +152,8 @@ func (t *token) declarationRoot() string {
 // Quoted names nested inside a directive body do not replace its outer subject.
 func scopeDeclarations(statement *lStatement, incoming scopedSubject) ([]scopeDeclaration, int) {
 	var declarations []scopeDeclaration
-	pending, directive := false, -1
+	var pending *token
+	directive := -1
 	invocation := false
 	for index, current := range statement.tokens {
 		if current.hasRole("preposition", "consignment.associative") {
@@ -165,7 +166,7 @@ func scopeDeclarations(statement *lStatement, incoming scopedSubject) ([]scopeDe
 			}
 		}
 		if current.hasRole("preposition", "definement.declarative") {
-			invocation = !pending && index > 0 && !statement.tokens[index-1].isDeclare()
+			invocation = pending == nil && index > 0 && !statement.tokens[index-1].isDeclare()
 		}
 		if current.hasRole("preposition", "conjoinment.directive") {
 			if len(declarations) > 0 {
@@ -174,10 +175,10 @@ func scopeDeclarations(statement *lStatement, incoming scopedSubject) ([]scopeDe
 			break
 		}
 		if current.hasRole("verb", "action.declarative") || current.hasRole("verb", "action.definitive") || current.hasRole("verb", "action.associative") {
-			pending, invocation = true, false
+			pending, invocation = current, false
 			continue
 		}
-		if root := current.declarationRoot(); root != "" && (index == 0 || pending || invocation || (index+1 < len(statement.tokens) && statement.tokens[index+1].getPOS(false) == "verbs" && strings.Contains(statement.tokens[index+1].tType, ".passive."))) {
+		if root := current.declarationRoot(); root != "" && (index == 0 || pending != nil || invocation || (index+1 < len(statement.tokens) && statement.tokens[index+1].getPOS(false) == "verbs" && strings.Contains(statement.tokens[index+1].tType, ".passive."))) {
 			if index > 0 {
 				previous := statement.tokens[index-1]
 				if owner, possessed := possessiveOwner(string(previous.rawBytes)); possessed {
@@ -187,8 +188,8 @@ func scopeDeclarations(statement *lStatement, incoming scopedSubject) ([]scopeDe
 					root = strings.ToLower(owner) + "." + root
 				}
 			}
-			declarations = append(declarations, scopeDeclaration{SubjectID: root, Token: current, TokenIndex: index, result: invocation})
-			pending = false
+			declarations = append(declarations, scopeDeclaration{SubjectID: root, Token: current, TokenIndex: index, callable: invocation || pending.hasRole("verb", "action.associative")})
+			pending = nil
 		}
 	}
 	return declarations, directive

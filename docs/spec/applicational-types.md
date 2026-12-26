@@ -56,7 +56,7 @@ Declaring a [Function](../reference/word-glossary.md#word-builtin-function) defi
 
 For example, suppose Echo accepts and returns Text. Apply can declare `"Replay|-s|-ed|-ing|-er" as Echo` and `"Message" as Text` as its inputs. Given Echo and a message, `Replay Message as "Nested".` calls the supplied Function. `Return Nested.` forwards its result. A single label can hold a Function reference. Calling it requires a [verb family on the selected binding](names-and-scope.md#aliases-and-canonical-identity).
 
-Declare both Inputs and Outputs. Use `No Inputs` or `No Outputs` for an empty side. Headers are checked even for unused Functions. Types and result labels cannot contain runtime reads. Each output needs a consumer, including through aliases, callbacks and wrappers. Binding a name consumes one output. A discard pattern or compiler temporary does not.
+Declare both Inputs and Outputs. Use `No Inputs` or `No Outputs` for an empty side. Headers are checked even for unused Functions. Types and result labels cannot contain runtime reads. Use active or imperative calls. Passive Function calls reject even after `and then`. In actor constructions, every operand supplied by `of` or `using` must match the signature. Each output needs a consumer, including through aliases, callbacks and wrappers. Binding a name consumes one output. A discard pattern or compiler temporary does not.
 
 | Declared outputs | Call in a compatible body |
 | --- | --- |
@@ -64,7 +64,7 @@ Declare both Inputs and Outputs. Use `No Inputs` or `No Outputs` for an empty si
 | One Number | For a zero-input Read, `Read as "Result".` binds it and `Return a New Reader.` forwards it. `Read.` rejects. |
 | Text and Number | For Pair returning its two inputs, ``Pair `hello` and 7 as "Message" and "Count".`` binds both results of one call. `Return Message and Count.` forwards both in declaration order. |
 
-Supply one distinct label per result in order. A later clause in the same statement can call or forward a Function result declared with a complete verb family. Copying a bound result uses the stored value. Branch locals remain inside their branch. Only a single output can feed one operand. A native tuple or explicit unit counts as one output when declared as such. Every continuing path must return the declared count and types. See [native records](../../builtins/README.md) for Func, Prop and Op.
+Supply one distinct label per result in order. Copying or aliasing a result preserves its type and reads the stored value once per use without repeating the call. In the same statement, a later clause can forward that result or name it with `Use`. Calling a returned Function requires a complete verb family on the result label or the selected alias. Write ordinary `Create` and `Define` declarations in a preceding statement. Branch locals remain inside their branch. Only a single output can feed one operand. A native tuple or explicit unit counts as one output when declared as such. Every continuing path must return the declared count and types. See [native records](../../builtins/README.md) for Func, Prop and Op.
 
 ### Construct a Function in an Object
 

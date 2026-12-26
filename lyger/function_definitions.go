@@ -302,7 +302,8 @@ func (c *Compilation) definitionLabel(preferred string) string {
 		preferred = ""
 	}
 	for {
-		if name := strings.TrimPrefix(preferred, "r#"); name != "" && !c.definitionReserved[name] && !c.definitionUsed[name] {
+		name := strings.TrimPrefix(preferred, "r#")
+		if _, taken := c.definitionUsed[name]; name != "" && !c.definitionReserved[name] && !taken {
 			c.definitionUsed[name] = true
 			return preferred
 		}

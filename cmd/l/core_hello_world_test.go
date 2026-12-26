@@ -30,6 +30,25 @@ Return ` + "`fetched`" + `.
 
 const nativeWrap = "\n    Publicly create \"Wrap|-s|-ped|-ping|-per\" as a Generic `wrapper` Function with No Inputs and No Outputs.\n"
 
+const ordinaryWrap = `
+    Publicly create "Wrap|-s|-ped|-ping|-per" as a New Function with No Inputs and No Outputs.
+`
+
+const echo = `    Publicly create "Echo|-es|-ed|-ing|-er" as a New Function with Inputs of "Value" as Text and Outputs of Text.
+Return Value.
+
+`
+
+const copies = `Create "Value" as a New Fetcher.
+Define "First" as Value.
+Create "Second" as Value.
+"Third" is Value.
+Use Value as "Alias".
+Print Value and First and Second and Third and Alias.
+` + "Print `after`.\n\nCreate \"Demo\" as a New Basic App.\nDemo Wraps.\n"
+
+const copied = "once\nfetched\nfetched\nfetched\nfetched\nfetched\nafter\n"
+
 func TestCoreHelloWorld(t *testing.T) {
 	greet, err := os.ReadFile("../../demo/greet/main.l")
 	if err != nil {
@@ -37,12 +56,12 @@ func TestCoreHelloWorld(t *testing.T) {
 	}
 	greeting, _, _ := strings.Cut(string(greet), "Create")
 	for _, test := range []struct{ name, source, output string }{
-		{"copies", fetch + nativeWrap + `Create "Value" as a New Fetcher.
-Define "First" as Value.
-Create "Second" as Value.
-"Third" is Value.
-Use Value as "Alias".
-` + "Print `after`.\n\nCreate \"Demo\" as a New Basic App.\nDemo Wraps.\n", "once\nafter\n"},
+		{"copies", fetch + nativeWrap + copies, copied},
+		{"ordinary-copies", fetch + ordinaryWrap + copies, copied},
+		{"relations", fetch + echo + `Create "Demo" as a New Basic App.
+Demo Prints a New Echoer of a New Fetcher.
+Demo Prints a New Echoer using a New Fetcher.
+`, "once\nfetched\nonce\nfetched\n"},
 		{"coordinated", "Create \"Wrap|-s|-ped|-ping|-per\" for Printing `a` and `b`.\nCreate \"Demo\" as a New Basic App.\nDemo Wraps.\n", "a\nb\n"},
 		{"natural", string(greet), "Ada\nBea\n"},
 		{"shadow", greeting + `    Publicly create "Announce|-s|-d|--ing|--er" as a New Function with Inputs of "Message" as Text and No Outputs.
@@ -74,10 +93,7 @@ Demo __l_name_mains.
 Demo __l_nested_0s.
 `, "MAIN\nALT\nLAST\n"},
 		{"wrapper", strings.ReplaceAll(strings.Replace(string(greet), "Create \"Demo", "Create \"Relay|-s|-ed|-ing|-er\" for Greeting any Text.\nCreate \"Demo", 1), "App Greets", "App Relays"), "Ada\nBea\n"},
-		{"callback", `    Publicly create "Echo|-es|-ed|-ing|-er" as a New Function with Inputs of "Value" as Text and Outputs of Text.
-Return Value.
-
-    Publicly create "Apply|--ies|--ied|-ing|--ier" as a New Function with Inputs of "Replay|-s|-ed|-ing|-er" as Echo and "Message" as Text and No Outputs.
+		{"callback", echo + `    Publicly create "Apply|--ies|--ied|-ing|--ier" as a New Function with Inputs of "Replay|-s|-ed|-ing|-er" as Echo and "Message" as Text and No Outputs.
 Replay Message as "Nested".
 Print Nested.
 

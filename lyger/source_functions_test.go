@@ -17,6 +17,9 @@ func compileFunctionPlan(t *testing.T, source string) (*orchestrationPlan, error
 
 var identityFunction = functionSource("Echo|-es|-ed|-ing|-er", "\"Value\" as Text", "Text", "Return Value.")
 var selectFunction = identityFunction + functionSource("Select|-s|-ed|-ing|-or", "", "Echo", "Return Echo.")
+
+const selectAlias = `Select as "Fetch|-es|-ed|-ing|-er" and then Use Fetch as "Relay|-s|-ed|-ing|-er" and then `
+
 var pairFunction = functionSource("Pair|-s|-ed|-ing|-er", "\"First\" as Text and \"Second\" as Number", "Text and Number", "Return First and Second.")
 
 func TestOrdinaryFunctionSourceCases(t *testing.T) {
@@ -43,6 +46,12 @@ func TestOrdinaryFunctionSourceCases(t *testing.T) {
 		{"Function signature alias", identityFunction + "Use Echo as \"Reflect|-s|-ed|-ing|-or\".\n\n" + functionSource("Apply|--ies|--ied|-ing|--ier", "\"Replay|-s|-ed|-ing|-er\" as Reflect and \"Message\" as Text", "Text", "Replay Message as \"Nested\".\nReturn Nested.") + "Apply Echo and `hello` as \"Result\".\nShow Result.\n", ""},
 		{"function result", selectFunction + "Select as \"Choose|-s|--en|--ing|-r\".\nChoose `hello` as \"Result\".\nShow Result.\n", ""},
 		{"coordinated output required", selectFunction + "Select as \"Fetch|-es|-ed|-ing|-er\" and then Fetch `hello`.\n", "result names"},
+		{"same-statement alias", identityFunction + "Use Echo as \"Repeat|-s|-ed|-ing|-er\" and then Repeat `hello` as \"Result\".", ""},
+		{"alias of actor", selectFunction + "Select as \"Fetch|-es|-ed|-ing|-er\" and then Use Fetcher as \"Relay|-s|-ed|-ing|-er\" and then Relay `hello` as \"Reply\".", "family"},
+		{"alias of active noun", selectFunction + "Select as \"Fetch|-es|-ed|-ing|-er\" and then Use Fetcher as \"Task|-s|-like|-ing\" and then Tasking `hello` as \"Reply\".", "unresolved"},
+		{"alias type", selectFunction + selectAlias + `Relay 7 as "Reply".`, "requires Text"},
+		{"alias output required", selectFunction + selectAlias + "Relay `value`.", "result names"},
+		{"premature alias", selectFunction + "Relay `early` as \"Reply\" and then " + selectAlias + "Show Reply.", "unresolved"},
 		{"premature result", selectFunction + "Fetch `hello` as \"Result\" and then Select as \"Fetch|-es|-ed|-ing|-er\".\n", "unresolved"},
 		{"coordinated no outputs", functionSource("Greet|-s|-ed|-ing|-er", "\"Value\" as Text", "", "Print Value.") + functionSource("Select|-s|-ed|-ing|-or", "", "Greet", "Return Greet.") + "Select as \"Fetch|-es|-ed|-ing|-er\" and then Fetch `hello`.\n", ""},
 		{"later coordinated result", selectFunction + "Define \"Count\" as 1 and then Select as \"Fetch|-es|-ed|-ing|-er\" and then Fetch `hello` as \"Reply\".\n", ""},
@@ -61,11 +70,7 @@ func TestOrdinaryFunctionSourceCases(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			_, err := compileFunctionPlan(t, test.source)
-			if test.want == "" {
-				if err != nil {
-					t.Fatal(err)
-				}
-			} else if err == nil || !strings.Contains(err.Error(), test.want) {
+			if (err == nil) != (test.want == "") || err != nil && !strings.Contains(err.Error(), test.want) {
 				t.Fatalf("wanted %q got %v", test.want, err)
 			}
 		})
@@ -132,7 +137,7 @@ func TestNaturalFunctionResults(t *testing.T) {
 	source := identityFunction +
 		functionSource("Apply|--ies|--ied|-ing|--ier", "\"Replay|-s|-ed|-ing|-er\" as Echo and \"Message\" as Text", "Text", "Replay Message as \"Nested\".\nReturn Nested.") +
 		pairFunction +
-		functionSource("Exercise|-s|-d|--ing|--er", "\"Message\" as Text and \"Alternate\" as Text and \"Ready\" as Truth", "Text and Number", "If Ready is false, Return Alternate and 0.\nApply Echo and Message as \"Reply\".\nPair Reply and 7 as \"Left\" and \"Right\".\nReturn Left and Right.")
+		functionSource("Exercise|-s|-d|--ing|--er", "\"Message\" as Text and \"Alternate\" as Text and \"Ready\" as Truth", "Text and Number", "Define \"Flag\" as Ready.\nIf Flag is false, Return Alternate and 0.\nApply Echo and Message as \"Reply\".\nPair Reply and 7 as \"Left\" and \"Right\".\nDefine \"Count\" as Right.\nReturn Left and Count.")
 	c := compileDefinitionSource(t, source, "natural.l")
 	testNativeDefinitionLibrary(t, c, "Exercise", "natural", `#[path="src/natural.rs"] mod generated;
 fn main() {
@@ -216,7 +221,9 @@ func TestTypedFunctionMetadata(t *testing.T) {
 		t.Run(slot, func(t *testing.T) {
 			source := functionSource("Fetch|-es|-ed|-ing|-er", "", "Text", "Return `fetched`.") +
 				"Define \"Check|-s|-ed|-ing|-er\" to `<DEF>BOD^E{|Statement: ~assert_eq!(<@Value|" + slot + "@>, \"fetched\");~|}<DEF>`.\n" +
-				exerciseHeader + "Check a New Fetcher.\nReturn 7.\n"
+				"Define \"Hold|-s|----eld|-ing|-er\" to `<DEF>OB{|Key: ~<@Name|Label@>~, Value: ~<@Value@>~|}<DEF>`.\n" +
+				"Define \"Bind|-s|----ound|-ing|-er\" to `<DEF>MOB{|Key: ~<@Name|Label@>~|}^(<@Body|Syllable@>)<DEF>`.\n" +
+				exerciseHeader + "Check a New Fetcher.\nCreate \"Saved\" as a New Holder of a New Fetcher.\nCheck Saved.\nCreate \"BoundValue\" as a New Binder of a New Fetcher.\nCheck BoundValue.\nCreate \"Copy\" as a New Holder of Saved.\nCheck Copy.\nReturn 7.\n"
 			testExercise(t, compileDefinitionSource(t, source, "typed-slot.l"))
 		})
 	}
@@ -263,9 +270,17 @@ func TestNaturalForwardedReturn(t *testing.T) {
 
 func TestActorBindings(t *testing.T) {
 	const replay = "\"Replay|-s|-ed|-ing|-er\" as Echo and \"Message\" as Text"
+	const copies = "Define \"Saved\" as Relay.\nDefine \"Assist|-s|-ed|-ing|-er\" as Relay.\nReturn a New Applier of Saved and a New Assister of Message."
 	source := selectFunction + functionSource("Apply|--ies|--ied|-ing|--ier", replay, "Text", "Define \"Stored\" as Replay.\nDefine \"Repeat|-s|-ed|-ing|-er\" as Stored.\nUse Repeat as \"Reflect|-s|-ed|-ing|-or\".\nReplay Message as \"Reply\".\nReturn a New Reflector of a New Replayer of Reply.") +
-		functionSource("Join|-s|-ed|-ing|-er", "\"Left\" as Text and \"Right\" as Text", "Text", "Return Left.")
+		functionSource("Join|-s|-ed|-ing|-er", "\"Left\" as Text and \"Right\" as Text", "Text", "Return Left.") +
+		functionSource("Forward|-s|-ed|-ing|-er", replay, "Text", "Use Replay as \"Relay|-s|-ed|-ing|-er\".\n"+copies)
 	for _, body := range []string{
+		"Return a New Forwarder of Echo and Message.",
+		selectAlias + `Relay Message as "Nested" and then Return Nested.`,
+		selectAlias + `Use Relay as "Assist|-s|-ed|-ing|-er" and then Return a New Joiner of a New Assister of Message and Message.`,
+		selectAlias + `Echo Message as "First" and then Return a New Applier of Relay and First.`,
+		`Select as "Stored" and then Use Stored as "Relay|-s|-ed|-ing|-er" and then Return a New Joiner of a New Relayer of Message and Message.`,
+		"Select as \"Fetch|-es|-ed|-ing|-er\".\nUse Fetch as \"Relay|-s|-ed|-ing|-er\".\n" + copies,
 		"Select as \"Fetch|-es|-ed|-ing|-er\".\nUse Fetch as \"Relay|-s|-ed|-ing|-er\".\nRelay Message as \"Nested\".\nReturn a New Applier of Echo and a New Fetcher of Nested.",
 		"Select as \"Fetch|-es|-ed|-ing|-er\" and then Fetch Message as \"Nested\" and then Return Nested.",
 		"Select as \"Fetch|-es|-ed|-ing|-er\" and then Return a New Applier of Fetch and Message.",

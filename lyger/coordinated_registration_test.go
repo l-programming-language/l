@@ -11,6 +11,9 @@ import (
 
 func TestProcessRegistrationFailureIsAtomic(t *testing.T) {
 	for _, tc := range []struct{ source, diagnostic string }{
+		{selectFunction + selectAlias + "Relay `value` as \"First\" and \"Last\".", "result names"},
+		{selectFunction + "Define \"Relayer\" as 7.\n" + selectAlias + "Show a New Relayer of `value`.", "ambiguous"},
+		{selectFunction + `Select as "Fetch|-es|-ed|-ing|-er" and then Use Fetch as "Relay|-s".`, "family"},
 		{selectFunction + "Select as \"Fetch|-es|-ed|-ing|-er\" and then Fetch `value` as \"First\" and \"Last\".", "result names"},
 		{selectFunction + "Select as \"Fetch|-es|-ed\" and then Show Fetch.", "family"},
 		{selectFunction + "Define \"Fetcher\" as 7.\nSelect as \"Fetch|-es|-ed|-ing|-er\" and then Show a New Fetcher of `value`.", "ambiguous"},
@@ -49,12 +52,12 @@ func TestProcessRegistrationFailureIsAtomic(t *testing.T) {
 					reservations[reservation] = *reservation
 				}
 			}
-			subjects, declarations := maps.Clone(c.Semantics.Subjects), maps.Clone(c.Semantics.Declarations)
+			subjects, declarations, aliases := maps.Clone(c.Semantics.Subjects), maps.Clone(c.Semantics.Declarations), maps.Clone(c.Semantics.Aliases)
 			for attempt := 0; attempt < 2; attempt++ {
 				if err := c.registerStatement(failed); err == nil {
 					t.Fatal("invalid registration succeeded on retry")
 				}
-				if !reflect.DeepEqual(subjects, c.Semantics.Subjects) || !reflect.DeepEqual(declarations, c.Semantics.Declarations) {
+				if !maps.Equal(subjects, c.Semantics.Subjects) || !maps.Equal(declarations, c.Semantics.Declarations) || !maps.Equal(aliases, c.Semantics.Aliases) {
 					t.Fatal("failed retry changed published semantic relationships")
 				}
 				for _, tok := range failed.tokens {

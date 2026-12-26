@@ -123,24 +123,27 @@ func (c *Compilation) prepareFunctionSite(statement *lStatement, site registrati
 				return true, lerrors.DuplicateDeclaration.Errorf("duplicate declaration %s in Function results", result.ID)
 			}
 		}
-		// A later call or alias in this batch needs the actual result identity.
-		for _, use := range statement.tokens {
-			if use.pendingDeclaration == site.subject.noun && use.binding != nil {
-				if !result.isFunction() || !result.hasInvocationFamily() {
-					return true, lerrors.TypeMismatch.Errorf("callable result %s requires a Function", result.ID)
-				}
-				prepared.borrow(use)
-				binding := *use.binding
-				binding.Record = result
-				use.binding, use.mem = &binding, result.Value
-			}
-		}
-		prepared.declarations = append(prepared.declarations, extractedDeclaration{Token: site.subject.noun, Record: result})
-		return true, nil
+		return true, prepared.bindLaterUses(statement, extractedDeclaration{Token: site.subject.noun, Record: result})
 	}
 	object := site.valueObject()
 	if object == nil || object.noun == nil || object.noun.binding == nil || site.isDescriptor() {
 		return false, nil
+	}
+	if !site.isAlias() && object.callsFunction() {
+		if err := object.requireActor(); err != nil {
+			return true, err
+		}
+		sig := object.noun.binding.Record.runtimeType
+		if sig == nil || len(sig.Outputs) != 1 {
+			return true, lerrors.TypeMismatch.Errorf("actor operand requires a verb with one result")
+		}
+		rec, err := runtimeRecord(site.label, sig.Outputs[0], statement)
+		if err != nil {
+			return true, err
+		}
+		rec.Value.Runtime.Expression = object
+		prepared.declarations = append(prepared.declarations, extractedDeclaration{Token: site.label, Record: rec})
+		return true, nil
 	}
 	native := object.name != nil
 	signaturePhrase := object.signaturePhrase()
@@ -352,13 +355,8 @@ func (b *instructionBuilder) functionCaptures(function *sourceFunction) ([]*inst
 	var calls []*record
 	seen, seenCalls := make(map[*record]bool), make(map[*record]bool)
 	free := func(rec *record) bool {
-		if rec == nil || rec == function.Record {
+		if rec == nil || rec == function.Record || slices.ContainsFunc(function.Inputs, func(in functionParameter) bool { return in.Record == rec }) {
 			return false
-		}
-		for _, input := range function.Inputs {
-			if rec == input.Record {
-				return false
-			}
 		}
 		// Header siblings execute outside the body; Public only changes storage.
 		scope := rec.storageScope
@@ -375,47 +373,38 @@ func (b *instructionBuilder) functionCaptures(function *sourceFunction) ([]*inst
 		}
 		return true
 	}
-	call := func(rec *record) {
-		if free(rec) && !seenCalls[rec] {
-			seenCalls[rec] = true
-			calls = append(calls, rec)
+	call := func(records ...*record) {
+		for _, rec := range records {
+			if free(rec) && !seenCalls[rec] {
+				seenCalls[rec] = true
+				calls = append(calls, rec)
+			}
 		}
 	}
-	var value func(*instructionValue)
-	value = func(current *instructionValue) {
-		if current == nil {
-			return
-		}
-		value(current.Owner)
-		value(current.Payload)
-		value(current.Key)
-		for _, element := range current.Elements {
-			value(element)
-		}
-		rec := current.Record
-		if free(rec) && current.Type != valueLexeme && !seen[rec] {
-			seen[rec] = true
-			captures = append(captures, current)
+	var value func(...*instructionValue)
+	value = func(values ...*instructionValue) {
+		for _, current := range values {
+			if current == nil {
+				continue
+			}
+			value(current.Owner, current.Payload, current.Key)
+			value(current.Elements...)
+			rec := current.Record
+			if free(rec) && current.Type != valueLexeme && !seen[rec] {
+				seen[rec] = true
+				captures = append(captures, current)
+			}
 		}
 	}
 	var body func([]*instruction)
 	body = func(instructions []*instruction) {
 		for _, current := range instructions {
-			value(current.Target)
-			value(current.Value)
-			value(current.Key)
-			for _, argument := range current.Arguments {
-				value(argument)
-			}
-			for _, captured := range current.Captures {
-				value(captured)
-			}
-			for _, captured := range current.CaptureCalls {
-				call(captured)
-			}
+			value(current.Target, current.Value, current.Key)
+			value(current.Arguments...)
+			value(current.Captures...)
+			call(current.CaptureCalls...)
 			if current.Condition != nil {
-				value(current.Condition.Left)
-				value(current.Condition.Right)
+				value(current.Condition.Left, current.Condition.Right)
 			}
 			if current.Kind == instructionCall && current.Callable != nil {
 				call(current.Callable)
@@ -432,12 +421,8 @@ func (b *instructionBuilder) functionCaptures(function *sourceFunction) ([]*inst
 			}
 			if current.Kind == instructionFunction && current.Function != nil {
 				values, handles := b.functionCaptures(current.Function)
-				for _, captured := range values {
-					value(captured)
-				}
-				for _, captured := range handles {
-					call(captured)
-				}
+				value(values...)
+				call(handles...)
 			}
 		}
 	}
@@ -450,17 +435,12 @@ func (b *instructionBuilder) functionAlias(sourceToken *token, target *record, c
 	if err != nil {
 		return nil, err
 	}
-	if source.Type != valueFunction {
-		return nil, nil
-	}
-	typ := source.RuntimeType
-	target.runtimeType = &typ
-	if ctx.function != nil {
+	if source.Type != valueFunction || ctx.function != nil {
 		return nil, nil
 	}
 	target.runtimeFunctionAlias = true
 	current := ctx.newInstruction(instructionAssign)
-	current.Target = &instructionValue{Kind: operandSymbol, Type: valueFunction, RuntimeType: typ, Record: target, ID: target.ID, Runtime: true}
+	current.Target = &instructionValue{Kind: operandSymbol, Type: valueFunction, RuntimeType: source.RuntimeType, Record: target, ID: target.ID, Runtime: true}
 	current.Value = source
 	return current, nil
 }

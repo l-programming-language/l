@@ -11,13 +11,10 @@ import (
 // wrapper from a constructor replacement. The surrounding source constructor
 // retains ordinary lexical selection, argument checking and dependencies.
 func (c *Compilation) sourceDescriptorObject(rule *descriptorRule) (*objectGram, bool, error) {
-	if rule.Template != nil || rule.Object == nil || rule.Object.phrase == nil || rule.Object.phrase.gType != "phrase.declarative" {
+	if rule.Template != nil || rule.Object == nil || rule.Object.phrase == nil || rule.Object.phrase.gType != "phrase.declarative" || rule.Object.phrase.obj == nil {
 		return nil, false, nil
 	}
 	object := rule.Object.phrase.obj
-	if object == nil {
-		return nil, false, nil
-	}
 	count := 0
 	for _, argument := range constructorOperands(object) {
 		base, err := c.descriptorBaseArgument(rule, argument)
@@ -35,7 +32,7 @@ func (c *Compilation) sourceDescriptorObject(rule *descriptorRule) (*objectGram,
 }
 
 func (c *Compilation) descriptorBaseArgument(rule *descriptorRule, object *objectGram) (bool, error) {
-	if object == nil || object.article == nil || !object.article.hasRole("article", "variable") {
+	if object == nil || !object.article.hasRole("article", "variable") {
 		return false, nil
 	}
 	identity, err := c.resolver().nominalIdentity(object.noun)
@@ -43,28 +40,21 @@ func (c *Compilation) descriptorBaseArgument(rule *descriptorRule, object *objec
 }
 
 func (c *Compilation) instantiateSourceDescriptor(rule *descriptorRule, base DefinitionInstance, original []DefinitionArgument, name string, local map[string]DefinitionArgument, used map[string]bool, active, dynamic map[*record]bool) (DefinitionInstance, error) {
-	leave, err := c.sourceDescriptorScope(rule)
+	object, leave, err := c.sourceDescriptorScope(rule)
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
 	defer leave()
-	object, _, err := c.sourceDescriptorObject(rule)
-	if err != nil {
-		return DefinitionInstance{}, err
-	}
-	if object == nil {
-		return DefinitionInstance{}, lerrors.Internal.Errorf("source descriptor has no constructor")
-	}
 	node, err := c.constructObject(object, make(map[*descriptorRule]bool))
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
-	if len(node.Arguments) == 0 && used != nil {
-		node.Name = name
-		return c.instantiateNamedConstruction(node, local, used, active, dynamic, original...)
-	}
+	node.Name = name
 	var arguments []DefinitionArgument
 	if len(node.Arguments) == 0 {
+		if used != nil {
+			return c.instantiateNamedConstruction(node, local, used, active, dynamic, original...)
+		}
 		arguments = original
 	}
 	forward := 0
@@ -76,7 +66,7 @@ func (c *Compilation) instantiateSourceDescriptor(rule *descriptorRule, base Def
 		switch {
 		case isBase:
 			arguments = append(arguments, DefinitionArgument{Kind: definitionArgDefinition.String(), Definition: &base})
-		case parameter.article != nil && parameter.article.hasRole("article", "variable"):
+		case parameter.article.hasRole("article", "variable"):
 			if forward == len(original) {
 				return DefinitionInstance{}, lerrors.InvalidInput.Errorf("descriptor for %s forwards more arguments than its target accepts", rule.Target)
 			}
@@ -90,20 +80,27 @@ func (c *Compilation) instantiateSourceDescriptor(rule *descriptorRule, base Def
 			arguments = append(arguments, argument)
 		}
 	}
-	node.Arguments, node.Parameters, node.Name = nil, nil, name
+	node.Arguments, node.Parameters = nil, nil
 	instance, _, err := c.instantiateStaticConstruction(node, arguments, active, dynamic)
 	return instance, err
 }
 
-func (c *Compilation) sourceDescriptorScope(rule *descriptorRule) (func(), error) {
+func (c *Compilation) sourceDescriptorScope(rule *descriptorRule) (*objectGram, func(), error) {
 	if c.definitionDescriptors[rule] {
-		return nil, lerrors.Cycle.Errorf("recursive source descriptor for %s", rule.Target)
+		return nil, nil, lerrors.Cycle.Errorf("recursive source descriptor for %s", rule.Target)
+	}
+	object, _, err := c.sourceDescriptorObject(rule)
+	if err != nil {
+		return nil, nil, err
+	}
+	if object == nil {
+		return nil, nil, lerrors.Internal.Errorf("source descriptor has no constructor")
 	}
 	if c.definitionDescriptors == nil {
 		c.definitionDescriptors = make(map[*descriptorRule]bool)
 	}
 	c.definitionDescriptors[rule] = true
-	return func() { delete(c.definitionDescriptors, rule) }, nil
+	return object, func() { delete(c.definitionDescriptors, rule) }, nil
 }
 
 // One selected header supplies grammar boundaries, result naming and the ordered
@@ -198,10 +195,7 @@ func constructorOperands(object *objectGram) (arguments []*objectGram) {
 			arguments = append(arguments, phrase.orderedObjects()...)
 		}
 	}
-	if object.clause != nil {
-		arguments = append(arguments, object.clause.orderedObjects()...)
-	}
-	return arguments
+	return append(arguments, object.clause.orderedObjects()...)
 }
 
 func (c *Compilation) constructionHeader(node *constructionNode, named bool, active map[*record]bool) (definitionHeader, []*DefinitionTemplate, int, error) {
@@ -213,15 +207,11 @@ func (c *Compilation) constructionHeader(node *constructionNode, named bool, act
 		if wrappers[selected] != nil {
 			return templateHeader(wrappers[selected], true, named), wrappers, selected, nil
 		}
-		leave, err := c.sourceDescriptorScope(node.Wrappers[selected])
+		object, leave, err := c.sourceDescriptorScope(node.Wrappers[selected])
 		if err != nil {
 			return definitionHeader{}, nil, -1, err
 		}
 		defer leave()
-		object, _, err := c.sourceDescriptorObject(node.Wrappers[selected])
-		if err != nil {
-			return definitionHeader{}, nil, -1, err
-		}
 		parameters, err := c.sourceParametersIn(node.Wrappers[selected].Source, object.tokens)
 		if err == nil && len(parameters) == 0 {
 			header, err := c.inheritedHeader([]*objectGram{object}, node.Nominal, named, active)

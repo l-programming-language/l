@@ -51,7 +51,7 @@ func TestDefinitionLifetimeFraming(t *testing.T) {
 		}
 	}
 	fields := `Key: borrow, Inputs: &[Prop{Key: value, Type: &'a (u8, u16)}Prop]&, Outputs: ["&'a (u8, u16)"]`
-	got, err := splitDefinitionFields(fields)
+	got, err := splitDefinitionFields(fields, ',')
 	want := []string{`Key: borrow`, ` Inputs: &[Prop{Key: value, Type: &'a (u8, u16)}Prop]&`, ` Outputs: ["&'a (u8, u16)"]`}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("lifetime field framing: %#v, %v", got, err)

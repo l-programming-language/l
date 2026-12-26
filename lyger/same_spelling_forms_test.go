@@ -18,17 +18,8 @@ func formTestStatement(t *testing.T, source string, callable bool) (*lStatement,
 
 func boundFormStatement(t *testing.T, source string, records map[string]*record) *lStatement {
 	t.Helper()
-	gram, err := loadGrammar(canonicalTestOptions())
-	if err != nil {
-		t.Fatal(err)
-	}
-	statement, err := newLStatement([]byte(source), gram)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := statement.tokenize(); err != nil {
-		t.Fatal(err)
-	}
+	gram := scopeTestGrammar(t)
+	statement := grammarTestStatement(t, source, gram)
 	records["Target"] = &record{ID: "Target", Value: initEntry("Number", storagePrimitive)}
 	records["Value"] = &record{ID: "Value", Value: initEntry("Number", storagePrimitive)}
 	scope := &lexicalScope{records: records}
@@ -226,11 +217,8 @@ func TestSameSpellingFormsSpeculationIsPure(t *testing.T) {
 	verb := statement.tokens[0]
 	beforeBinding, beforeType := verb.binding, verb.tType
 	beforeBytes := bytes.Clone(verb.rawBytes)
-	clause, err := initClauseGram("clause.passive", statement.tokens, statement.gram)
+	_, err := buildGrammarNode(initClauseGram("clause.passive", statement.tokens, statement.gram))
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err := clause.build(); err != nil {
 		t.Fatal(err)
 	}
 	if verb.binding != beforeBinding || verb.binding.Record != word || verb.binding.Form != "root" || verb.tType != beforeType || !bytes.Equal(verb.rawBytes, beforeBytes) {
@@ -338,10 +326,7 @@ func TestPutGrammaticalOperands(t *testing.T) {
 }
 
 func TestConfiguredFormCorrections(t *testing.T) {
-	gram, err := loadGrammar(canonicalTestOptions())
-	if err != nil {
-		t.Fatal(err)
-	}
+	gram := scopeTestGrammar(t)
 	for _, tc := range []struct{ spelling, role, form string }{
 		{"Ran", "action.executive", "passive"},
 		{"Putter", "action.expansive", "objective"},
@@ -393,12 +378,13 @@ func TestPassivePutRejectsUnsupportedAndIncompatibleOperands(t *testing.T) {
 }
 
 func TestSameSpellingFunctionPassiveRejectsUnsupportedLowering(t *testing.T) {
+	greet := functionSource("Greet|-s|-ed|-ing|-er", `"Message" as Text`, "", "Print Message.") + "Create \"Hello\" as a New Basic App.\n"
+	for _, prefix := range []string{"Hello is", "Hello Greets `ok` and then", "Hello Prints `a` and then Greets `ok` and then"} {
+		distributionNegative(t, greet+prefix+" Greeted `bad`.\n", "passive Function invocation", lerrors.Unsupported)
+	}
 	for _, inputs := range []string{"", "\"Value\" as Text"} {
 		source := functionSource("Read|-s|-|-ing|-er", inputs, "", "Show `body`.\n")
-		_, err := distributionFrontend(t, source+"Define \"Target\" as 1.\nDefine \"Payload\" as `value`.\nTarget is Read Payload.\n", nil)
-		if !errors.Is(err, lerrors.Unsupported) || !strings.Contains(err.Error(), "passive Function invocation") {
-			t.Fatalf("unsupported passive operands were dropped or misdiagnosed: %v", err)
-		}
+		distributionNegative(t, source+"Define \"Target\" as 1.\nDefine \"Payload\" as `value`.\nTarget is Read Payload.\n", "passive Function invocation", lerrors.Unsupported)
 	}
 }
 

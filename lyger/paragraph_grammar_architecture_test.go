@@ -106,11 +106,7 @@ func TestParagraphGrammarEarlyVisibilityAndValueDescriptors(t *testing.T) {
 			t.Fatalf("early descriptor/alias visibility = %s", visibility)
 		}
 	}
-	config := canonicalTestOptions()
-	gram, err := loadGrammar(config)
-	if err != nil {
-		t.Fatal(err)
-	}
+	gram := scopeTestGrammar(t)
 	tokens := grammarTestTokens(t, "Public Generic", gram)
 	lex := newLexeme("noun")
 	lex.Root = "item"
@@ -126,23 +122,13 @@ func TestParagraphGrammarEarlyVisibilityAndValueDescriptors(t *testing.T) {
 }
 
 func TestParagraphGrammarVisibilityFollowsConfiguredRole(t *testing.T) {
-	config := canonicalTestOptions()
-	gram, err := loadGrammar(config)
-	if err != nil {
-		t.Fatal(err)
-	}
+	gram := scopeTestGrammar(t)
 	adjective := gram.lex.Adjectives[publicVisibilityRole]
 	adverb := gram.lex.Adverbs[publicVisibilityRole]
 	adjective.Root, adverb.Root = "shared", "globally"
 	gram.lex.Adjectives[publicVisibilityRole], gram.lex.Adverbs[publicVisibilityRole] = adjective, adverb
 	for _, source := range []string{`Create "Worker" as a Shared App`, "Globally define \"Greeting\" as `hello`"} {
-		stmt, err := newLStatement([]byte(source), gram)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := stmt.tokenize(); err != nil {
-			t.Fatal(err)
-		}
+		stmt := grammarTestStatement(t, source, gram)
 		stmt.determineType()
 		if err := stmt.loadGram(); err != nil {
 			t.Fatal(err)
@@ -248,10 +234,7 @@ func TestParagraphGrammarCoordinatedActionObjects(t *testing.T) {
 }
 
 func TestParagraphGrammarJoinedClauseRollback(t *testing.T) {
-	gram, err := loadGrammar(canonicalTestOptions())
-	if err != nil {
-		t.Fatal(err)
-	}
+	gram := scopeTestGrammar(t)
 	term, err := decodeGrammarTerm("[CLAUSE.ASSIGN.PASSIVE]*")
 	if err != nil {
 		t.Fatal(err)

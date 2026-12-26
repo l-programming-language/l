@@ -329,14 +329,14 @@ func (r semanticResolver) bindEarlierStatementDeclaration(statement *lStatement,
 			continue
 		}
 		word := newLexeme("verb")
-		if declaration.result && word.declareFamily(string(candidate.rawBytes)) == nil {
+		if declaration.callable && word.declareFamily(string(candidate.rawBytes)) == nil {
 			rec := &record{ID: word.Root, Value: initEntry("Function", storageApplicative), word: word}
 			binding, ok := rec.binding(query)
 			if !ok {
 				continue
 			}
 			tok.mem, tok.binding, tok.tType = rec.Value, binding, binding.lexicalType()
-		} else if declaration.SubjectID == query.word && (declaration.result || !strings.Contains(string(candidate.rawBytes), "|")) {
+		} else if declaration.SubjectID == query.word && (declaration.callable || !strings.Contains(string(candidate.rawBytes), "|")) {
 			word.POS, word.Root = "noun", query.word
 			tok.mem, tok.tType = &entry{Type: storageLexeme, Lexeme: word}, "nouns.generic.root"
 		} else {

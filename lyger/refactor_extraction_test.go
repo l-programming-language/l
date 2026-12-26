@@ -7,20 +7,9 @@ import (
 
 func extractionTestStatement(t *testing.T, source string) *lStatement {
 	t.Helper()
-	config := canonicalTestOptions()
-	gram, err := loadGrammar(config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	stmt, err := newLStatement([]byte(source), gram)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = stmt.tokenize(); err != nil {
-		t.Fatal(err)
-	}
+	stmt := grammarTestStatement(t, source, scopeTestGrammar(t))
 	stmt.determineType()
-	if err = stmt.loadGram(); err != nil {
+	if err := stmt.loadGram(); err != nil {
 		t.Fatal(err)
 	}
 	return stmt

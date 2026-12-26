@@ -2,6 +2,7 @@ package Lyger
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/l-programming-language/l/lerrors"
 )
@@ -21,9 +22,19 @@ func (c *Compilation) withDefinitionReturn(context sourceReturnContext) func() {
 	return func() { c.definitionReturn = previous }
 }
 
+func (tok *token) checkCallRole() error {
+	if tok != nil && tok.binding != nil && tok.binding.Form == "passive" {
+		return lerrors.Unsupported.Errorf("passive Function invocation is unsupported by the current operand grammar")
+	}
+	return nil
+}
+
 func sourceReturnBinding(semantics *semanticProgram, tok *token, context sourceReturnContext) (*record, bool, error) {
 	if tok == nil || tok.binding == nil {
 		return nil, false, lerrors.UnresolvedReference.Errorf("source operation has no definition")
+	}
+	if err := tok.checkCallRole(); err != nil {
+		return nil, false, err
 	}
 	bound, err := canonicalRecord(tok.binding.Record, semantics.Aliases)
 	if err != nil {
@@ -118,21 +129,17 @@ func (b *instructionBuilder) sourceObjectReturns(object *objectGram, context sou
 
 // Follow transparent sequences and the complete set of bodies in a keyed
 // native selection. Merely supplying a returning Process never proves exit.
-func (t *DefinitionTemplate) returns(bindings map[string]DefinitionArgument, sequence []DefinitionInstance) bool {
+func (t *DefinitionTemplate) returns(bindings map[string]DefinitionArgument, sequence []DefinitionInstance, bodies []string) bool {
 	if sequence != nil {
 		return slices.ContainsFunc(sequence, func(step DefinitionInstance) bool { return step.returns })
 	}
-	childReturns := func(name string) bool {
-		d := bindings[name].Definition
-		return d != nil && d.returns
-	}
 	if slot := t.identitySlot(); slot != nil {
-		return childReturns(slot.Name)
+		bodies = []string{slot.Name}
+	} else if !strings.HasPrefix(t.shape, "BOG^GI{|") && !strings.HasPrefix(t.shape, "E{|") {
+		return false
 	}
-	for _, name := range t.branches {
-		if !childReturns(name) {
-			return false
-		}
-	}
-	return len(t.branches) > 0
+	return len(bodies) > 0 && !slices.ContainsFunc(bodies, func(name string) bool {
+		d := bindings[name].Definition
+		return d == nil || !d.returns
+	})
 }

@@ -391,6 +391,12 @@ func testNativeFunctionInvocationFamily(t *testing.T, declaration, action string
 }
 
 func TestNativeFunctionBindingFamiliesPreserveConstructionAndCalls(t *testing.T) {
+	echo := functionSource("Echo|-es|-ed|-ing|-er", "\"Value\" as `f64`", "`f64`", "Return Value.")
+	join := functionSource("Join|-s|-ed|-ing|-er", "\"Left\" as `f64` and \"Right\" as `f64`", "`f64`", "Return Left.")
+	for _, call := range []string{`Relay 7 as "Reply" and then Return Reply`, `Use Relay as "Fetch|-es|-ed|-ing|-er" and then Return a New Joiner of a New Fetcher of 7 and 8`} {
+		source := echo + join + exerciseHeader + `Use Echo as "Relay|-s|-ed|-ing|-er" and then ` + call + ".\n"
+		testExercise(t, compileDefinitionSource(t, source, "native-alias.l"))
+	}
 	for _, tc := range []struct{ family, target, result, actor string }{
 		{"Task|-s|-like|-ing", "Reader", "Task", "Reader"},
 		{"Task|-s|-like|-s", "Reader", "Tasks", "Fetcher"},

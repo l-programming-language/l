@@ -76,24 +76,7 @@ func (c *Compilation) instantiateNamedObject(object *objectGram, arguments map[s
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
-	if len(node.Arguments) > 0 && len(values) > 0 {
-		return DefinitionInstance{}, lerrors.InvalidInput.Errorf("%s received %d unused arguments", node.Nominal, len(values))
-	}
-	for _, parameter := range node.Arguments {
-		value, _, err := c.namedObjectArgument(parameter, arguments, used, active, dynamic)
-		if err != nil {
-			return DefinitionInstance{}, err
-		}
-		values = append(values, value)
-	}
 	return c.instantiateNamedConstruction(node, arguments, used, active, dynamic, values...)
-}
-
-func (c *Compilation) namedObjectArgument(object *objectGram, arguments map[string]DefinitionArgument, used map[string]bool, active, dynamic map[*record]bool) (DefinitionArgument, bool, error) {
-	return c.definitionOperand(object, nil, active, dynamic, func(child *objectGram) (DefinitionInstance, bool, error) {
-		instance, err := c.instantiateNamedObject(child, arguments, used, active, dynamic)
-		return instance, false, err
-	})
 }
 
 func (c *Compilation) prepareConstruction(node *constructionNode, dynamic map[*record]bool, inspect bool) (definitionHeader, []*DefinitionTemplate, int, error) {
@@ -107,18 +90,26 @@ func (c *Compilation) prepareConstruction(node *constructionNode, dynamic map[*r
 	named := node.Source != nil && node.Source.name != nil
 	header, wrappers, selected, err := c.constructionHeader(node, named, signatures)
 	if err == nil && (named || node.local != nil) && (header.implicitName == nil || header.bindsResult()) {
-		if header.template != nil && slices.Contains(header.template.fixedCalls, node.Name) {
-			node.Name = ""
-		}
 		node.Name = c.definitionLabel(node.Name)
+		// Reserve the result for allocation without shadowing its initializer.
+		c.definitionUsed[strings.TrimPrefix(node.Name, "r#")] = false
 	}
 	return header, wrappers, selected, err
 }
 
 func (c *Compilation) instantiateNamedConstruction(node *constructionNode, local map[string]DefinitionArgument, localUsed map[string]bool, active, dynamic map[*record]bool, values ...DefinitionArgument) (DefinitionInstance, error) {
-	header, wrappers, selected, err := c.prepareConstruction(node, dynamic, len(values) > 0)
+	header, wrappers, selected, err := c.prepareConstruction(node, dynamic, len(values) > 0 || len(node.Arguments) > 0)
 	if err != nil {
 		return DefinitionInstance{}, err
+	}
+	if len(node.Arguments) > 0 {
+		if len(values) > 0 {
+			return DefinitionInstance{}, lerrors.InvalidInput.Errorf("%s received %d unused arguments", node.Nominal, len(values))
+		}
+		values, _, err = c.composeOperands(header.template, node.Arguments, nil, local, localUsed, active, dynamic)
+		if err != nil {
+			return DefinitionInstance{}, err
+		}
 	}
 	return c.instantiateConstruction(node, header, wrappers, selected, values, local, localUsed, active, dynamic)
 }
@@ -166,14 +157,16 @@ func (c *Compilation) instantiateConstruction(node *constructionNode, header def
 			if err != nil {
 				return DefinitionInstance{}, err
 			}
+		} else if instance.result == nil {
+			instance.result = &result
 		}
-		if instance.result != nil {
-			result.callable = instance.result.callable
-		}
-		instance.result = &result
+		instance.result.source = result.source
 		if selected > 0 {
-			local["Name"] = result
+			local["Name"] = *instance.result
 		}
+	}
+	if instance.result != nil && node.Name != "" {
+		c.definitionUsed[strings.TrimPrefix(node.Name, "r#")] = true
 	}
 	if function := node.Definition.function; selected > 0 && function != nil && function.Native && len(values) > 0 {
 		for index, input := range function.Constructor.Inputs {
@@ -375,9 +368,6 @@ func (c *Compilation) atomArgument(argument DefinitionArgument) (DefinitionArgum
 		return DefinitionArgument{}, err
 	}
 	bound.result.source = argument.source
-	if call := bound.call; call != nil && call.signature != nil {
-		bound.result.setReferenceType(nil, &call.signature.Outputs[0])
-	}
 	argument.Definition = &bound
 	return argument, nil
 }
@@ -412,30 +402,51 @@ func (c *Compilation) instantiateTemplate(template *DefinitionTemplate, argument
 			return DefinitionInstance{}, template.failure(lerrors.TypeMismatch.Errorf("binding %q can shadow a Callable or local value, use a checked Label", name))
 		}
 	}
-	for _, name := range template.patterns {
-		if !c.fixedCall(name, nil) {
-			return DefinitionInstance{}, template.failure(lerrors.TypeMismatch.Errorf("pattern %q can shadow a Callable or local value, use a checked Label", name))
-		}
-	}
 	instance, err := template.Instantiate(bindings)
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
 	// A Process operand was composed before its pattern was selected. Check
 	// nested calls where that pattern introduces new names.
-	calls, labels := template.fixedCalls, template.fixedLabels
-	if len(template.patterns) > 0 {
-		calls = instance.fixedCalls
-		labels = append(slices.Clone(labels), template.patterns...)
+	patterns := slices.Clip(template.patterns)
+	var bodies []string
+	for _, part := range template.branches {
+		expression := part
+		if child := bindings[part].Definition; child != nil {
+			expression = ungroupPattern(child.Expression)
+		}
+		// GI pairs Calculations and Operations in their respective orders.
+		head, metadata, _ := strings.Cut(expression, "{|")
+		if strings.TrimSpace(head) == "E" && strings.HasSuffix(metadata, "|}") && strings.Count(metadata, "|}") == 1 {
+			_, value, _ := strings.Cut(metadata, ":")
+			patterns = append(patterns, scopedPattern(strings.TrimSuffix(value, "|}")))
+		} else {
+			bodies = append(bodies, part)
+		}
 	}
-	for _, key := range calls {
-		if !c.fixedCall(key, labels) {
+	for i, name := range patterns {
+		if name == "" {
+			continue
+		}
+		calls := instance.fixedCalls
+		// Enclosing loop bindings apply to every arm.
+		if arm := i - len(template.patterns); arm >= 0 && len(bodies) == len(patterns)-len(template.patterns) && len(template.fixedCalls) == 0 {
+			if body := bindings[bodies[arm]].Definition; body != nil {
+				calls = body.fixedCalls
+			}
+		}
+		if !c.fixedCall(name, nil) || slices.ContainsFunc(calls, func(key string) bool { return !c.fixedCall(key, []string{name}) }) {
+			return DefinitionInstance{}, template.failure(lerrors.TypeMismatch.Errorf("pattern %q can shadow a Callable or local value, use a checked Label", name))
+		}
+	}
+	for _, key := range template.fixedCalls {
+		if !c.fixedCall(key, template.fixedLabels) {
 			return DefinitionInstance{}, template.failure(lerrors.TypeMismatch.Errorf("call target %q requires a qualified native path or checked Callable", key))
 		}
 	}
 	for _, name := range template.fixedLabels {
 		c.definitionUsed[strings.TrimPrefix(name, "r#")] = true
 	}
-	instance.returns = template.returns(bindings, instance.sequence)
+	instance.returns = template.returns(bindings, instance.sequence, bodies)
 	return instance, nil
 }

@@ -11,6 +11,7 @@ import (
 // instruction is an ordered outer-program effect. Calls retain their source
 // declaration and synchronous expansion; no instruction executes during compile.
 type instruction struct {
+	Initializer        *objectGram
 	Application        *clauseGram
 	Constructor        *constructionNode
 	Key                *instructionValue
@@ -211,6 +212,12 @@ func (b *instructionBuilder) nominalValue(noun *token, tokens []*token, ctx inst
 	return b.tokenValue(noun, ctx)
 }
 
+func (object *objectGram) callsFunction() bool {
+	return object.noun.binding != nil && object.noun.binding.Record.isFunction() &&
+		(nominalContext(nil, object.adjectives) || object.phrase != nil || object.clause != nil || object.article.hasRole("article", "none")) &&
+		!(runtimeInitialization(object) && runtimeReadPhrase(object) != nil)
+}
+
 func (b *instructionBuilder) objectValue(object *objectGram, ctx instructionContext) (*instructionValue, error) {
 	if object == nil {
 		return nil, lerrors.Internal.Errorf("instruction operand has no object grammar")
@@ -218,8 +225,7 @@ func (b *instructionBuilder) objectValue(object *objectGram, ctx instructionCont
 	if actual, err := b.argumentValue(object.noun, ctx); actual != nil || err != nil {
 		return actual, err
 	}
-	construct := nominalContext(nil, object.adjectives) || object.phrase != nil || object.clause != nil || object.article.hasRole("article", "none")
-	if construct && object.noun.binding != nil && object.noun.binding.Record.isFunction() && !(runtimeInitialization(object) && runtimeReadPhrase(object) != nil) {
+	if object.callsFunction() {
 		if err := object.requireActor(); err != nil {
 			return nil, err
 		}
@@ -297,7 +303,7 @@ func (ctx instructionContext) newInstruction(kind instructionKind) *instruction 
 	return &instruction{Kind: kind, Source: ctx.statement.source.Span, Statement: ctx.statement, Order: ctx.order, CallSite: ctx.callSite}
 }
 
-// newAssignment resolves the declaration target for either grammatical form.
+// assignment resolves the declaration target for either grammatical form.
 func (b *instructionBuilder) assignment(site registrationSite, ctx instructionContext) (*instruction, error) {
 	current := ctx.newInstruction(instructionAssign)
 	current.SourceToken = site.subject.noun
@@ -307,8 +313,9 @@ func (b *instructionBuilder) assignment(site registrationSite, ctx instructionCo
 		return nil, err
 	}
 	current.Target.Runtime = true
-	if site.predicate != nil {
-		current.Value, err = b.objectValue(site.predicate.obj, ctx)
+	current.Initializer = site.valueObject()
+	if current.Initializer != nil {
+		current.Value, err = b.objectValue(current.Initializer, ctx)
 	} else {
 		current.Value, err = b.phraseValue(site.subject.phrase, ctx)
 	}
@@ -320,9 +327,15 @@ func (b *instructionBuilder) assignment(site registrationSite, ctx instructionCo
 }
 
 func (b *instructionBuilder) clauses(clauses []*clauseGram, ctx instructionContext) ([]*instruction, error) {
+	return b.subjectClauses(nil, clauses, ctx)
+}
+
+// A passive operation consumes the subject. Coordinated imperative clauses
+// keep their own operands in the same ordered sequence.
+func (b *instructionBuilder) subjectClauses(subject *subjectGram, clauses []*clauseGram, ctx instructionContext) ([]*instruction, error) {
 	var instructions []*instruction
 	for _, clause := range b.actionSteps(clauses, ctx.statement.tokens) {
-		current, err := b.operation(clause, ctx)
+		current, err := b.operation(clause, subject, ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -373,11 +386,12 @@ func (r semanticResolver) unaryAction(clause *clauseGram) bool {
 	return err == nil && arity.Fixed && arity.Count == 1
 }
 
-func (b *instructionBuilder) operation(clause *clauseGram, ctx instructionContext) ([]*instruction, error) {
+func (b *instructionBuilder) operation(clause *clauseGram, subject *subjectGram, ctx instructionContext) ([]*instruction, error) {
 	site := registrationSite{subject: clause.subject, predicate: clause.predicate, clause: clause}
+	declares := clause.subject != nil && clause.subject.noun != nil && clause.subject.noun.isDeclare()
 	if ctx.function != nil && (ctx.function.Native || b.staticOperation(clause)) {
 		var current *instruction
-		if clause.subject != nil && clause.subject.noun != nil && clause.subject.noun.isDeclare() {
+		if declares {
 			rec := b.semantics.Subjects[clause.subject.noun]
 			if rec == nil {
 				return nil, lerrors.UnresolvedReference.Errorf("source declaration has no canonical binding")
@@ -392,9 +406,6 @@ func (b *instructionBuilder) operation(clause *clauseGram, ctx instructionContex
 			current = ctx.newInstruction(instructionCall)
 			current.Application, current.Synchronous = clause, true
 			current.Function = ctx.function
-			if clause.verb == nil || clause.verb.binding == nil {
-				return nil, lerrors.UnresolvedReference.Errorf("source operation has no definition")
-			}
 			returns, err := b.sourceActionReturns(clause, sourceReturnContext{function: ctx.function}, make(map[*record]bool))
 			if err != nil {
 				return nil, err
@@ -414,7 +425,7 @@ func (b *instructionBuilder) operation(clause *clauseGram, ctx instructionContex
 	if site.isAlias() || site.isDescriptor() {
 		return nil, nil
 	}
-	if clause.subject != nil && clause.subject.noun != nil && clause.subject.noun.isDeclare() {
+	if declares {
 		rec := b.semantics.Subjects[clause.subject.noun]
 		if rec == nil || b.semantics.Aliases[rec] != nil || (rec.Value.Runtime == nil && len(ctx.statement.sGram.predicate.conditionals) == 0) {
 			return nil, nil
@@ -425,17 +436,20 @@ func (b *instructionBuilder) operation(clause *clauseGram, ctx instructionContex
 	if clause.verb == nil {
 		return nil, lerrors.Internal.Errorf("instruction clause %s has no verb", clause.sType)
 	}
+	var callee *record
+	var err error
 	if clause.verb.binding != nil {
-		_, isReturn, err := sourceReturnBinding(b.semantics, clause.verb, sourceReturnContext{function: ctx.function})
+		var isReturn bool
+		callee, isReturn, err = sourceReturnBinding(b.semantics, clause.verb, sourceReturnContext{function: ctx.function})
 		if err != nil {
 			return nil, err
 		}
 		if isReturn {
 			return b.functionOperation(clause, ctx, instructionReturn)
 		}
-	}
-	if clause.verb.binding != nil && clause.verb.binding.Record.isFunction() {
-		return b.functionOperation(clause, ctx, instructionInvoke)
+		if clause.verb.binding.Record.isFunction() {
+			return b.functionOperation(clause, ctx, instructionInvoke)
+		}
 	}
 	lex := clause.verb.lexeme()
 	if lex == nil {
@@ -454,19 +468,21 @@ func (b *instructionBuilder) operation(clause *clauseGram, ctx instructionContex
 	kind, native := role.InstructionKind()
 	if !native {
 		if clause.verb.binding != nil {
-			return b.customCall(clause, ctx)
+			return b.customCall(clause, callee, ctx)
 		}
 		return nil, lerrors.Unsupported.Errorf("unsupported outer instruction action %s", lex.Type)
 	}
-	current := ctx.newInstruction(kind)
-	current.SourceToken = clause.verb
-	var err error
+	passive := clause.consumesSubject()
+	if !passive {
+		subject = nil
+	}
 	switch kind {
 	case instructionUpdate:
-		if clause.passiveKind() == instructionUpdate {
+		if passive && subject == nil {
 			return nil, lerrors.Unsupported.Errorf("passive Put requires a grammatical subject")
 		}
-		current, err = b.update(clause, nil, ctx)
+		current, err := b.update(clause, subject, ctx)
+		return []*instruction{current}, err
 	case instructionAssign:
 		return nil, lerrors.InvalidInput.Errorf("runtime assignment requires a named subject")
 	case instructionBuild, instructionRun, instructionAwait, instructionStop, instructionShow:
@@ -474,7 +490,11 @@ func (b *instructionBuilder) operation(clause *clauseGram, ctx instructionContex
 		// in source order. Source actions instead expand their entire body for
 		// each operand in customCall.
 		var operations []*instruction
-		for _, object := range clause.orderedObjects() {
+		objects := clause.orderedObjects()
+		if subject != nil {
+			objects = []*objectGram{{nominalGram: subject.nominalGram}}
+		}
+		for _, object := range objects {
 			operation := ctx.newInstruction(kind)
 			operation.SourceToken = clause.verb
 			value, err := b.objectValue(object, ctx)
@@ -498,7 +518,10 @@ func (b *instructionBuilder) operation(clause *clauseGram, ctx instructionContex
 			return nil, lerrors.InvalidInput.Errorf("%s requires an operand", lex.Root)
 		}
 		return operations, nil
-	case instructionExit:
+	}
+	current := ctx.newInstruction(kind)
+	current.SourceToken = clause.verb
+	if kind == instructionExit {
 		if clause.obj != nil {
 			current.Value, err = b.objectValue(clause.obj, ctx)
 		} else if clause.phrase != nil {
@@ -536,57 +559,16 @@ func (b *instructionBuilder) update(clause *clauseGram, subject *subjectGram, ct
 	return current, err
 }
 
-// Passive operations consume the grammatical subject. Subsequent imperative
-// clauses keep their own operands and retain their order.
-func (clause *clauseGram) passiveKind() instructionKind {
-	if clause != nil && clause.verb != nil && strings.HasSuffix(clause.gType, ".passive") {
-		role, _ := clause.verb.nativeRole()
-		switch kind, _ := role.InstructionKind(); kind {
-		case instructionUpdate, instructionBuild, instructionRun, instructionAwait, instructionStop:
-			return kind
-		}
+func (clause *clauseGram) consumesSubject() bool {
+	if clause == nil || !strings.HasSuffix(clause.gType, ".passive") {
+		return false
 	}
-	return instructionInvalid
-}
-
-func (b *instructionBuilder) passive(subject *subjectGram, clauses []*clauseGram, ctx instructionContext) ([]*instruction, error) {
-	var instructions []*instruction
-	for _, clause := range clauses {
-		kind := clause.passiveKind()
-		var current *instruction
-		switch kind {
-		case instructionInvalid:
-			following, err := b.clauses([]*clauseGram{clause}, ctx)
-			if err != nil {
-				return nil, err
-			}
-			instructions = append(instructions, following...)
-			continue
-		case instructionUpdate:
-			var err error
-			current, err = b.update(clause, subject, ctx)
-			if err != nil {
-				return nil, err
-			}
-		default:
-			target, err := b.nominalValue(subject.noun, subject.tokens, ctx)
-			if err != nil {
-				return nil, err
-			}
-			if target.Type != valueApp {
-				return nil, lerrors.TypeMismatch.Errorf("%s requires an App operand, got %s", clause.verb.lexeme().Root, target.Type)
-			}
-			current = ctx.newInstruction(kind)
-			current.SourceToken, current.Target, current.Synchronous = clause.verb, target, true
-		}
-		instructions = append(instructions, current)
-		following, err := b.clauses(clause.clauses, ctx)
-		if err != nil {
-			return nil, err
-		}
-		instructions = append(instructions, following...)
+	role, _ := clause.verb.nativeRole()
+	switch kind, _ := role.InstructionKind(); kind {
+	case instructionUpdate, instructionBuild, instructionRun, instructionAwait, instructionStop:
+		return true
 	}
-	return instructions, nil
+	return false
 }
 
 // Process-backed operations have no outer orchestration effects. Keep their
@@ -619,11 +601,7 @@ func (b *instructionBuilder) staticOperation(clause *clauseGram) bool {
 	return false
 }
 
-func (b *instructionBuilder) customCall(clause *clauseGram, ctx instructionContext) ([]*instruction, error) {
-	callee, err := canonicalRecord(clause.verb.binding.Record, b.semantics.Aliases)
-	if err != nil {
-		return nil, err
-	}
+func (b *instructionBuilder) customCall(clause *clauseGram, callee *record, ctx instructionContext) ([]*instruction, error) {
 	definition := b.semantics.Declarations[callee]
 	if definition == nil || definition.sGram == nil {
 		return nil, lerrors.Internal.Errorf("action %s has no resolved source declaration", callee.ID)
@@ -669,6 +647,7 @@ func (b *instructionBuilder) customCall(clause *clauseGram, ctx instructionConte
 	call.Target = &instructionValue{Kind: operandSymbol, Type: valueLexeme, ID: callee.ID, Record: callee, Token: clause.verb}
 	expanded := ctx
 	expanded.statement, expanded.arguments, expanded.callSite = definition, arguments, ctx.invocationSite()
+	var err error
 	call.Actions, err = b.clauses(body, expanded)
 	if err != nil {
 		return nil, err
@@ -749,39 +728,30 @@ func (b *instructionBuilder) statement(statement *lStatement, ctx instructionCon
 		}
 		return []*instruction{branch}, false, nil
 	}
-	if subject := statement.sGram.subject; subject != nil && subject.noun != nil && subject.noun.isDeclare() {
-		declaration := &clauseGram{subject: subject, predicate: predicate, clauses: predicate.clauses}
-		instructions, err := b.clauses([]*clauseGram{declaration}, ctx)
-		if err != nil {
-			return nil, false, err
-		}
-		following, err := b.clauses(statement.sGram.clauses, ctx)
-		return append(instructions, following...), false, err
-	}
-	if strings.HasPrefix(statement.sType, "verbs.declarative.") || strings.HasPrefix(statement.sType, "verbs.definitive.") || strings.HasPrefix(statement.sType, "verbs.descriptive.") || strings.HasPrefix(statement.sType, "verbs.associative.") {
-		instructions, err := b.clauses(predicate.clauses, ctx)
-		return instructions, false, err
-	}
+	subject, clauses := statement.sGram.subject, predicate.clauses
+	var following []*clauseGram
 	// The integrating pass owns declarations and application-body effects.
 	// Other subjective effects must not silently disappear from outer IR.
-	if subject := statement.sGram.subject; subject != nil && subject.noun != nil {
+	switch {
+	case subject != nil && subject.noun != nil && subject.noun.isDeclare():
+		clauses = []*clauseGram{{subject: subject, predicate: predicate, clauses: clauses}}
+		subject, following = nil, statement.sGram.clauses
+	case subject == nil || subject.noun == nil || strings.HasPrefix(statement.sType, "verbs.declarative.") || strings.HasPrefix(statement.sType, "verbs.definitive.") || strings.HasPrefix(statement.sType, "verbs.descriptive.") || strings.HasPrefix(statement.sType, "verbs.associative."):
+		subject = nil
+	default:
 		if err := subject.checkReference(subject.phrase != nil); err != nil {
 			return nil, false, err
 		}
-		if len(predicate.clauses) > 0 && predicate.clauses[0].passiveKind() != instructionInvalid {
-			instructions, err := b.passive(subject, predicate.clauses, ctx)
-			if err != nil {
-				return nil, false, err
-			}
-			following, err := b.clauses(statement.sGram.clauses, ctx)
-			return append(instructions, following...), false, err
+		if len(clauses) > 0 && clauses[0].consumesSubject() {
+			following = statement.sGram.clauses
+			break
 		}
-		if predicate.obj != nil || len(predicate.clauses) == 0 {
+		if predicate.obj != nil || len(clauses) == 0 {
 			return nil, false, lerrors.Unsupported.Errorf("unsupported assignment to %q", subject.noun.rawBytes)
 		}
-		first := predicate.clauses[0]
-		if strings.HasSuffix(first.gType, ".passive") && first.verb != nil && first.verb.binding != nil {
-			return nil, false, lerrors.Unsupported.Errorf("passive Function invocation is unsupported by the current operand grammar")
+		first := clauses[0]
+		if err := first.verb.checkCallRole(); err != nil {
+			return nil, false, err
 		}
 		owner, kind, err := b.statementOwner(subject.noun, ctx.owner)
 		if err != nil {
@@ -801,9 +771,14 @@ func (b *instructionBuilder) statement(statement *lStatement, ctx instructionCon
 		if owner == nil || first.verb == nil || first.verb.binding == nil || !first.verb.binding.Record.isFunction() || first.verb.binding.Record.declarationOwner != owner {
 			return nil, false, lerrors.Unsupported.Errorf("unsupported subjective instruction for %s", kind)
 		}
+		subject = nil
 	}
-	instructions, err := b.clauses(predicate.clauses, ctx)
-	return instructions, false, err
+	instructions, err := b.subjectClauses(subject, clauses, ctx)
+	if err != nil || len(following) == 0 {
+		return instructions, false, err
+	}
+	tail, err := b.clauses(following, ctx)
+	return append(instructions, tail...), false, err
 }
 
 // Resolve the body owner once. Bound names and pronouns use their canonical

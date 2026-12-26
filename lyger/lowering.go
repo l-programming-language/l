@@ -148,10 +148,6 @@ func (c *Compilation) instantiateCall(rec *record, args []DefinitionArgument, ac
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
-	return c.instantiateStaticCall(rec, args, active, dynamic)
-}
-
-func (c *Compilation) instantiateStaticCall(rec *record, args []DefinitionArgument, active, dynamic map[*record]bool) (DefinitionInstance, error) {
 	return c.instantiateSourceCall(rec, nil, args, nil, nil, active, dynamic)
 }
 
@@ -289,26 +285,20 @@ func (c *Compilation) instantiateSourceAction(action *clauseGram, inherited []De
 	if err != nil {
 		return DefinitionInstance{}, false, err
 	}
-	var arguments []DefinitionArgument
-	var ledger []DefinitionBinding
-	used := false
-	for _, object := range action.operands() {
-		var argument DefinitionArgument
-		var forwarded bool
-		if namedUsed == nil {
-			argument, forwarded, err = c.staticObjectArgument(object, inherited, active, dynamic)
-		} else {
-			argument, forwarded, err = c.namedObjectArgument(object, named, namedUsed, active, dynamic)
-		}
+	objects := action.operands()
+	var template *DefinitionTemplate
+	if slices.ContainsFunc(objects, func(o *objectGram) bool { return o.directivePhrase() != nil }) {
+		shape, err := c.Semantics.selectedDefinition(selected)
 		if err != nil {
 			return DefinitionInstance{}, false, err
 		}
-		used = used || forwarded
-		if argument.Definition != nil {
-			ledger = append(ledger, argument.Definition.Bindings...)
-		}
-		arguments = append(arguments, argument)
+		template = shape.template
 	}
+	arguments, used, err := c.composeOperands(template, objects, inherited, named, namedUsed, active, dynamic)
+	if err != nil {
+		return DefinitionInstance{}, false, err
+	}
+	ledger := operandBindings(arguments)
 	if !returned {
 		selected = action.verb.binding.Record
 	} else {
@@ -328,7 +318,7 @@ func (c *Compilation) instantiateSourceAction(action *clauseGram, inherited []De
 			arguments = []DefinitionArgument{result}
 		}
 	}
-	instance, err := c.instantiateStaticCall(selected, arguments, active, dynamic)
+	instance, err := c.instantiateSourceCall(selected, nil, arguments, nil, nil, active, dynamic)
 	if err != nil {
 		return DefinitionInstance{}, false, err
 	}
@@ -355,12 +345,10 @@ func (c *Compilation) formalArgument(tok *token, arguments []DefinitionArgument)
 }
 
 func (c *Compilation) staticObjectArgument(object *objectGram, inherited []DefinitionArgument, active, dynamic map[*record]bool) (DefinitionArgument, bool, error) {
-	return c.definitionOperand(object, inherited, active, dynamic, func(child *objectGram) (DefinitionInstance, bool, error) {
-		return c.instantiateStaticObject(child, inherited, active, dynamic)
-	})
+	return c.definitionOperand(object, inherited, nil, nil, active, dynamic, nil)
 }
 
-func (c *Compilation) definitionOperand(object *objectGram, inherited []DefinitionArgument, active, dynamic map[*record]bool, compose func(*objectGram) (DefinitionInstance, bool, error)) (DefinitionArgument, bool, error) {
+func (c *Compilation) definitionOperand(object *objectGram, inherited []DefinitionArgument, named map[string]DefinitionArgument, namedUsed map[string]bool, active, dynamic map[*record]bool, parent *DefinitionTemplate) (DefinitionArgument, bool, error) {
 	if object == nil || object.noun == nil {
 		return DefinitionArgument{}, false, lerrors.InvalidInput.Errorf("source operand has no value")
 	}
@@ -369,7 +357,7 @@ func (c *Compilation) definitionOperand(object *objectGram, inherited []Definiti
 		return DefinitionArgument{}, false, c.operandSource(object.noun).wrapError(err)
 	}
 	if input != object {
-		value, used, err := c.definitionOperand(input, inherited, active, dynamic, compose)
+		value, used, err := c.definitionOperand(input, inherited, named, namedUsed, active, dynamic, parent)
 		if err == nil && value.Kind != "Text" {
 			err = lerrors.TypeMismatch.Errorf("Text construction requires Text, got %s", value.Kind)
 		}
@@ -417,7 +405,16 @@ func (c *Compilation) definitionOperand(object *objectGram, inherited []Definiti
 				return DefinitionArgument{}, false, lerrors.Unsupported.Errorf("local %s is out of scope", rec.ID)
 			}
 			if rec.function != nil || rec.isFunction() || rec.Value != nil && rec.Value.Type == storageLexeme {
-				child, used, err := compose(object)
+				if parent != nil && object.directivePhrase() != nil && (len(parent.branches) > 0 || len(parent.patterns) > 0 || len(parent.scopedLabels) > 0) {
+					defer c.branchScope()()
+				}
+				var child DefinitionInstance
+				var used bool
+				if namedUsed != nil {
+					child, err = c.instantiateNamedObject(object, named, namedUsed, active, dynamic)
+				} else {
+					child, used, err = c.instantiateStaticObject(object, inherited, active, dynamic)
+				}
 				if err == nil && child.result != nil && child.result.callable != nil {
 					selected, selectionErr := c.Semantics.selectedDefinition(rec)
 					if selectionErr != nil {
@@ -428,15 +425,7 @@ func (c *Compilation) definitionOperand(object *objectGram, inherited []Definiti
 						child.result = &value
 					}
 				}
-				arg := DefinitionArgument{Kind: definitionArgDefinition.String(), Definition: &child}
-				if call := child.call; err == nil && call != nil && call.signature != nil && call.outputs == 1 {
-					// Only metadata needs a temporary. Structural operands retain the call.
-					arg.setReferenceType(nil, &call.signature.Outputs[0])
-					if child.result != nil {
-						child.result.setReferenceType(nil, &call.signature.Outputs[0])
-					}
-				}
-				return arg, used, err
+				return child.operand(), used, err
 			}
 		}
 	}
@@ -470,44 +459,62 @@ func (c *Compilation) instantiateStaticObject(object *objectGram, inherited []De
 // source's formal token, member spelling and lexical environment supply the
 // selection; no operation/type helper registry or caller namespace is consulted.
 func (c *Compilation) bindFormalMember(object *objectGram, arguments []DefinitionArgument) (*objectGram, []DefinitionArgument, error) {
-	var owner *token
-	for i, tok := range object.tokens {
-		if tok == object.noun && i > 0 {
-			if _, possessive := possessiveOwner(string(object.tokens[i-1].rawBytes)); possessive {
-				owner = object.tokens[i-1]
-			}
-			break
-		}
-	}
-	if owner == nil {
+	i := slices.Index(object.tokens, object.noun)
+	if i <= 0 {
 		return object, arguments, nil
 	}
-	if argument, found := c.formalArgument(owner, arguments); found {
-		formal := argument.formal
-		name, _ := possessiveOwner(string(formal.token.rawBytes))
-		wanted, _ := checkType([]byte(name))
-		if _, err := argument.renderFor(DefinitionSlot{Type: wanted}); err != nil {
-			return nil, nil, formal.source.source.Span.wrapError(err)
-		}
-		resolved, ready, err := c.resolver().member(semanticOwner{Namespace: argument.Kind}, object.noun, formal.source)
-		if err != nil {
-			return nil, nil, err
-		}
-		if !ready || resolved.Binding == nil {
-			return nil, nil, lerrors.UnresolvedReference.Errorf("%s has no selected member %s", argument.Kind, object.noun.rawBytes)
-		}
-		selected := object.clone()
-		noun := *object.noun
-		noun.binding, noun.mem, noun.tType = resolved.Binding, resolved.Value, resolved.Type
-		selected.noun = &noun
-		return &selected, []DefinitionArgument{argument}, nil
+	owner := object.tokens[i-1]
+	_, possessive := possessiveOwner(string(owner.rawBytes))
+	argument, found := c.formalArgument(owner, arguments)
+	if !possessive || !found {
+		return object, arguments, nil
 	}
-
-	return object, arguments, nil
+	formal := argument.formal
+	name, _ := possessiveOwner(string(formal.token.rawBytes))
+	wanted, _ := checkType([]byte(name))
+	if _, err := argument.renderFor(DefinitionSlot{Type: wanted}); err != nil {
+		return nil, nil, formal.source.source.Span.wrapError(err)
+	}
+	resolved, ready, err := c.resolver().member(semanticOwner{Namespace: argument.Kind}, object.noun, formal.source)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !ready || resolved.Binding == nil {
+		return nil, nil, lerrors.UnresolvedReference.Errorf("%s has no selected member %s", argument.Kind, object.noun.rawBytes)
+	}
+	selected := object.clone()
+	noun := *object.noun
+	noun.binding, noun.mem, noun.tType = resolved.Binding, resolved.Value, resolved.Type
+	selected.noun = &noun
+	return &selected, []DefinitionArgument{argument}, nil
 }
 
 func (h definitionHeader) bindsResult() bool {
 	return h.implicitName != nil && (h.implicitName.Type == "Label" || h.template.hasDeclarationName())
+}
+
+func operandBindings(arguments []DefinitionArgument) (ledger []DefinitionBinding) {
+	for _, argument := range arguments {
+		if argument.Definition != nil {
+			ledger = append(ledger, argument.Definition.Bindings...)
+		}
+	}
+	return ledger
+}
+
+// A pattern owns each Process body. W alone shares its caller's block.
+func (c *Compilation) composeOperands(t *DefinitionTemplate, objects []*objectGram, inherited []DefinitionArgument, named map[string]DefinitionArgument, used map[string]bool, active, dynamic map[*record]bool) ([]DefinitionArgument, bool, error) {
+	var arguments []DefinitionArgument
+	forwarded := false
+	for _, object := range objects {
+		argument, consumed, err := c.definitionOperand(object, inherited, named, used, active, dynamic, t)
+		if err != nil {
+			return nil, false, err
+		}
+		forwarded = forwarded || consumed
+		arguments = append(arguments, argument)
+	}
+	return arguments, forwarded, nil
 }
 
 func (c *Compilation) instantiateStaticConstruction(original *constructionNode, inherited []DefinitionArgument, active, dynamic map[*record]bool) (DefinitionInstance, bool, error) {
@@ -532,27 +539,15 @@ func (c *Compilation) instantiateStaticConstruction(original *constructionNode, 
 	}
 	var inputs []DefinitionArgument
 	template := header.template
-	if template != nil && (len(template.patterns) > 0 || len(template.scopedLabels) > 0) {
-		defer c.branchScope()()
-	}
 	if node.Name == "" && (header.bindsResult() || template == nil && len(wrappers) > 0) {
 		node.Name = c.definitionLabel("")
 	}
-	arguments := inherited
-	forwarded := len(node.Arguments) == 0
-	if template != nil && len(template.Slots) == 0 && len(node.Arguments) == 0 {
-		arguments, forwarded = nil, false
+	arguments, forwarded, err := c.composeOperands(template, node.Arguments, inherited, nil, nil, active, dynamic)
+	if err != nil {
+		return DefinitionInstance{}, false, err
 	}
-	if len(node.Arguments) > 0 {
-		arguments = nil
-		for _, parameter := range node.Arguments {
-			argument, used, err := c.staticObjectArgument(parameter, inherited, active, dynamic)
-			if err != nil {
-				return DefinitionInstance{}, false, err
-			}
-			forwarded = forwarded || used
-			arguments = append(arguments, argument)
-		}
+	if len(node.Arguments) == 0 && node.Source.directivePhrase() == nil && (template == nil || len(template.Slots) != 0) {
+		arguments, forwarded = inherited, true
 	}
 	if node.Source.directivePhrase() != nil {
 		// A Process scopes L bindings but W emits in the surrounding native block.
@@ -568,11 +563,7 @@ func (c *Compilation) instantiateStaticConstruction(original *constructionNode, 
 		if err != nil {
 			return DefinitionInstance{}, false, err
 		}
-		if len(node.Arguments) == 0 {
-			arguments, forwarded = nil, used
-		} else {
-			forwarded = forwarded || used
-		}
+		forwarded = forwarded || used
 		arguments = append(arguments, DefinitionArgument{Kind: definitionArgDefinition.String(), Definition: &body})
 	}
 	if template != nil && template.IsFunction() {
@@ -583,12 +574,7 @@ func (c *Compilation) instantiateStaticConstruction(original *constructionNode, 
 		instance, err := c.instantiateFunctionConstructor(&node, arguments[0], false, active)
 		return instance, forwarded, err
 	}
-	var ledger []DefinitionBinding
-	for _, argument := range arguments {
-		if argument.Definition != nil {
-			ledger = append(ledger, argument.Definition.Bindings...)
-		}
-	}
+	ledger := operandBindings(arguments)
 	var bindings map[string]DefinitionArgument
 	var used map[string]bool
 	if template != nil {

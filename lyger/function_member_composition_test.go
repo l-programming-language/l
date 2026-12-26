@@ -182,10 +182,53 @@ func TestCheckedFunctionTarget(t *testing.T) {
 	for _, label := range []string{"<@Label|Type@>", "job @ <@Label|Type@>"} {
 		reject(label, holder(label)+fixed("job")+exerciseHeader+"Hold `job` and Task.\n"+body)
 	}
+	const seed = "Supply as \"Seed\".\n"
+	option := strings.Replace(exerciseHeader, "No Inputs", "Inputs of \"value\" as `Option<fn()->f64>`", 1)
 	for _, key := range []string{"Some(job)", "job", "job @ Some(_)"} {
 		pattern := strings.Replace(processPatternSource, "Some(<@Payload|Label@>)", key, 1)
-		reject(key, fixed("job")+pattern+"\n"+strings.Replace(exerciseHeader, "No Inputs", "Inputs of \"value\" as `Option<fn()->f64>`", 1)+
+		reject(key, fixed("job")+pattern+"\n"+option+
 			"Dispatch Value, a New Payloadcase using a New Process for Returning a New Relayer, and a New Vacancy using a New Process for Returning 9.\n")
+	}
+	const choice = "E{|Statement: ~Some(job)~|}"
+	const match = "BOG^GI{|Key: ~<@Value@>~|}^(" + choice + "*<@Hit@>*E{|Statement: ~None~|}*<@Miss@>)"
+	detached := strings.Replace(match, choice, "<@Choice@>", 1)
+	const loopMatch = "BOP^X{|Iterable: ~<@Value@>~, Key: ~item~, RangeArity: ~1~|}^W^BOG^GI{|Key: ~item~|}^(" + choice + "*<@Hit@>*E{|Statement: ~None~|}*<@Miss@>)"
+	for _, guard := range []string{
+		match, strings.Replace(match, "^(E", "^(GE^E", 1), strings.Replace(match, "^(E", "^(GE{|Key: ~Evaluate~|}^E", 1),
+		detached, strings.Replace(detached, "None", "/*(*/None", 1), `["` + detached + `"]`, loopMatch,
+		strings.Replace(match, choice, "GE^<@Choice@>", 1),
+		strings.Replace(match, choice, "GE{|Key: ~Evaluate~|}^<@Choice@>", 1),
+		"BOP^X^(OG{|Key: ~Some(job)~, Value: ~<@Value@>~|}*<@Hit@>)",
+		"BOP^X^(DOG{|Key: ~Some(job)~|}^E{|Statement: ~<@Value@>~|}*<@Hit@>)",
+	} {
+		hasMiss := strings.Contains(guard, "<@Miss@>")
+		source := "Define \"Dispatch|-es|-ed|-ing|-er\" to `<DEF>" + guard + "<DEF>`.\n" + option + seed + "Dispatch Value and a New Process for Returning a New Relayer"
+		if strings.Contains(guard, "<@Choice@>") {
+			source = "Define \"Choice|-s|-like|-ing\" as `<DEF>" + choice + "<DEF>`.\n" + strings.Replace(source, "Dispatch Value and", "Dispatch Value, a New Choice, and", 1)
+		}
+		if hasMiss {
+			source += " and a New Process for Returning 9"
+		}
+		source += ".\nReturn 9.\n"
+		if guard == loopMatch {
+			source = strings.Replace(source, "Option<fn()->f64>", "Vec<Option<fn()->f64>>", 1)
+		}
+		for _, key := range []string{"job", "(r#job)"} {
+			reject(guard, job+fixed(key)+source)
+		}
+		if guard == loopMatch {
+			example := job + fixed("self::job") + source
+			if _, err := compileDefinitionSource(t, strings.TrimSuffix(example, "Return 9.\n"), "partial.l").ComposeDefinition("Exercise"); err == nil || !strings.Contains(err.Error(), "does not return") {
+				t.Errorf("empty iteration: %v", err)
+			}
+			testNativeDefinitionLibrary(t, compileDefinitionSource(t, example, "loop.l"), "Exercise", "target", `#[path="src/target.rs"]mod generated;fn main(){assert_eq!(generated::exercise(vec![Some(||7.0)]),17.0);assert_eq!(generated::exercise(vec![]),9.0);}`)
+			continue
+		}
+		testNativeDefinitionLibrary(t, compileDefinitionSource(t, job+fixed("self::job")+source, "match.l"), "Exercise", "target", `#[path="src/target.rs"]mod generated;fn main(){assert_eq!(generated::exercise(Some(||7.0)),17.0);assert_eq!(generated::exercise(None),9.0);}`)
+		if hasMiss {
+			sibling := strings.Replace(source, "a New Relayer and a New Process for Returning 9", "9 and a New Process for Returning a New Relayer", 1)
+			testNativeDefinitionLibrary(t, compileDefinitionSource(t, job+fixed("job")+sibling, "sibling.l"), "Exercise", "target", `#[path="src/target.rs"]mod generated;fn main(){assert_eq!(generated::exercise(Some(||7.0)),9.0);assert_eq!(generated::exercise(None),17.0);}`)
+		}
 	}
 	const pair = "X{|Iterable: ~<@Rows@>~, Key: ~job~, Index: ~i~, RangeArity: ~2~|}"
 	traverse := func(loop string) string {
@@ -200,8 +243,15 @@ func TestCheckedFunctionTarget(t *testing.T) {
 		testNativeDefinitionLibrary(t, compileDefinitionSource(t, source, "loop.l"), "Exercise", "target", `#[path="src/target.rs"]mod generated;fn main(){assert_eq!(generated::exercise(vec![(0,||7.0)]),17.0);}`)
 	}
 	const main = `#[path="src/target.rs"]mod generated;fn main(){assert_eq!(generated::exercise(),17.0);}`
+	for _, name := range []string{"drop", "r#drop", "(r#drop)"} {
+		for _, nested := range []string{"", "a New Holder of "} {
+			t.Run(name+nested, func(t *testing.T) {
+				source := declarations + fixed(name+"~, Inputs: ~&[0_u8]&") + exerciseHeader + "Create \"Drop\" as " + nested + "a New Relayer.\nReturn 17.\n"
+				testNativeDefinitionLibrary(t, compileDefinitionSource(t, source, "initializer.l"), "Exercise", "target", main)
+			})
+		}
+	}
 	for _, program := range []string{
-		fixed("drop~, Inputs: ~&[0_u8]&") + exerciseHeader + "Create \"Drop\" as a New Relayer.\nReturn 17.\n",
 		declarations + job + fixed("job") + strings.Replace(apply, "Job", "job", 1) + "Return 7.\n" + exerciseHeader + "Supply as \"Seed\".\nReturn a New Relayer.\n",
 		declarations + job + fixed("self::job") + invoke + exerciseHeader + "Supply as \"Seed\".\n" + call,
 		declarations + fixed("drop~, Inputs: ~&[0_u8]&") + exerciseHeader + "If false, Create \"Drop\" as a New Holder of Task, else Relay.\nReturn 17.\n",
