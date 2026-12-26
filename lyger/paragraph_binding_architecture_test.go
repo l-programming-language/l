@@ -205,10 +205,7 @@ func TestParagraphBindingNativeTypeMembersUseLexicalScope(t *testing.T) {
 				scopeName, indent = "local", "    "
 			}
 			t.Run(scopeName+"_"+tc.name, func(t *testing.T) {
-				compilation := paragraphPublicationSource(t, indent+tc.declaration+"\n"+tc.use+"\n")
-				if compilation.Error != nil {
-					t.Fatal(compilation.Error)
-				}
+				compilation := checkedPublication(t, indent+tc.declaration+"\n"+tc.use+"\n")
 				member := paragraphBindingDeclarations(t, compilation, tc.member, 1)[0].record
 				if member.ID != "App."+tc.member || member.storageScope == nil || member.storageScope.records[member.ID] != member {
 					t.Fatal("native type member lost its qualified identity or owning lexical scope")
@@ -240,10 +237,7 @@ func TestParagraphBindingNativeTypeForwardMemberShadowsOuter(t *testing.T) {
 	const source = "Define App's \"Label\" as 1.\n\n" +
 		"    \"scopeMarker\" is 0.\nShow App's Label.\nDefine App's \"Label\" as 2.\nShow App's Label.\n\n" +
 		"Show App's Label.\n"
-	compilation := paragraphPublicationSource(t, source)
-	if compilation.Error != nil {
-		t.Fatal(compilation.Error)
-	}
+	compilation := checkedPublication(t, source)
 	declarations := paragraphBindingDeclarations(t, compilation, "Label", 2)
 	outer, local := declarations[0].record, declarations[1].record
 	if outer == local || outer.ID != "App.Label" || local.ID != outer.ID || outer.storageScope == local.storageScope {

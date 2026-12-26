@@ -16,6 +16,7 @@ func compileFunctionPlan(t *testing.T, source string) (*orchestrationPlan, error
 }
 
 var identityFunction = functionSource("Echo|-es|-ed|-ing|-er", "\"Value\" as Text", "Text", "Return Value.")
+var selectFunction = identityFunction + functionSource("Select|-s|-ed|-ing|-or", "", "Echo", "Return Echo.")
 var pairFunction = functionSource("Pair|-s|-ed|-ing|-er", "\"First\" as Text and \"Second\" as Number", "Text and Number", "Return First and Second.")
 
 func TestOrdinaryFunctionSourceCases(t *testing.T) {
@@ -40,7 +41,11 @@ func TestOrdinaryFunctionSourceCases(t *testing.T) {
 		{"nested call", identityFunction + functionSource("Wrap|-s|-ped|-ping|-per", "\"Message\" as Text", "Text", "Echo Message as \"Nested\".\nReturn Nested.") + "Wrap `hello` as \"Result\".\nShow Result.\n", ""},
 		{"function argument", identityFunction + functionSource("Apply|--ies|--ied|-ing|--ier", "\"Replay|-s|-ed|-ing|-er\" as Echo and \"Message\" as Text", "Text", "Replay Message as \"Nested\".\nReturn Nested.") + "Apply Echo and `hello` as \"Result\".\nShow Result.\n", ""},
 		{"Function signature alias", identityFunction + "Use Echo as \"Reflect|-s|-ed|-ing|-or\".\n\n" + functionSource("Apply|--ies|--ied|-ing|--ier", "\"Replay|-s|-ed|-ing|-er\" as Reflect and \"Message\" as Text", "Text", "Replay Message as \"Nested\".\nReturn Nested.") + "Apply Echo and `hello` as \"Result\".\nShow Result.\n", ""},
-		{"function result", identityFunction + functionSource("Select|-s|-ed|-ing|-or", "", "Echo", "Return Echo.") + "Select as \"Choose|-s|--en|--ing|-r\".\nChoose `hello` as \"Result\".\nShow Result.\n", ""},
+		{"function result", selectFunction + "Select as \"Choose|-s|--en|--ing|-r\".\nChoose `hello` as \"Result\".\nShow Result.\n", ""},
+		{"coordinated output required", selectFunction + "Select as \"Fetch|-es|-ed|-ing|-er\" and then Fetch `hello`.\n", "result names"},
+		{"premature result", selectFunction + "Fetch `hello` as \"Result\" and then Select as \"Fetch|-es|-ed|-ing|-er\".\n", "unresolved"},
+		{"coordinated no outputs", functionSource("Greet|-s|-ed|-ing|-er", "\"Value\" as Text", "", "Print Value.") + functionSource("Select|-s|-ed|-ing|-or", "", "Greet", "Return Greet.") + "Select as \"Fetch|-es|-ed|-ing|-er\" and then Fetch `hello`.\n", ""},
+		{"later coordinated result", selectFunction + "Define \"Count\" as 1 and then Select as \"Fetch|-es|-ed|-ing|-er\" and then Fetch `hello` as \"Reply\".\n", ""},
 		{"recursive activation", functionSource("Repeat|-s|-ed|-ing|-er", "\"Ready\" as Truth and \"Message\" as Text", "Text", "If Ready, Return Message.\nRepeat true and Message as \"Nested\".\nReturn Nested.") + "Repeat false and `hello` as \"Result\".\nShow Result.\n", ""},
 		{"conditional missing return", strings.Replace(identityFunction, "Return Value.", "If true, Return Value.", 1), "does not return"},
 		{"conditional returns", strings.Replace(identityFunction, "Return Value.", "If true, Return Value, else Return `other`.", 1) + "Echo `hello` as \"Result\".\n", ""},
@@ -140,12 +145,12 @@ fn main() {
 }
 
 func TestNaturalStatementSequence(t *testing.T) {
-	for _, action := range []string{"Opening and then Closing", "Marking 1 and then Marking 2"} {
+	for _, action := range []string{"Opening and then Closing", "Marking 1 and then Marking 2", "Recording 1 and 2", "Processing a New Process for Recording 1 and 2"} {
 		t.Run(action, func(t *testing.T) {
 			source := "Define \"Mark|-s|-ed|-ing|-er\" to `<DEF>KY{|Key: ~crate::mark~, Inputs: ~&[<@Value@>]&~|}<DEF>`.\n\n" +
 				"    Publicly create \"Open|-s|-ed|-ing|-er\" as a Generic `open` Function with No Inputs and No Outputs.\nMark 1.\n\n" +
 				"    Publicly create \"Close|-s|-d|--ing|--er\" as a Generic `close` Function with No Inputs and No Outputs.\nMark 2.\n\n" +
-				"Create \"Perform|-s|-ed|-ing|-er\" for " + action + ".\n\n" +
+				"Create \"Record|-s|-ed|-ing|-er\" for Marking any Number.\nCreate \"Perform|-s|-ed|-ing|-er\" for " + action + ".\n\n" +
 				"    Publicly create \"Exercise|-s|-d|--ing|--er\" as a Generic `exercise` Function with No Inputs and No Outputs.\nPerform.\n"
 			testNativeDefinitionLibrary(t, compileDefinitionSource(t, source, "sequence.l"), "Exercise", "ordered", `
 static EVENTS: std::sync::Mutex<Vec<u8>> = std::sync::Mutex::new(Vec::new());
@@ -258,11 +263,22 @@ func TestNaturalForwardedReturn(t *testing.T) {
 
 func TestActorBindings(t *testing.T) {
 	const replay = "\"Replay|-s|-ed|-ing|-er\" as Echo and \"Message\" as Text"
-	source := identityFunction + functionSource("Apply|--ies|--ied|-ing|--ier", replay, "Text", "Define \"Stored\" as Replay.\nDefine \"Repeat|-s|-ed|-ing|-er\" as Stored.\nUse Repeat as \"Reflect|-s|-ed|-ing|-or\".\nReplay Message as \"Reply\".\nReturn a New Reflector of a New Replayer of Reply.") +
-		functionSource("Select|-s|-ed|-ing|-or", "", "Echo", "Return Echo.") +
-		functionSource("Exercise|-s|-d|--ing|-r", "\"Message\" as Text", "Text", "Select as \"Fetch|-es|-ed|-ing|-er\".\nUse Fetch as \"Relay|-s|-ed|-ing|-er\".\nRelay Message as \"Nested\".\nReturn a New Applier of Echo and a New Fetcher of Nested.")
-	testNativeDefinitionLibrary(t, compileDefinitionSource(t, source, "callback.l"), "Exercise", "callback", `#[path="src/callback.rs"] mod generated;
+	source := selectFunction + functionSource("Apply|--ies|--ied|-ing|--ier", replay, "Text", "Define \"Stored\" as Replay.\nDefine \"Repeat|-s|-ed|-ing|-er\" as Stored.\nUse Repeat as \"Reflect|-s|-ed|-ing|-or\".\nReplay Message as \"Reply\".\nReturn a New Reflector of a New Replayer of Reply.") +
+		functionSource("Join|-s|-ed|-ing|-er", "\"Left\" as Text and \"Right\" as Text", "Text", "Return Left.")
+	for _, body := range []string{
+		"Select as \"Fetch|-es|-ed|-ing|-er\".\nUse Fetch as \"Relay|-s|-ed|-ing|-er\".\nRelay Message as \"Nested\".\nReturn a New Applier of Echo and a New Fetcher of Nested.",
+		"Select as \"Fetch|-es|-ed|-ing|-er\" and then Fetch Message as \"Nested\" and then Return Nested.",
+		"Select as \"Fetch|-es|-ed|-ing|-er\" and then Return a New Applier of Fetch and Message.",
+		"Select as \"Fetch|-es|-ed|-ing|-er\" and then Return a New Applier of Echo and a New Fetcher of Message.",
+		"Select as \"Fetch|-es|-ed|-ing|-er\" and then Return a New Joiner of a New Fetcher of Message and Message.",
+		"If true, Select as \"Fetch|-es|-ed|-ing|-\" and then Return a New Fetch of Message.\nReturn `wrong`.",
+	} {
+		t.Run(body, func(t *testing.T) {
+			program := source + functionSource("Exercise|-s|-d|--ing|-r", "\"Message\" as Text", "Text", body)
+			testNativeDefinitionLibrary(t, compileDefinitionSource(t, program, "callback.l"), "Exercise", "callback", `#[path="src/callback.rs"] mod generated;
 fn main(){let input=String::from("ok");assert_eq!(generated::exercise(&input).as_ptr(),input.as_ptr());}`)
+		})
+	}
 }
 
 func TestCopiedActor(t *testing.T) {

@@ -316,26 +316,34 @@ func (r semanticResolver) bindStatementMembers(statement *lStatement) (bool, err
 	return ready, nil
 }
 
-// A later reference to a plain declaration in the same statement can be parsed
-// as a noun before atomic registration. No value or semantic record is guessed:
-// publication resolves this source edge before the statement leaves registration.
+// Expose only the earlier label's grammar. Registration must supply the
+// actual result record and signature before a later clause can use it.
 func (r semanticResolver) bindEarlierStatementDeclaration(statement *lStatement, index int, tok *token) bool {
-	if r.scopes == nil {
+	if r.scopes == nil || tok.numericLiteral {
 		return false
 	}
 	query := newBindingQuery(tok.rawBytes)
 	for _, candidate := range statement.tokens[:index] {
 		declaration := r.scopes.declarations[candidate]
-		if declaration == nil || declaration.Record != nil || declaration.Owner != nil ||
-			(!declaration.provisional && declaration.Scope != tok.scope) ||
-			declaration.SubjectID != query.word || strings.Contains(string(candidate.rawBytes), "|") {
+		if declaration == nil || declaration.Record != nil || declaration.Owner != nil || declaration.Scope != tok.scope {
 			continue
 		}
-		word := newLexeme("noun")
-		word.Root = query.word
+		word := newLexeme("verb")
+		if declaration.result && word.declareFamily(string(candidate.rawBytes)) == nil {
+			rec := &record{ID: word.Root, Value: initEntry("Function", storageApplicative), word: word}
+			binding, ok := rec.binding(query)
+			if !ok {
+				continue
+			}
+			tok.mem, tok.binding, tok.tType = rec.Value, binding, binding.lexicalType()
+		} else if declaration.SubjectID == query.word && (declaration.result || !strings.Contains(string(candidate.rawBytes), "|")) {
+			word.POS, word.Root = "noun", query.word
+			tok.mem, tok.tType = &entry{Type: storageLexeme, Lexeme: word}, "nouns.generic.root"
+		} else {
+			continue
+		}
 		tok.pendingDeclaration = candidate
-		tok.mem = &entry{Type: storageLexeme, Lexeme: word}
-		tok.tType, tok.defined = "nouns.generic.root", true
+		tok.defined = true
 		return true
 	}
 	return false

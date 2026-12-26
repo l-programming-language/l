@@ -74,6 +74,13 @@ type sourceParagraphKey struct {
 	Number     int
 }
 
+func (s *lexicalScope) candidates(raw []byte) map[string]*record {
+	if s.bindings != nil {
+		return s.bindings.words[newBindingQuery(raw).word]
+	}
+	return s.records
+}
+
 func (s *lexicalScope) lookupLocal(raw []byte, expected ...partOfSpeech) (*tokenBinding, lookupState, error) {
 	// An unresolved local reserves every declared surface form before retries.
 	// This is inheritance, not activation: program/dictionary unit roots
@@ -85,11 +92,7 @@ func (s *lexicalScope) lookupLocal(raw []byte, expected ...partOfSpeech) (*token
 			}
 		}
 	}
-	records := s.records
-	if s.bindings != nil {
-		records = s.bindings.words[newBindingQuery(raw).word]
-	}
-	binding, err := resolveTokenBinding(raw, records, expected...)
+	binding, err := resolveTokenBinding(raw, s.candidates(raw), expected...)
 	if err != nil || binding == nil {
 		return nil, lookupAbsent, err
 	}

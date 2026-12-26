@@ -20,7 +20,7 @@ See [registration](../../lyger/registration.go), [Function binding](../../lyger/
 
 ## Source actions
 
-Print uses Process and private Log. Start and Execute remain declared but require unavailable lifecycle effects. Actions check argument count and nominal type. A one-argument action expands its whole body for each coordinated operand in order. Explicit and implicit forwarding evaluate each supplied operand once, in order, when the action runs. Two separate calls still run twice. References retain their definition-site bindings and diagnostics identify the call. Cyclic expansion rejects. See [Function calls](applicational-types.md#functions-properties-and-operations).
+Print uses Process and private Log. Start and Execute remain declared but require unavailable lifecycle effects. Actions check argument count and nominal type. In a Function or a source action, a unary action runs once per coordinated operand in source order. A multi-input action receives its arguments together. Unsupported qualifiers reject before expansion. Explicit and implicit forwarding evaluate each supplied operand once, in order, when the action runs. Two separate calls still run twice. References retain their definition-site bindings and diagnostics identify the call. Cyclic expansion rejects. See [Function calls](applicational-types.md#functions-properties-and-operations).
 
 ## Inflection declarations
 
@@ -88,7 +88,7 @@ Native Thing slots accept Text, Number, Truth and Null without converting them t
 
 Templates with slots require fixed glyph and field names. Grouping preserves slot checks, identity and dependencies. Local results cannot shadow inputs or earlier results, even with explicit native labels. A call stored in a compiler temporary still needs a [result consumer](applicational-types.md#functions-properties-and-operations).
 
-A dynamic call requires a typed L Function binding with a complete verb family. Its KY template has exactly two slots, Callable in `Key` followed by terminal Atoms in `Inputs`, even through inherited headers. Supply one atom per input or an empty list for zero inputs. Fixed host calls remain valid. Text and Type slots cannot select callees. Raw Rust function pointers can be stored, forwarded or returned to Rust, but cannot authorize calls in L. See the [native example](../guide/native-definitions.md#apply-a-selected-native-function).
+A dynamic call requires a typed L Function binding with a complete verb family. Its KY template has exactly two slots, Callable in `Key` followed by terminal Atoms in `Inputs`, even through inherited headers. Supply one atom per input or an empty list for zero inputs. A fixed host call may use a bare name if no visible binding can capture it. Qualify the path (for example, `self::job`) to distinguish it from a local pointer. Use checked Label slots for Process pattern bindings. Text and Type slots cannot select callees. Raw Rust function pointers can be stored, forwarded or returned to Rust, but cannot authorize calls in L. See the [native example](../guide/native-definitions.md#apply-a-selected-native-function).
 
 Definition arguments use a finite binary64 encoder.
 It emits the shortest round-trip decimal with an explicit `_f64` suffix,

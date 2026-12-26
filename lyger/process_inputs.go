@@ -47,47 +47,21 @@ func isProcessDefinitionTemplate(template *DefinitionTemplate) bool {
 }
 
 func (c *Compilation) prepareProcessInputs(stmt *lStatement, prepared *statementRegistration) error {
-	seen := make(map[*objectGram]bool)
-	var object func(*objectGram) error
-	phrase := func(p *phraseGram) error {
-		for ; p != nil; p = p.phrase {
-			for _, child := range p.orderedObjects() {
-				if err := object(child); err != nil {
-					return err
-				}
-			}
-		}
-		return nil
-	}
-	object = func(o *objectGram) error {
-		if o == nil || seen[o] {
-			return nil
-		}
-		seen[o] = true
-		if o.directivePhrase() != nil {
-			process, err := c.processTemplate(o)
+	return stmt.sGram.walkRegistration(func(site registrationSite, _ []*token, _ bool) error {
+		for _, object := range site.directives {
+			process, err := c.processTemplate(object)
 			if err != nil {
 				return err
 			}
 			if process {
-				if err := c.bindProcessInputs(stmt, o, prepared); err != nil {
+				if err := c.bindProcessInputs(stmt, object, prepared); err != nil {
 					return err
 				}
 			}
 		}
-		return phrase(o.phrase)
-	}
-	return stmt.sGram.walkRegistration(func(site registrationSite, _ []*token, _ bool) error {
-		if site.subject != nil {
-			if err := phrase(site.subject.phrase); err != nil {
-				return err
-			}
-		}
-		if err := object(site.valueObject()); err != nil {
-			return err
-		}
 		if site.subject != nil && site.subject.noun != nil {
 			if binding := prepared.processBindings[site.subject.noun]; binding != nil && binding.Record == nil {
+				site.label = site.subject.noun
 				if handled, err := c.prepareDefinitionBindingSite(stmt, site, prepared); err != nil {
 					return err
 				} else if handled {
@@ -96,14 +70,6 @@ func (c *Compilation) prepareProcessInputs(stmt *lStatement, prepared *statement
 					binding.Scope.storeBinding(binding.Record.ID, binding.Record)
 				}
 			}
-		}
-		if site.clause != nil {
-			for _, o := range site.clause.orderedObjects() {
-				if err := object(o); err != nil {
-					return err
-				}
-			}
-			return phrase(site.clause.phrase)
 		}
 		return nil
 	})
@@ -178,12 +144,9 @@ func (c *Compilation) bindProcessInputs(stmt *lStatement, object *objectGram, pr
 // Only tokens are borrowed during preparation. Reservations and records remain
 // in fresh Process scopes until the whole statement passes publication checks.
 func (prepared *statementRegistration) processToken(c *Compilation, tok *token, scope *lexicalScope) (*scopeDeclaration, error) {
-	if prepared.processTokens == nil {
-		prepared.processTokens = make(map[*token]token)
+	prepared.borrow(tok)
+	if prepared.processBindings == nil {
 		prepared.processBindings = make(map[*token]*scopeDeclaration)
-	}
-	if _, saved := prepared.processTokens[tok]; !saved {
-		prepared.processTokens[tok] = *tok
 	}
 	tok.scope = scope
 	if !tok.isDeclare() {
@@ -218,15 +181,12 @@ func moveProcessReservation(reservation *scopeDeclaration, scope *lexicalScope) 
 }
 
 func (c *Compilation) processInputArguments(object *objectGram) []DefinitionArgument {
-	if object == nil || object.directivePhrase() == nil {
+	signature := object.signaturePhrase()
+	if signature == nil {
 		return nil
 	}
 	var inputs []DefinitionArgument
-	var subjects []*subjectGram
-	if signature := object.signaturePhrase(); signature != nil {
-		subjects = signature.subjects
-	}
-	for _, input := range subjects {
+	for _, input := range signature.subjects {
 		rec := c.Semantics.Subjects[input.noun]
 		if rec == nil || rec.storageScope.kind != lexicalProcess {
 			continue

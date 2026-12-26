@@ -70,10 +70,7 @@ func TestSameSpellingActiveSource(t *testing.T) {
 	for _, active := range []string{"-", "-s"} {
 		for _, prefix := range []string{"", "Catalog's "} {
 			source := "Create \"Catalog\" as a Dictionary.\nCreate " + prefix + fmt.Sprintf("%q", "Fold|"+active+"|-ed|-ing|-er") + " for Printing any Text.\nCreate \"Worker\" as a New Basic App.\nWorker " + prefix + processLexFix("Fold", active, "postfix") + " `payload`.\n"
-			c := paragraphPublicationSource(t, source)
-			if c.Error != nil {
-				t.Fatalf("%s: %v", source, c.Error)
-			}
+			c := checkedPublication(t, source)
 			last := c.Statements[len(c.Statements)-1]
 			verb := last.sGram.predicate.clauses[0].verb
 			if verb.binding == nil || verb.binding.Form != "active" || verb.binding.Record != c.Memory[strings.ReplaceAll(prefix, "'s ", ".")+"Fold"] {
@@ -427,10 +424,7 @@ func TestConstructionRequiresNominalRole(t *testing.T) {
 		"Function type": identityFunction + runtimeFunctionReadSource,
 	} {
 		t.Run(name, func(t *testing.T) {
-			c := paragraphPublicationSource(t, source)
-			if c.Error != nil {
-				t.Fatal(c.Error)
-			}
+			c := checkedPublication(t, source)
 			if name == "Function type" {
 				return
 			}
@@ -466,10 +460,7 @@ func TestSourceActionConstructorRequiresNominalRole(t *testing.T) {
 }
 
 func TestConstructedActorValueRegistersNoun(t *testing.T) {
-	c := paragraphPublicationSource(t, "Define \"Fold|-s|-ed|-ing|-er\" to `<DEF>KY{|Key: ~std::convert::identity~, Inputs: ~&[<@Value@>]&~|}<DEF>`.\nDefine \"Parcel|-s|-led|-ling\" as a New Folder of any Thing.\n")
-	if c.Error != nil {
-		t.Fatal(c.Error)
-	}
+	c := checkedPublication(t, "Define \"Fold|-s|-ed|-ing|-er\" to `<DEF>KY{|Key: ~std::convert::identity~, Inputs: ~&[<@Value@>]&~|}<DEF>`.\nDefine \"Parcel|-s|-led|-ling\" as a New Folder of any Thing.\n")
 	record := c.Memory["Parcel"]
 	if record == nil || record.bindingWord().POS != "noun" {
 		t.Fatal("constructed actor value inherited its operation's verb role")
@@ -552,14 +543,9 @@ func TestSameSpellingNativeFunctionRequiresDeclaredPassive(t *testing.T) {
 func TestConstructorRoleActorAliasAndDescriptor(t *testing.T) {
 	const words = "Define \"Fold|-s|-ed|-ing|-er\" to `<DEF>KY{|Key: ~std::convert::identity~, Inputs: ~&[<@Value@>]&~|}<DEF>`.\nCreate \"Catalog\" as a Dictionary.\nUse Folder as Catalog's \"Parcel|-s|-led|-ling\".\nUse Catalog's Parcel as \"Copy|--ies|--ied|-ing\".\nUse Fold as \"Relay|-s|-ed|-ing|-er\".\nUse Folded as \"Spare|-s|-d|--ing|-r\".\n" +
 		"Define \"Tracked\" as a New Adjective describing any Folder.\nIt describes any Folder as `<DEF><@Folder@><DEF>`.\n"
-	c := paragraphPublicationSource(t, words+"Create \"Selection|-s|----ive|----ing\" as a New Copy of 7.\nCreate \"Wrap|-s|-ped|-ping|-per\" as a New Tracked Relay of 7.\nCreate \"Forward|-s|-ed|-ing|-er\" as a New Tracked Spare of 7.\n")
-	if c.Error != nil {
-		t.Fatal(c.Error)
-	}
+	c := checkedPublication(t, words+"Create \"Selection|-s|----ive|----ing\" as a New Copy of 7.\nCreate \"Wrap|-s|-ped|-ping|-per\" as a New Tracked Relay of 7.\nCreate \"Forward|-s|-ed|-ing|-er\" as a New Tracked Spare of 7.\n")
 	aliasedTarget := strings.ReplaceAll(strings.ReplaceAll(words, "any Folder", "any Copy"), "<@Folder@>", "<@Copy@>")
-	if throughAlias := paragraphPublicationSource(t, aliasedTarget+"Create \"Wrap|-s|-ped|-ping|-per\" as a New Tracked Relay of 7.\n"); throughAlias.Error != nil {
-		t.Fatal(throughAlias.Error)
-	}
+	checkedPublication(t, aliasedTarget+"Create \"Wrap|-s|-ped|-ping|-per\" as a New Tracked Relay of 7.\n")
 	for _, name := range []string{"Catalog.Parcel", "Copy"} {
 		alias := c.Memory[name]
 		if alias == nil || alias.bindingWord().POS != "noun" || alias.bindingWord().validateFamily() != nil {

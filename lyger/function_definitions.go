@@ -26,10 +26,7 @@ func (c *Compilation) prepareDefinitionBindingSite(statement *lStatement, site r
 	if site.parameter || site.isDescriptor() {
 		return false, nil
 	}
-	target, err := site.target()
-	if err != nil {
-		return false, err
-	}
+	target := site.label
 	if target == nil || target.scope == nil || target.scope.kind != lexicalProcess && (target.scope.function == nil || !target.scope.function.Native || target.scope.function.Header == statement) {
 		return false, nil
 	}
@@ -152,7 +149,13 @@ func (c *Compilation) callable(binding *record, active, dynamic map[*record]bool
 			return local.selected(binding), nil, nil
 		}
 		if fn := rec.function; fn != nil {
-			arg := definitionReferenceArgument(fn.reference)
+			name := fn.Constructor.Name
+			// A Process can be passed to a pattern before that pattern
+			// introduces its locals. Pin selected module items to their owner.
+			if c.definitionReturn.inProcess || c.definitionUnicode || !c.fixedCall(name, nil) {
+				name = "self::" + name
+			}
+			arg := definitionReferenceArgument(name)
 			arg.callable = &callableReference{binding: binding, signature: fn.Constructor.signature, inputs: len(fn.Constructor.Inputs), outputs: len(fn.Constructor.Outputs)}
 			if !active[fn.Record] {
 				decl, err := c.functionDefinition(fn, active, dynamic)
@@ -204,12 +207,14 @@ func (c *Compilation) transparentReference(object *objectGram) (*record, error) 
 	return object.noun.binding.Record, nil
 }
 
-func (c *Compilation) functionDefinition(function *sourceFunction, active, dynamic map[*record]bool) (result DefinitionInstance, resultErr error) {
-	defer func() {
-		if resultErr == nil && c.contractRecorder != nil {
-			c.contractRecorder.recordLowering(function.Record, result, nil)
-		}
-	}()
+func (c *Compilation) functionDefinition(function *sourceFunction, active, dynamic map[*record]bool) (DefinitionInstance, error) {
+	defer c.withDefinitionReturn(sourceReturnContext{function: function})()
+	defer c.definitionScope()()
+	for _, input := range function.Constructor.Inputs {
+		c.definitionUsed[strings.TrimPrefix(input.Key, "r#")] = true
+	}
+	active[function.Record] = true
+	defer delete(active, function.Record)
 	body, err := c.functionBody(function, active, dynamic)
 	if err != nil {
 		return DefinitionInstance{}, err
@@ -229,6 +234,9 @@ func (c *Compilation) functionDefinition(function *sourceFunction, active, dynam
 	declaration.Dependencies = append(declaration.Dependencies, owned...)
 	declaration.Bindings = append(declaration.Bindings, body.Bindings...)
 	declaration.definition, declaration.Symbol, declaration.Span = function.Record, function.Record.ID, function.Header.source.Span
+	if c.contractRecorder != nil {
+		c.contractRecorder.recordLowering(function.Record, declaration, nil)
+	}
 	return declaration, nil
 }
 
@@ -266,18 +274,20 @@ func (c *Compilation) allocateDefinitionNames() {
 		if fn.Constructor.Name == "" {
 			fn.Constructor.Name = allocateName(used, sourceModuleName(strings.ToLower(fn.Record.ID)))
 		}
-		fn.reference = fn.Constructor.Name
-		if c.definitionUnicode || c.definitionReserved[strings.TrimPrefix(fn.reference, "r#")] {
-			fn.reference = "self::" + fn.reference
-		}
 	}
 	maps.Copy(c.definitionReserved, used)
 }
 
 func (c *Compilation) definitionScope() func() {
-	previous, next, names := c.locals, c.definitionTemporary, c.definitionUsed
-	c.locals, c.definitionTemporary, c.definitionUsed = make(map[*record]DefinitionArgument), 0, make(map[string]bool)
-	return func() { c.locals, c.definitionTemporary, c.definitionUsed = previous, next, names }
+	outer, used, next := c.locals, c.definitionUsed, c.definitionTemporary
+	c.locals, c.definitionUsed, c.definitionTemporary = make(map[*record]DefinitionArgument), make(map[string]bool), 0
+	return func() { c.locals, c.definitionUsed, c.definitionTemporary = outer, used, next }
+}
+
+func (c *Compilation) branchScope() func() {
+	outer, used := c.locals, c.definitionUsed
+	c.locals, c.definitionUsed = maps.Clone(outer), maps.Clone(used)
+	return func() { c.locals, c.definitionUsed = outer, used }
 }
 
 // Authored intermediate labels and compiler temporaries share the caller's
@@ -306,14 +316,14 @@ func (c *Compilation) process(body DefinitionInstance) (DefinitionInstance, erro
 }
 
 func (c *Compilation) functionBody(function *sourceFunction, active, dynamic map[*record]bool) (DefinitionInstance, error) {
-	defer c.withDefinitionReturn(sourceReturnContext{function: function})()
-	defer c.definitionScope()()
-	active[function.Record] = true
-	defer delete(active, function.Record)
 	if len(function.Body) == 0 {
 		return DefinitionInstance{}, lerrors.InvalidInput.Errorf("Function %s has an empty body", function.Record.ID)
 	}
 	if function.Native {
+		for _, input := range function.Constructor.InputTokens {
+			rec := c.Semantics.Subjects[input]
+			c.locals[rec] = *rec.definitionArgument
+		}
 		body, err := c.composeInstructions(function.Body, active, dynamic)
 		if err == nil && !body.returns && len(function.Constructor.Outputs) > 0 {
 			return DefinitionInstance{}, lerrors.InvalidInput.Errorf("Function %s does not return on every continuing path", function.Record.ID)

@@ -61,6 +61,8 @@ func TestNamedActorResults(t *testing.T) {
 
 func TestDefinitionChildAndSiblingGrouping(t *testing.T) {
 	for source, want := range map[string]string{
+		"W^((BOD^E*MOB^KY)*BOD^E)":              "W^(BOD^E*MOB^KY*BOD^E)",
+		"(MOB^KY*BOD^E)":                        "MOB^KY*BOD^E",
 		"W^(MOB^KY*(OB*BOD^E))":                 "W^(MOB^KY*OB*BOD^E)",
 		"GI^(E*W^(MOB^KY*OB)*E*W^BOD^E)":        "GI^(E*W^(MOB^KY*OB)*E*W^BOD^E)",
 		"W^((MOB^KY*OB))":                       "W^(MOB^KY*OB)",

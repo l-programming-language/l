@@ -145,6 +145,36 @@ func TestStaticFunctionConditionalDeclaration(t *testing.T) {
 	testNativeDefinitionLibrary(t, c, "Choose", "conditional", `#[path="src/conditional.rs"]mod generated;fn main(){assert_eq!(generated::choose(true,7.0),7.0);assert_eq!(generated::choose(false,8.0),8.0);}`)
 }
 
+func TestConditionalResultIdentity(t *testing.T) {
+	const header = nativeFamilyFunction + "    Publicly create \"Exercise|-s|-d|--ing|-r\" as a Generic `exercise` Function with Inputs of \"r#value\" as `f64` and Outputs of `f64`.\n"
+	const local = "Create \"Value\" as a New Reader"
+	for _, body := range []string{
+		local + ".\nIf Value is 7, Return Value.\nReturn 8.",
+		local + ".\nIf 7 is Value, Return Value.\nReturn 8.",
+		"Read as \"Value\".\nIf Value is 7, Return Value.\nReturn 8.",
+	} {
+		t.Run(body, func(t *testing.T) {
+			c := compileDefinitionSource(t, header+body+"\n", "locals.l")
+			testNativeDefinitionLibrary(t, c, "Exercise", "locals", `#[path="src/locals.rs"]mod generated;fn main(){assert_eq!(generated::exercise(42.0),7.0);}`)
+		})
+	}
+	for _, binding := range []string{"value", "<@Name@>", "<@Name|Label@>"} {
+		hold := "Define \"Hold|-s|----eld|-ing|-er\" to `<DEF>OB{|Key: ~" + binding + "~, Value: ~<@Value@>~|}<DEF>`.\n"
+		call := "Hold Value and 7."
+		if binding == "value" {
+			call = "Hold 7."
+		}
+		if _, err := compileDefinitionSource(t, hold+"\n"+strings.Replace(header, "r#value", "value", 1)+call+"\nReturn Value.\n", "shadow.l").ComposeDefinition("Exercise"); err == nil {
+			t.Errorf("binding %s hid a live input", binding)
+		}
+	}
+	for _, body := range []string{"If 1 is 1, " + local + ".\nReturn Value.", "If 1 is 1, " + local + ", else Return Value.\nReturn 1."} {
+		if err := standaloneFunctionError(header + body + "\n\nCreate \"Demo\" as a New Basic App.\nDemo Prints `ok`.\n"); err == nil {
+			t.Errorf("escaped local: %s", body)
+		}
+	}
+}
+
 func TestSourceSequenceComposesWithoutNesting(t *testing.T) {
 	source := "Define \"Emit|-s|-ted|-ting|-ter\" to `<DEF>BOD^E{|Statement: ~println!(\"{}\", <@Value|Text@>);~|}<DEF>`.\n" +
 		"Create \"Report|-s|-ed|-ing|-er\" for Processing a New Emitter of `first` and then Processing a New Emitter of `second`.\n\n" +
@@ -204,7 +234,7 @@ func TestSourceTypeSlotRetainsSelectedDeclaration(t *testing.T) {
 func TestSourceInvocationAtomOrderAndCardinality(t *testing.T) {
 	template := parseTestDefinition(t, `<DEF>KY{|Key: ~selected~, Inputs: ~&[<@Values|Atoms@>]&~|}<DEF>`)
 	for _, arguments := range [][]DefinitionArgument{nil, {{Kind: "Number", Text: "2"}, {Kind: "Text", Text: "a\nb"}, definitionReferenceArgument("last")}} {
-		bindings, err := definitionArguments(template, arguments)
+		bindings, err := bindDefinitionArguments(template, arguments, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -217,7 +247,7 @@ func TestSourceInvocationAtomOrderAndCardinality(t *testing.T) {
 			t.Fatalf("source invocation changed argument bytes, order or count: %s", instance.Expression)
 		}
 	}
-	bindings, err := definitionArguments(template, []DefinitionArgument{{Kind: "Definition", Definition: &DefinitionInstance{Expression: "BOD^E"}}})
+	bindings, err := bindDefinitionArguments(template, []DefinitionArgument{{Kind: "Definition", Definition: &DefinitionInstance{Expression: "BOD^E"}}}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

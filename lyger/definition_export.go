@@ -134,11 +134,7 @@ func (c *Compilation) publicExports(owner *record, active map[*record]bool) ([]*
 			if member == nil || owner.members[member.ID] != member {
 				continue
 			}
-			visibility, err := ordered.Statement.sGram.declarationVisibility(token)
-			if err != nil {
-				return nil, err
-			}
-			if visibility != visibilityPublic {
+			if ordered.Statement.sGram.visibility[token] != visibilityPublic {
 				continue
 			}
 			kind, err := instructionType(member)

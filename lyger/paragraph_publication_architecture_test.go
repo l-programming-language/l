@@ -94,6 +94,15 @@ func paragraphPublicationSource(t *testing.T, source string) *Compilation {
 	return compilation
 }
 
+func checkedPublication(t *testing.T, source string) *Compilation {
+	t.Helper()
+	c := paragraphPublicationSource(t, source)
+	if c.Error != nil {
+		t.Fatalf("%s: %v", source, c.Error)
+	}
+	return c
+}
+
 func TestParagraphPublicationPublicMemberKeepsPrivateOwner(t *testing.T) {
 	for _, memberDeclaration := range []string{
 		`Create Hidden's "Exported" as a Public Dictionary.`,
@@ -102,10 +111,7 @@ func TestParagraphPublicationPublicMemberKeepsPrivateOwner(t *testing.T) {
 		t.Run(memberDeclaration, func(t *testing.T) {
 			source := "    Create \"Hidden\" as a Dictionary.\n" + memberDeclaration + "\n" +
 				"\"PrivateSibling\" is `private`.\n"
-			compilation := paragraphPublicationSource(t, source)
-			if compilation.Error != nil {
-				t.Fatal(compilation.Error)
-			}
+			compilation := checkedPublication(t, source)
 			member := compilation.Memory["Hidden.Exported"]
 			if member == nil {
 				t.Fatal("Public member did not publish its canonical binding")

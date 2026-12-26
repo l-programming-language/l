@@ -158,7 +158,11 @@ func TestActionConstructionDoesNotResolveScopedReferences(t *testing.T) {
 
 func TestActionDeclarationExtractionPreservesSourceUses(t *testing.T) {
 	statements, _, _ := instructionTestGrammar(t, "Create \"Stage|-s|-d|--ing|-r\" for Building any App and then Running it.\n", nil)
-	clauses := directiveClauses(statements[0])
+	sites, err := statements[0].sGram.registrationSites()
+	if err != nil || len(sites) != 1 {
+		t.Fatalf("action declaration: %v, %d sites", err, len(sites))
+	}
+	clauses := sites[0].actionClauses()
 	if len(clauses) != 2 {
 		t.Fatalf("source action clauses = %d", len(clauses))
 	}

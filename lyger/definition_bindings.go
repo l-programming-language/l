@@ -95,7 +95,8 @@ type DefinitionBinding struct {
 // DefinitionInstance owns fresh output and an argument ledger. Expression is
 // a glyph expression; Words preserves an explicit word/sentence grouping.
 type DefinitionInstance struct {
-	returns            bool // selected Return on every path through this composition
+	fixedCalls         []string // bare host calls retained when a Process is passed to a pattern
+	returns            bool     // selected Return on every path through this composition
 	call               *callableReference
 	inputs             []DefinitionArgument // lexical parameters awaiting a structured pattern/iteration owner
 	result             *DefinitionArgument
@@ -131,6 +132,10 @@ type DefinitionTemplate struct {
 	words          [][][]definitionPart
 	signatureSlots map[string]string
 	metadataSlots  map[string]bool // present for metadata, true for an invocation target
+	fixedCalls     []string        // named free calls without a Callable slot
+	fixedLabels    []string        // native declarations outside the Label allocator
+	bindingSlots   []string
+	patterns       []string // potential native bindings in a pattern or iteration
 	storedSlots    []string
 	operand        string   // expression consumed by a named binding
 	branches       []string // pattern body or complete keyed selection
@@ -216,10 +221,8 @@ func (t *DefinitionTemplate) IsFunction() bool { return t.signatureSlots != nil 
 // Signature values bind the source slots occupying Func fields. A second Text
 // slot does not silently acquire the callable's name merely because its type fits.
 func (t *DefinitionTemplate) signatureArguments(node *constructionNode) (map[string]DefinitionArgument, error) {
-	if node.signature != nil {
-		if slices.Contains(node.Outputs, "") || slices.ContainsFunc(node.Inputs, func(input DefinitionProperty) bool { return input.Type == "" }) {
-			return nil, lerrors.Unsupported.Errorf("Function %s requires runtime storage", node.Name)
-		}
+	if node.signature != nil && (slices.Contains(node.Outputs, "") || slices.ContainsFunc(node.Inputs, func(input DefinitionProperty) bool { return input.Type == "" })) {
+		return nil, lerrors.Unsupported.Errorf("Function %s requires runtime storage", node.Name)
 	}
 	values := map[string]DefinitionArgument{
 		"Key": {Kind: "Text", Text: node.Name, lifetime: node.lifetime}, "Inputs": {Kind: "Props", Props: node.Inputs}, "Outputs": {Kind: "Texts", Texts: node.Outputs},
@@ -268,22 +271,79 @@ func (t *DefinitionTemplate) checkedCall() bool {
 	if strings.TrimSpace(prefix) != "KY" || strings.TrimSpace(key) != "Key" || strings.Join(strings.Fields(inputs), "") != ",Inputs:~&[" || strings.TrimSpace(tail) != "]&~|}" {
 		return false
 	}
-	before = strings.TrimSpace(before)
-	if !strings.HasPrefix(before, "~") {
+	before, ok := strings.CutPrefix(strings.TrimSpace(before), "~")
+	return ok && callKey(before+"@"+after) == "@"
+}
+
+// Grouping and provider markers do not change which native name is called.
+func callKey(key string) string {
+	key = strings.TrimSpace(key)
+	for {
+		switch {
+		case strings.HasPrefix(key, "(") && strings.HasSuffix(key, ")"):
+			key = strings.TrimSpace(key[1 : len(key)-1])
+		case strings.HasPrefix(key, "/*"):
+			comment, tail, ok := strings.Cut(key[2:], "*/")
+			if !ok || strings.Contains(comment, "/*") {
+				return key
+			}
+			key = strings.TrimSpace(tail)
+		default:
+			return key
+		}
+	}
+}
+
+func (c *Compilation) fixedCall(key string, labels []string) bool {
+	if strings.Contains(key, "::") {
+		return !slices.ContainsFunc(strings.Split(strings.TrimPrefix(key, "::"), "::"), func(part string) bool {
+			return part != "self" && part != "Self" && part != "super" && part != "crate" && !validDefinitionNativeName(part)
+		})
+	}
+	if !validDefinitionNativeName(key) || key == "_" {
 		return false
 	}
-	before = strings.TrimSpace(before[1:])
-	for strings.HasPrefix(before, "(") && strings.HasSuffix(after, ")") {
-		before, after = strings.TrimSpace(before[1:]), strings.TrimSpace(after[:len(after)-1])
+	// Rust normalizes identifiers. Require qualification when non-ASCII
+	// spellings in this scope cannot be distinguished by byte comparison.
+	name := strings.TrimPrefix(key, "r#")
+	ascii := utf8.RuneCountInString(name) == len(name)
+	conflict := func(local string) bool {
+		local = strings.TrimPrefix(local, "r#")
+		plain := utf8.RuneCountInString(local) == len(local)
+		return name == local || !ascii && !plain || ascii != plain && strings.EqualFold(name, local)
 	}
-	for strings.HasPrefix(before, "/*") {
-		comment, tail, end := strings.Cut(before[2:], "*/")
-		if !end || strings.Contains(comment, "/*") {
+	for local := range c.definitionUsed {
+		if conflict(local) {
 			return false
 		}
-		before = strings.TrimSpace(tail)
 	}
-	return before == "" && after == ""
+	return !slices.ContainsFunc(labels, conflict)
+}
+
+// A bare pattern can introduce a binding. In a constructor only the
+// payload binds. Process labels already have a checked lexical owner.
+func (t *DefinitionTemplate) scopedPattern(value string) {
+	if owner, payload, ok := strings.Cut(value, "("); ok && !strings.Contains(owner, "@") {
+		value = strings.TrimSpace(strings.TrimSuffix(payload, ")"))
+	}
+	if _, role := slotLabel(value); role != "Label" && value != "_" {
+		t.patterns = append(t.patterns, value)
+	}
+}
+
+// A declaration takes a whole label, never a name assembled from data.
+func (t *DefinitionTemplate) bindingPattern(value string) {
+	for _, part := range strings.Split(strings.Trim(value, " ~&[]"), ",") {
+		label := callKey(part)
+		if label == "_" {
+			continue
+		}
+		if name, role := slotLabel(label); name != "" && (role == "" || role == "Label") {
+			t.bindingSlots = append(t.bindingSlots, name)
+		} else {
+			t.fixedLabels = append(t.fixedLabels, label)
+		}
+	}
 }
 
 func (t *DefinitionTemplate) parseParts(source string) ([]definitionPart, error) {
@@ -317,28 +377,41 @@ func (t *DefinitionTemplate) parseParts(source string) ([]definitionPart, error)
 		storage := form == "E" || strings.HasPrefix(form, "^") && (previous == "DOB" || previous == "DO")
 		previous = glyph
 		t.dynamicFrame = t.dynamicFrame || strings.Contains(glyph, "<@") || strings.Contains(form, "/*|")
-		var fields []string
-		signature, local, err := splitDefinitionFunction(strings.TrimSpace(metadata))
-		if err != nil || signature == "" {
+		fields, local, err := splitDefinitionFunction(strings.TrimSpace(metadata))
+		signature := err == nil && fields != nil
+		if !signature {
 			fields = strings.Split(metadata, "~, ")
 		} else {
-			fields, err = splitDefinitionFields(signature)
-			if err != nil {
-				return nil, t.failure(err)
-			}
 			fields = append(fields, local)
 			if !call && position == 0 && t.words == nil && form == glyph {
 				t.signatureSlots = make(map[string]string)
 			}
 		}
-		var key string
+		var key, callee string
+		var receiver bool
 		for i, field := range fields {
 			name, value, _ := strings.Cut(field, ":")
 			t.dynamicFrame = t.dynamicFrame || strings.Contains(name, "/*|")
 			// A comma in a marker comment cannot end a metadata field.
-			if i == 0 || signature != "" || strings.HasPrefix(value, " ~") && !strings.ContainsAny(strings.TrimSpace(name), " ,{}\n~") {
+			if i == 0 || signature || strings.HasPrefix(value, " ~") && !strings.ContainsAny(strings.TrimSpace(name), " ,{}\n~") {
 				key = strings.TrimSpace(name)
 				t.dynamicFrame = t.dynamicFrame || strings.Contains(key, "<@")
+				if call && key == "Key" {
+					callee = strings.Trim(value, " ~")
+					if signature && strings.HasPrefix(callee, `"`) {
+						callee, err = strconv.Unquote(callee)
+						if err != nil {
+							return nil, t.failure(lerrors.Syntax.Errorf("invalid Func name: %w", err))
+						}
+					}
+				}
+				if (strings.HasSuffix(glyph, "OB") || glyph == "BO") && (key == "Key" || key == "Keys") {
+					t.bindingPattern(value)
+				}
+				if (glyph == "X" || glyph == "CX") && (key == "Key" || key == "Index") {
+					t.scopedPattern(strings.Trim(value, " ~"))
+				}
+				receiver = receiver || key == "Receiver"
 			}
 			target := call && key == "Key"
 			if position == 0 && t.signatureSlots != nil {
@@ -351,6 +424,7 @@ func (t *DefinitionTemplate) parseParts(source string) ([]definitionPart, error)
 				switch {
 				case form == "E" && key == "Statement" && strings.HasPrefix(tail, "*"):
 					t.branches = childSlots(tail[1:])
+					t.scopedPattern(strings.Trim(value, " ~"))
 				case form == "BOG^GI" && key == "Key" && strings.HasPrefix(tail, "^(") && strings.HasSuffix(tail, ")"):
 					t.branches = childSlots(tail[2 : len(tail)-1])
 				case form == "MOB" && key == "Key" && strings.HasPrefix(tail, "^"):
@@ -378,6 +452,9 @@ func (t *DefinitionTemplate) parseParts(source string) ([]definitionPart, error)
 					}
 				}
 			}
+		}
+		if !receiver && callee != "" && !strings.Contains(callee, "<@") {
+			t.fixedCalls = append(t.fixedCalls, callKey(callee))
 		}
 		position = end + 2
 	}
@@ -465,8 +542,8 @@ func (t *DefinitionTemplate) identitySlot() *DefinitionSlot {
 // Instantiate binds every slot by name. Values are emitted only at parsed slot
 // locations, so a replacement never reinterprets argument text as another slot.
 func (t *DefinitionTemplate) Instantiate(bindings map[string]DefinitionArgument) (DefinitionInstance, error) {
-	instance := DefinitionInstance{Original: bytes.Clone(t.Original), Span: t.Span, Dependencies: append([]DefinitionInstance(nil), t.dependencies...)}
-	if t.dynamicFrame && len(t.Slots) != 0 {
+	instance := DefinitionInstance{fixedCalls: slices.Clone(t.fixedCalls), Original: bytes.Clone(t.Original), Span: t.Span, Dependencies: append([]DefinitionInstance(nil), t.dependencies...)}
+	if t.dynamicFrame {
 		return DefinitionInstance{}, t.failure(lerrors.TypeMismatch.Errorf("definition slots require fixed glyph and field names"))
 	}
 	if len(t.Slots) == 2 && t.Slots[0].Type == "Callable" {
@@ -513,6 +590,9 @@ func (t *DefinitionTemplate) Instantiate(bindings map[string]DefinitionArgument)
 			var before []DefinitionInstance
 			argument, before = argument.boundResult()
 			instance.before = append(instance.before, before...)
+			for _, prior := range before {
+				instance.fixedCalls = append(instance.fixedCalls, prior.fixedCalls...)
+			}
 		} else if argument.Definition != nil {
 			instance.before = append(instance.before, argument.Definition.before...)
 		}
@@ -571,6 +651,7 @@ func (t *DefinitionTemplate) Instantiate(bindings map[string]DefinitionArgument)
 			}
 		}
 		if argument.Definition != nil {
+			instance.fixedCalls = append(instance.fixedCalls, argument.Definition.fixedCalls...)
 			instance.Dependencies = append(instance.Dependencies, argument.Definition.Dependencies...)
 			binding.Sources = append(binding.Sources, argument.Definition.Span)
 		}
@@ -580,6 +661,7 @@ func (t *DefinitionTemplate) Instantiate(bindings map[string]DefinitionArgument)
 					return DefinitionInstance{}, t.failure(err)
 				}
 			}
+			instance.fixedCalls = append(instance.fixedCalls, child.fixedCalls...)
 			instance.Dependencies = append(instance.Dependencies, child.Dependencies...)
 			binding.Sources = append(binding.Sources, child.Span)
 		}
@@ -719,12 +801,10 @@ func (argument DefinitionArgument) renderFor(slot DefinitionSlot) (string, error
 		return "", lerrors.TypeMismatch.Errorf("requires an instantiated syllable definition")
 	}
 	if expected == "thing" {
-		switch kind {
-		case definitionArgText, definitionArgNumber, definitionArgTruth, definitionArgNull:
-			expected = actual
-		default:
+		if !kind.scalar() {
 			return "", lerrors.TypeMismatch.Errorf("Thing requires a primitive value, got %q", argument.Kind)
 		}
+		expected = actual
 	}
 	// Preserve distinct unknown-name errors before enum dispatch: two unrelated
 	// source types must not compare equal merely because both are unrecognized.
@@ -927,14 +1007,15 @@ func (argument DefinitionArgument) propertyAtom() (string, error) {
 		return "", lerrors.TypeMismatch.Errorf("property value cannot contain a definition or collection")
 	}
 	kind, _ := parseDefinitionArgKindFolded(argument.Kind)
-	switch kind {
-	case definitionArgText, definitionArgNumber, definitionArgTruth:
-		return argument.renderFor(DefinitionSlot{Type: argument.Kind})
-	case definitionArgNull:
-		return "()", nil
-	default:
+	if !kind.scalar() {
 		return "", lerrors.TypeMismatch.Errorf("property value requires a literal or bound reference")
 	}
+	return argument.renderFor(DefinitionSlot{Type: argument.Kind})
+}
+
+func nativeNameRune(r rune, first bool) bool {
+	return r == '_' || unicode.IsLetter(r) || unicode.In(r, unicode.Nl, unicode.Other_ID_Start) ||
+		!first && (unicode.IsDigit(r) || unicode.IsMark(r) || unicode.In(r, unicode.Pc, unicode.Other_ID_Continue))
 }
 
 func validDefinitionNativeName(value string) bool {
@@ -944,8 +1025,7 @@ func validDefinitionNativeName(value string) bool {
 		return false
 	}
 	for index, r := range name {
-		start := r == '_' || unicode.IsLetter(r) || unicode.In(r, unicode.Nl, unicode.Other_ID_Start)
-		if !start && (index == 0 || !(unicode.IsDigit(r) || unicode.IsMark(r) || unicode.In(r, unicode.Pc, unicode.Other_ID_Continue))) {
+		if !nativeNameRune(r, index == 0) {
 			return false
 		}
 	}
@@ -987,60 +1067,42 @@ func definitionMetadataEnd(source string, start int) (int, error) {
 
 // The source Func shorthand owns only signature fields. Approved generic and
 // lifetime String inputs remain local to the enclosing glyph after normalization.
-func splitDefinitionFunction(metadata string) (string, string, error) {
-	if !strings.HasPrefix(metadata, "Func{") {
-		return "", "", nil
+func splitDefinitionFunction(metadata string) ([]string, string, error) {
+	body, ok := strings.CutPrefix(metadata, "Func{")
+	if !ok {
+		return nil, "", nil
 	}
-	depth, close := 1, -1
-	for i := 5; i < len(metadata); i++ {
-		end, literal, err := definitionNativeLiteralEnd(metadata, i)
-		if err != nil {
-			return "", "", err
-		}
-		if literal {
-			i = end - 1
-			continue
-		}
-		if metadata[i] == '{' {
-			depth++
-		} else if metadata[i] == '}' {
-			depth--
-			if depth == 0 {
-				close = i
-				break
-			}
-		}
+	fields, tail, err := definitionFields(body)
+	if err != nil {
+		return nil, "", err
 	}
-	if close < 0 || !strings.HasPrefix(metadata[close:], "}Func") {
-		return "", "", lerrors.Syntax.Errorf("unterminated Func metadata")
+	remaining, ok := strings.CutPrefix(tail, "}Func")
+	if !ok {
+		return nil, "", lerrors.Syntax.Errorf("unterminated Func metadata")
 	}
-	remaining := strings.TrimSpace(metadata[close+5:])
+	remaining = strings.TrimSpace(remaining)
 	local := remaining
 	seen := make(map[string]bool)
 	for remaining != "" {
 		if remaining[0] != ',' {
-			return "", "", lerrors.Syntax.Errorf("local Func inputs require a field separator")
+			return nil, "", lerrors.Syntax.Errorf("local Func inputs require a field separator")
 		}
 		key, value, found := strings.Cut(remaining[1:], ":")
 		key, value = strings.TrimSpace(key), strings.TrimSpace(value)
 		if !found || key != "Lifetimes" && key != "GenericTypes" || seen[key] || !strings.HasPrefix(value, "~") {
-			return "", "", lerrors.InvalidInput.Errorf("invalid local Func input %q", key)
+			return nil, "", lerrors.InvalidInput.Errorf("invalid local Func input %q", key)
 		}
 		end := strings.IndexByte(value[1:], '~')
 		if end < 0 || strings.TrimSpace(value[1:end+1]) == "" {
-			return "", "", lerrors.InvalidInput.Errorf("local Func input %s requires a nonempty String", key)
+			return nil, "", lerrors.InvalidInput.Errorf("local Func input %s requires a nonempty String", key)
 		}
 		seen[key] = true
 		remaining = strings.TrimSpace(value[end+2:])
 	}
-	return metadata[5:close], local, nil
+	return fields, local, nil
 }
 
-func normalizeDefinitionSignature(source string) (string, error) {
-	fields, err := splitDefinitionFields(source)
-	if err != nil {
-		return "", err
-	}
+func normalizeDefinitionSignature(fields []string) (string, error) {
 	values := make(map[string]string)
 	for _, field := range fields {
 		key, value, ok := strings.Cut(field, ":")
@@ -1055,6 +1117,7 @@ func normalizeDefinitionSignature(source string) (string, error) {
 	}
 	name := values["Key"]
 	if strings.HasPrefix(name, "\"") {
+		var err error
 		name, err = strconv.Unquote(name)
 		if err != nil {
 			return "", lerrors.Syntax.Errorf("invalid Func name: %w", err)
@@ -1118,6 +1181,15 @@ func normalizeDefinitionSignature(source string) (string, error) {
 }
 
 func splitDefinitionFields(source string) ([]string, error) {
+	parts, tail, err := definitionFields(source)
+	if tail != "" {
+		return nil, lerrors.Syntax.Errorf("unbalanced Func metadata")
+	}
+	return parts, err
+}
+
+// Scan a field list once, returning an outer Func terminator to its owner.
+func definitionFields(source string) ([]string, string, error) {
 	var parts []string
 	var stack []byte
 	start := 0
@@ -1125,7 +1197,7 @@ func splitDefinitionFields(source string) ([]string, error) {
 		b := source[i]
 		end, literal, err := definitionNativeLiteralEnd(source, i)
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		if literal {
 			i = end - 1
@@ -1135,8 +1207,11 @@ func splitDefinitionFields(source string) ([]string, error) {
 		case '{', '[', '(':
 			stack = append(stack, b)
 		case '}', ']', ')':
-			if len(stack) == 0 || !definitionBracketsMatch(stack[len(stack)-1], b) {
-				return nil, lerrors.Syntax.Errorf("unbalanced Func metadata")
+			if len(stack) == 0 {
+				return append(parts, source[start:i]), source[i:], nil
+			}
+			if !definitionBracketsMatch(stack[len(stack)-1], b) {
+				return nil, "", lerrors.Syntax.Errorf("unbalanced Func metadata")
 			}
 			stack = stack[:len(stack)-1]
 		case ',':
@@ -1147,9 +1222,9 @@ func splitDefinitionFields(source string) ([]string, error) {
 		}
 	}
 	if len(stack) != 0 {
-		return nil, lerrors.Syntax.Errorf("unbalanced Func metadata")
+		return nil, "", lerrors.Syntax.Errorf("unbalanced Func metadata")
 	}
-	return append(parts, source[start:]), nil
+	return append(parts, source[start:]), "", nil
 }
 
 // This is a framing scanner, not a native expression/type parser. In

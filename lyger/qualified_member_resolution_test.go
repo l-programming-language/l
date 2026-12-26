@@ -18,10 +18,7 @@ func TestQualifiedMemberSourceShadowing(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			source := outer + tc.local
-			c := paragraphPublicationSource(t, source)
-			if c.Error != nil {
-				t.Fatal(c.Error)
-			}
+			c := checkedPublication(t, source)
 			members := paragraphBindingDeclarations(t, c, "Value", 2)
 			owners := paragraphBindingDeclarations(t, c, "Tools", 2)
 			alias := paragraphBindingDeclarations(t, c, "Copy", 1)[0].record
@@ -75,10 +72,7 @@ func TestQualifiedMemberSourceAliasOwners(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			source := "    Create \"Tools\" as a Dictionary.\nCreate Tools's \"Value\" as a Dictionary.\n" + tc.aliases +
 				"Use " + tc.spelling + " as \"Copy\".\n"
-			c := paragraphPublicationSource(t, source)
-			if c.Error != nil {
-				t.Fatal(c.Error)
-			}
+			c := checkedPublication(t, source)
 			member := paragraphBindingDeclarations(t, c, "Value", 1)[0]
 			alias := paragraphBindingDeclarations(t, c, "Copy", 1)[0].record
 			canonical, err := canonicalRecord(alias, c.Semantics.Aliases)

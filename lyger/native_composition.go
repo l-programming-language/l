@@ -1,7 +1,6 @@
 package Lyger
 
 import (
-	"maps"
 	"strings"
 
 	"github.com/l-programming-language/l/lerrors"
@@ -97,15 +96,15 @@ func (e *nativeInstructionComposer) instruction(current *orchestrationInstructio
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
-	outer := e.compilation.locals
-	defer func() { e.compilation.locals = outer }()
-	e.compilation.locals = maps.Clone(outer)
-	then, err := e.instructions(current.Then)
+	branch := func(body []*orchestrationInstruction) (DefinitionInstance, error) {
+		defer e.compilation.branchScope()()
+		return e.instructions(body)
+	}
+	then, err := branch(current.Then)
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
-	e.compilation.locals = maps.Clone(outer)
-	otherwise, err := e.instructions(current.Else)
+	otherwise, err := branch(current.Else)
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
@@ -156,8 +155,11 @@ func (e *nativeInstructionComposer) nativeConditionArgument(value *orchestration
 	if local, ok := e.compilation.locals[value.Record]; ok {
 		return local, nil
 	}
-	if value.Source != nil && value.Source.Atom != nil {
-		return *value.Source.Atom, nil
+	if value.Source != nil && value.Source.Native {
+		if value.Record != nil && value.Record.definitionArgument != nil {
+			return DefinitionArgument{}, lerrors.Unsupported.Errorf("local %s is out of scope", value.Record.ID)
+		}
+		return e.compilation.staticOperandArgument(value.Source.Token)
 	}
 	if value.Literal != nil {
 		return nativeLiteralArgument(value.Literal)
@@ -197,6 +199,7 @@ func composeDefinitionSequence(steps []DefinitionInstance) DefinitionInstance {
 	result := DefinitionInstance{sequence: []DefinitionInstance{}}
 	var expressions []string
 	for _, step := range steps {
+		result.fixedCalls = append(result.fixedCalls, step.fixedCalls...)
 		result.returns = result.returns || step.returns
 		result.Dependencies = append(result.Dependencies, step.Dependencies...)
 		result.Bindings = append(result.Bindings, step.Bindings...)

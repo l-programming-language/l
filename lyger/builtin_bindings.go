@@ -3,6 +3,7 @@ package Lyger
 import (
 	"cmp"
 	"maps"
+	"slices"
 	"strings"
 
 	"github.com/l-programming-language/l/lerrors"
@@ -106,6 +107,9 @@ func (c *Compilation) prepareConstruction(node *constructionNode, dynamic map[*r
 	named := node.Source != nil && node.Source.name != nil
 	header, wrappers, selected, err := c.constructionHeader(node, named, signatures)
 	if err == nil && (named || node.local != nil) && (header.implicitName == nil || header.bindsResult()) {
+		if header.template != nil && slices.Contains(header.template.fixedCalls, node.Name) {
+			node.Name = ""
+		}
 		node.Name = c.definitionLabel(node.Name)
 	}
 	return header, wrappers, selected, err
@@ -392,9 +396,46 @@ func (c *Compilation) instantiateTemplate(template *DefinitionTemplate, argument
 			bindings[slot.Name] = argument
 		}
 	}
-	instance, err := template.Instantiate(bindings)
-	if err == nil {
-		instance.returns = template.returns(bindings, instance.sequence)
+	for _, slot := range template.bindingSlots {
+		name := bindings[slot].reference
+		if !validDefinitionNativeName(name) || name == "_" {
+			return DefinitionInstance{}, template.failure(lerrors.TypeMismatch.Errorf("declaration requires a checked result label"))
+		}
+		for _, local := range c.locals {
+			if strings.TrimPrefix(local.reference, "r#") == strings.TrimPrefix(name, "r#") {
+				return DefinitionInstance{}, template.failure(lerrors.TypeMismatch.Errorf("declaration shadows local %q", name))
+			}
+		}
 	}
-	return instance, err
+	for _, name := range template.fixedLabels {
+		if strings.Contains(name, "::") || !c.fixedCall(name, nil) {
+			return DefinitionInstance{}, template.failure(lerrors.TypeMismatch.Errorf("binding %q can shadow a Callable or local value, use a checked Label", name))
+		}
+	}
+	for _, name := range template.patterns {
+		if !c.fixedCall(name, nil) {
+			return DefinitionInstance{}, template.failure(lerrors.TypeMismatch.Errorf("pattern %q can shadow a Callable or local value, use a checked Label", name))
+		}
+	}
+	instance, err := template.Instantiate(bindings)
+	if err != nil {
+		return DefinitionInstance{}, err
+	}
+	// A Process operand was composed before its pattern was selected. Check
+	// nested calls where that pattern introduces new names.
+	calls, labels := template.fixedCalls, template.fixedLabels
+	if len(template.patterns) > 0 {
+		calls = instance.fixedCalls
+		labels = append(slices.Clone(labels), template.patterns...)
+	}
+	for _, key := range calls {
+		if !c.fixedCall(key, labels) {
+			return DefinitionInstance{}, template.failure(lerrors.TypeMismatch.Errorf("call target %q requires a qualified native path or checked Callable", key))
+		}
+	}
+	for _, name := range template.fixedLabels {
+		c.definitionUsed[strings.TrimPrefix(name, "r#")] = true
+	}
+	instance.returns = template.returns(bindings, instance.sequence)
+	return instance, nil
 }

@@ -69,8 +69,8 @@ func buildGrammarChild[T interface{ build() error }](destination *T, initialize 
 }
 
 // Repeated children and their separators share one successful parse boundary.
-func buildGrammarChildren[T any](destination *[]*T, separators *[]*token, parse func(grammarTerm, []*token, *grammar) ([]*T, []*token, error), term grammarTerm, tokens []*token, gram *grammar) error {
-	children, conjunctions, err := parse(term, tokens, gram)
+func buildGrammarChildren[T any](destination *[]*T, separators *[]*token, parse func(grammarTerm, []*token, *grammar, ...*T) ([]*T, []*token, error), term grammarTerm, tokens []*token, gram *grammar) error {
+	children, conjunctions, err := parse(term, tokens, gram, *destination...)
 	return collectChildren(nil, destination, separators, children, conjunctions, err)
 }
 
@@ -116,11 +116,11 @@ func buildGrammarGroups[T interface{ build() error }](term grammarTerm, tokens [
 	return children, separators, nil
 }
 
-func buildGrammarConditions(term grammarTerm, tokens []*token, gram *grammar) ([]*conditionGram, []*token, error) {
+func buildGrammarConditions(term grammarTerm, tokens []*token, gram *grammar, _ ...*conditionGram) ([]*conditionGram, []*token, error) {
 	return buildGrammarGroups(term, tokens, gram, initConditionGram, identifyConditionSequences)
 }
 
-func buildGrammarConditionals(term grammarTerm, tokens []*token, gram *grammar) ([]*conditionalGram, []*token, error) {
+func buildGrammarConditionals(term grammarTerm, tokens []*token, gram *grammar, _ ...*conditionalGram) ([]*conditionalGram, []*token, error) {
 	return buildGrammarGroups(term, tokens, gram, initConditionalGram, func(tokens []*token) ([][]*token, []*token, error) {
 		groups, err := identifyConditionalSequences(tokens)
 		return groups, nil, err
@@ -381,12 +381,37 @@ func grammarSequence[T any](tokens []*token, multiple bool, parse func([]*token)
 	return values, separators, nil
 }
 
-func buildGrammarClauses(term grammarTerm, tokens []*token, gram *grammar) ([]*clauseGram, []*token, error) {
+func buildGrammarClauses(term grammarTerm, tokens []*token, gram *grammar, prior ...*clauseGram) ([]*clauseGram, []*token, error) {
 	var leading *token
 	if term.Multiple && term.Optional && len(tokens) > 0 && tokens[0].getPOS(false) == "conjunctions" {
 		leading, tokens = tokens[0], tokens[1:]
 	}
+	// Only an accepted producer bounds a later actor's arguments. This view
+	// belongs to the current grammar candidate and publishes no records.
+	var staged []*record
+	defer func() {
+		for _, rec := range staged {
+			rec.runtimeType = nil
+		}
+	}()
 	clauses, separators, err := grammarSequence(tokens, term.Multiple, func(input []*token) (*clauseGram, []*token, error) {
+		for _, call := range prior {
+			if call == nil || call.verb == nil || call.verb.binding == nil || call.verb.binding.Record == nil {
+				continue
+			}
+			for i, label := range call.resultLabels() {
+				signature := call.verb.binding.Record.runtimeType
+				if signature == nil || i >= len(signature.Outputs) || signature.Outputs[i].Kind != valueFunction {
+					continue
+				}
+				for _, use := range input {
+					if use.pendingDeclaration == label.noun && use.binding != nil && use.binding.Record.isFunction() && use.binding.Record.runtimeType == nil {
+						use.binding.Record.runtimeType = &signature.Outputs[i]
+						staged = append(staged, use.binding.Record)
+					}
+				}
+			}
+		}
 		signatureError := gram.signatureError
 		clause, err := buildGrammarNode(initClauseGram(term.Name, input, gram))
 		if err != nil && term.Name == "clause" {
@@ -402,6 +427,7 @@ func buildGrammarClauses(term grammarTerm, tokens []*token, gram *grammar) ([]*c
 		if err != nil {
 			return nil, nil, err
 		}
+		prior = []*clauseGram{clause}
 		return clause, clause.tokens, nil
 	})
 	if err != nil {

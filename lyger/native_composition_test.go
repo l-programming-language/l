@@ -19,10 +19,7 @@ func TestNativeConditionComparisonsAndNegation(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := compileDefinitionSource(t, source, "native-condition.l")
-			rec, err := c.exportedRecord("Compare")
-			if err != nil {
-				t.Fatal(err)
-			}
+			rec := testExportedRecord(t, c, "Compare")
 			// Exercise source-checked operands with each resolved comparison.
 			condition := rec.function.Body[0].Condition
 			condition.Operator, condition.Negated = tc.operator, tc.negated
@@ -31,10 +28,7 @@ func TestNativeConditionComparisonsAndNegation(t *testing.T) {
 	}
 	t.Run("not-truth", func(t *testing.T) {
 		c := compileDefinitionSource(t, "    Publicly create \"Choose|-s|----se|--ing|-r\" as a Generic `choose` Function with Inputs of \"flag\" as `bool` and Outputs of `f64`.\nIf Flag, Return 1, else Return 0.\n", "negated-truth.l")
-		rec, err := c.exportedRecord("Choose")
-		if err != nil {
-			t.Fatal(err)
-		}
+		rec := testExportedRecord(t, c, "Choose")
 		rec.function.Body[0].Condition.Negated = true
 		testNativeDefinitionLibrary(t, c, "Choose", "negated_truth", `#[path="src/negated_truth.rs"]mod generated;fn main(){assert_eq!(generated::choose(true),0.0);assert_eq!(generated::choose(false),1.0);}`)
 	})

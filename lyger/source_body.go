@@ -1,10 +1,11 @@
 package Lyger
 
-import (
-	"github.com/l-programming-language/l/lerrors"
-)
+import "github.com/l-programming-language/l/lerrors"
 
 func (c *Compilation) directiveComposition(object *objectGram, inherited []DefinitionArgument, active, dynamic map[*record]bool) (DefinitionInstance, bool, error) {
+	context := c.definitionReturn
+	context.inProcess = true
+	defer c.withDefinitionReturn(context)()
 	if object.noun.inNativeFunction() {
 		owner := c.operandStatement(object.noun)
 		if owner == nil {
@@ -19,37 +20,37 @@ func (c *Compilation) directiveComposition(object *objectGram, inherited []Defin
 		body, err := c.composeInstructions(instructions, active, dynamic)
 		return body, false, err
 	}
+	return c.composeActions(object.directivePhrase().clauses, true, func(clause *clauseGram) (DefinitionInstance, bool, error) {
+		if clause.subject != nil && clause.subject.noun.isDeclare() {
+			rec := c.Semantics.Subjects[clause.subject.noun]
+			if rec == nil || rec.staticConstructor == nil {
+				return DefinitionInstance{}, false, lerrors.UnresolvedReference.Errorf("Process declaration has no constructed binding")
+			}
+			return c.instantiateStaticConstruction(rec.staticConstructor, inherited, active, dynamic)
+		}
+		return c.instantiateStaticAction(clause, inherited, active, dynamic)
+	})
+}
+
+// A single source action can forward an expression. Process bodies and
+// sequences require each action to consume its results as a statement.
+func (c *Compilation) composeActions(clauses []*clauseGram, process bool, instantiate func(*clauseGram) (DefinitionInstance, bool, error)) (DefinitionInstance, bool, error) {
+	body := c.resolver().actionSteps(clauses, nil)
+	if !process && len(body) == 1 {
+		return instantiate(body[0])
+	}
 	var steps []DefinitionInstance
 	forwarded := false
-	var compose func([]*clauseGram) error
-	compose = func(clauses []*clauseGram) error {
-		for _, clause := range clauses {
-			var instance DefinitionInstance
-			var err error
-			var used bool
-			if clause.subject != nil && clause.subject.noun.isDeclare() {
-				rec := c.Semantics.Subjects[clause.subject.noun]
-				if rec == nil || rec.staticConstructor == nil {
-					return lerrors.UnresolvedReference.Errorf("Process declaration has no constructed binding")
-				}
-				instance, used, err = c.instantiateStaticConstruction(rec.staticConstructor, inherited, active, dynamic)
-			} else {
-				instance, used, err = c.instantiateStaticAction(clause, inherited, active, dynamic)
-			}
-			if err != nil {
-				return err
-			}
-			forwarded = forwarded || used
-			steps, err = appendStatement(steps, instance)
-			if err != nil {
-				return err
-			}
-			if err := compose(clause.clauses); err != nil {
-				return err
-			}
+	for _, clause := range body {
+		instance, used, err := instantiate(clause)
+		if err != nil {
+			return DefinitionInstance{}, false, err
 		}
-		return nil
+		forwarded = forwarded || used
+		steps, err = appendStatement(steps, instance)
+		if err != nil {
+			return DefinitionInstance{}, false, err
+		}
 	}
-	err := compose(object.directivePhrase().clauses)
-	return composeDefinitionSequence(steps), forwarded, err
+	return composeDefinitionSequence(steps), forwarded, nil
 }

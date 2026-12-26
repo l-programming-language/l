@@ -56,19 +56,12 @@ func (c *Compilation) checkError(err error) {
 	}
 }
 
-// checkLError determines if the Compilation structure has an error or not
 func (c *Compilation) checkLError(err error, headBytes []byte) bool {
-	if err != nil {
-		if c.Error != nil {
-			return true
-		}
-		c.Error = err
-		if len(headBytes) > 0 {
-			c.Error = fmt.Errorf("%s || %w", headBytes, err)
-		}
-		return true
+	if err != nil && len(headBytes) > 0 {
+		err = fmt.Errorf("%s || %w", headBytes, err)
 	}
-	return false
+	c.checkError(err)
+	return err != nil
 }
 
 // init initializes the Compilation structure by ensuring MainBytes is not nil and the RootDir is defined
@@ -121,19 +114,16 @@ func (c *Compilation) build() {
 // scan tokenize & scan the grammar/lexicon of Compilation statements
 func (c *Compilation) scan() {
 	defer c.Gram.lex.indexLookups()()
-	var isErr bool
 	p := newParser(c.CompiledBytes)
 	for index, stmtBytes := range p.parseStatements() {
 		lStmt, err := newLStatement(stmtBytes, c.Gram)
-		isErr = c.checkLError(err, stmtBytes)
-		if isErr {
+		if c.checkLError(err, stmtBytes) {
 			return
 		}
 		if index < len(c.SourceStatements) {
 			lStmt.source = &c.SourceStatements[index]
 		}
-		isErr = c.checkStatementError(lStmt, "tokenize", lStmt.tokenize())
-		if isErr {
+		if c.checkStatementError(lStmt, "tokenize", lStmt.tokenize()) {
 			return
 		}
 		c.Statements = append(c.Statements, lStmt)
@@ -175,7 +165,11 @@ func (c *Compilation) buildMemory() {
 		var unresolved *lStatement
 		var unresolvedError error
 		for _, statement := range c.ProcStatements {
-			if len(statement.tokens) > 0 && statement.tokens[0].scope.waitsForHeader(statement) {
+			var scope *lexicalScope
+			if len(statement.tokens) > 0 {
+				scope = statement.tokens[0].scope
+			}
+			if scope.waitsForHeader(statement) {
 				pending = append(pending, statement)
 				continue
 			}
@@ -202,7 +196,14 @@ func (c *Compilation) buildMemory() {
 				pending = append(pending, statement)
 				continue
 			}
+			phase := "grammar"
 			err = statement.loadGram()
+			if err == nil {
+				phase, err = "resolve literals", statement.uncacheLiterals(c.TextCache)
+			}
+			if err == nil {
+				phase, err = "register statement", c.registerStatement(statement)
+			}
 			if errors.Is(err, lerrors.UnresolvedReference) {
 				pending = append(pending, statement)
 				if unresolved == nil {
@@ -210,40 +211,11 @@ func (c *Compilation) buildMemory() {
 				}
 				continue
 			}
-			if c.checkStatementError(statement, "grammar", err) {
+			if c.checkStatementError(statement, phase, err) {
 				return
 			}
-			if c.checkStatementError(statement, "resolve literals", statement.uncacheLiterals(c.TextCache)) {
-				return
-			}
-			err = c.registerStatement(statement)
-			if errors.Is(err, lerrors.UnresolvedReference) {
-				pending = append(pending, statement)
-				if unresolved == nil {
-					unresolved, unresolvedError = statement, err
-				}
-				continue
-			}
-			if c.checkStatementError(statement, "register statement", err) {
-				return
-			}
-			if len(statement.tokens) > 0 {
-				if scope := statement.tokens[0].scope; scope != nil && scope.callableHeader == statement {
-					scope.callableHeader = nil
-				}
-			}
-			for _, tok := range statement.tokens {
-				if tok.pendingDeclaration == nil {
-					continue
-				}
-				state, err := c.resolver().bindToken(tok)
-				if err == nil && (state != lookupFound || tok.binding.Record != c.Semantics.Subjects[tok.pendingDeclaration]) {
-					err = lerrors.UnresolvedReference.Errorf("same-statement declaration %s was not published", tok.rawBytes)
-				}
-				if c.checkStatementError(statement, "bind declaration", err) {
-					return
-				}
-				tok.pendingDeclaration = nil
+			if scope != nil && scope.callableHeader == statement {
+				scope.callableHeader = nil
 			}
 			delete(c.pendingDescriptorRules, statement)
 			progress = true
@@ -298,13 +270,11 @@ func (c *Compilation) Make() {
 	if c.Error != nil || c.Program != nil {
 		return
 	}
-	c.scan() // tokenize & scan the grammar/lexicon of Compilation statements
-	if c.Error != nil {
-		return
-	}
-	c.analyze() // analyze the grammar/lexicon of Compilation tokenized statements to classify
-	if c.Error != nil {
-		return
+	for _, step := range []func(){c.scan, c.analyze} {
+		step()
+		if c.Error != nil {
+			return
+		}
 	}
 	var err error
 	c.Semantics.Instructions, err = buildInstructions(c.Statements, c.Scope, c.Semantics)

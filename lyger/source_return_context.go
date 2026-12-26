@@ -7,6 +7,7 @@ import (
 )
 
 type sourceReturnContext struct {
+	inProcess      bool
 	function       *sourceFunction
 	implementation *record
 }

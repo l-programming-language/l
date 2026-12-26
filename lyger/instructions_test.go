@@ -25,6 +25,16 @@ func instructionAction(t *testing.T, label string) *record {
 	return &record{ID: lex.Root, Type: "lexeme.verb.generic", Value: &entry{Type: storageLexeme, Lexeme: lex}}
 }
 
+// These instruction fixtures supply synthetic records without publication.
+func setSyntheticSites(t *testing.T, sg *statementGram) {
+	t.Helper()
+	sites, err := sg.registrationSites()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sg.sites = sites
+}
+
 func instructionTestGrammar(t *testing.T, source string, memory map[string]*record) ([]*lStatement, *scopePlan, *semanticProgram) {
 	t.Helper()
 	prepared, err := PrepareSource("renamed.l", []byte(source))
@@ -67,6 +77,7 @@ func instructionTestGrammar(t *testing.T, source string, memory map[string]*reco
 		if err = statement.uncacheLiterals(prepared.TextCache); err != nil {
 			t.Fatal(err)
 		}
+		setSyntheticSites(t, statement.sGram)
 	}
 	return statements, scopes, semantics
 }

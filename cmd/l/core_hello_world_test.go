@@ -28,6 +28,8 @@ Return ` + "`fetched`" + `.
 
 `
 
+const nativeWrap = "\n    Publicly create \"Wrap|-s|-ped|-ping|-per\" as a Generic `wrapper` Function with No Inputs and No Outputs.\n"
+
 func TestCoreHelloWorld(t *testing.T) {
 	greet, err := os.ReadFile("../../demo/greet/main.l")
 	if err != nil {
@@ -35,6 +37,13 @@ func TestCoreHelloWorld(t *testing.T) {
 	}
 	greeting, _, _ := strings.Cut(string(greet), "Create")
 	for _, test := range []struct{ name, source, output string }{
+		{"copies", fetch + nativeWrap + `Create "Value" as a New Fetcher.
+Define "First" as Value.
+Create "Second" as Value.
+"Third" is Value.
+Use Value as "Alias".
+` + "Print `after`.\n\nCreate \"Demo\" as a New Basic App.\nDemo Wraps.\n", "once\nafter\n"},
+		{"coordinated", "Create \"Wrap|-s|-ped|-ping|-per\" for Printing `a` and `b`.\nCreate \"Demo\" as a New Basic App.\nDemo Wraps.\n", "a\nb\n"},
 		{"natural", string(greet), "Ada\nBea\n"},
 		{"shadow", greeting + `    Publicly create "Announce|-s|-d|--ing|--er" as a New Function with Inputs of "Message" as Text and No Outputs.
 Print ` + "`WRONG`" + `.
@@ -109,10 +118,12 @@ Demo Reports a New Fetcher.
 `, "once\nfetched\n"},
 		{"ordered-actions", greeting + fetch + `Create "Report|-s|-ed|-ing|-er" for Printing any Text and then Greeting it.
 Create "Relay|-s|-ed|-ing|-er" for Greeting any Text and then Printing it.
+Create "Wrap|-s|-ped|-ping|-per" for Reporting a New Fetcher and a New Fetcher and then Printing ` + "`end`" + `.
 Create "Demo" as a New Basic App.
 Demo Reports a New Fetcher.
 Demo Relays a New Fetcher.
-`, "once\nfetched\nfetched\nonce\nfetched\nfetched\n"},
+Demo Wraps.
+`, strings.Repeat("once\nfetched\nfetched\n", 4) + "end\n"},
 		{"typed-wrapper", greeting + `Create "Relay|-s|-ed|-ing|-er" for Greeting any Text.
 Create "Report|-s|-ed|-ing|-er" for Relaying any Text.
 
@@ -213,6 +224,14 @@ func assertCoreBundle(t *testing.T, generated *generatedProgram) {
 func TestCoreHelloWorldRejectsRuntimeEffects(t *testing.T) {
 	const greet = "\n    Publicly create \"Greet|-s|-ed|-ing|-er\" as a New Function with No Inputs and No Outputs.\nPrint `hidden`.\n\n"
 	for _, action := range []string{
+		"Hello is Hello's Output.", "\n" + fetch + "Hello is a New Fetcher and then Prints `after`.",
+		strings.Replace(greet, "No Inputs", "Inputs of \"Name\" as Text", 1) + "Hello is Greeted `Ada`.", greet + nativeWrap + "Hello's Output Greets.\n\nHello Wraps.",
+		nativeWrap + "Define \"Saved\" as Hello's Output.\nPrint `after`.\n\nHello Wraps.",
+		"\n" + fetch + nativeWrap + "Define \"Saved\" as a New List of a New Fetcher.\nPrint `after`.\n\nHello Wraps.",
+		"Create \"Repeat|-s|-ed|-ing|-er\" for Processing No Printer.\nHello Repeats `visible`.",
+		"Create \"Repeat|-s|-ed|-ing|-er\" for Processing a New Printer from Hello's Output.\nHello Repeats `visible`.",
+		"\n" + fetch + "Create \"Repeat|-s|-ed|-ing|-er\" for Processing a New Printer from a New Fetcher.\nHello Repeats `visible`.",
+		strings.Replace(nativeWrap, "Function with", "Function of a New Text from Hello's Output with", 1) + "Print `after`.\n",
 		"Build Hello.", "Run Hello.", "Stop Hello.", "Await Hello.", "Start Hello.", "Execute Hello.",
 		"No Hello Prints `hidden`.", "No It Prints `hidden`.",
 		"Hello from Hello's Error Prints `hidden`.", "It from Hello's Output Prints `hidden`.",

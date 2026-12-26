@@ -9,11 +9,13 @@ import (
 // registrationSite borrows the grammar's declaration and value nodes. Sibling
 // clauses are independent sites; clauses inside values remain definition bodies.
 type registrationSite struct {
-	subject   *subjectGram
-	predicate *predicateGram
-	clause    *clauseGram
-	parameter bool
-	resultOf  *clauseGram
+	label      *token
+	subject    *subjectGram
+	predicate  *predicateGram
+	clause     *clauseGram
+	parameter  bool
+	resultOf   *clauseGram
+	directives []*objectGram
 }
 
 func (s registrationSite) isAlias() bool {
@@ -55,19 +57,19 @@ func (s registrationSite) aliasOperands() (*token, *token, error) {
 	return nil, nil, lerrors.Syntax.Errorf("alias requires a source")
 }
 
-func (s registrationSite) target() (*token, error) {
+func (s registrationSite) operands() (*token, *token, error) {
 	if s.isAlias() {
-		_, target, err := s.aliasOperands()
-		return target, err
+		return s.aliasOperands()
 	}
 	sb := s.subject
 	if sb == nil || sb.noun == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
-	if !sb.noun.isDeclare() {
-		return sb.noun, nil
+	var err error
+	if sb.noun.isDeclare() {
+		err = sb.checkLabel(sb.phrase != nil && (s.predicate != nil || s.resultOf != nil))
 	}
-	return sb.noun, sb.checkLabel(sb.phrase != nil && (s.predicate != nil || s.resultOf != nil))
+	return nil, sb.noun, err
 }
 
 func (s registrationSite) valueObject() *objectGram {
@@ -122,104 +124,82 @@ func (s registrationSite) declaration() (extractedDeclaration, error) {
 	return extractedDeclaration{Token: sb.noun, Record: rec}, nil
 }
 
-// Clauses nested in a value or directive own their modifiers. Visit each
-// operand once, even when a singular field also aliases the first object.
-func (s registrationSite) nestedClauses() []*clauseGram {
-	var clauses []*clauseGram
-	var visitPhrase func(*phraseGram)
-	visitObject := func(object *objectGram) {
-		if object == nil {
+// The same operands own their nested clauses, Process bodies and signature
+// labels. Traverse them together so registration and scope preparation agree.
+func (s *registrationSite) children() (nested []*clauseGram, labels []registrationSite) {
+	var phrase func(*phraseGram)
+	object := func(o *objectGram) {
+		if o == nil {
 			return
 		}
-		if object.clause != nil {
-			clauses = append(clauses, object.clause)
+		if o.clause != nil {
+			nested = append(nested, o.clause)
 		}
-		visitPhrase(object.phrase)
+		if o.directivePhrase() != nil {
+			s.directives = append(s.directives, o)
+		}
+		phrase(o.phrase)
 	}
-	visitPhrase = func(phrase *phraseGram) {
-		for ; phrase != nil; phrase = phrase.phrase {
-			clauses = append(clauses, phrase.clauses...)
-			if phrase.subject != nil {
-				visitPhrase(phrase.subject.phrase)
+	phrase = func(p *phraseGram) {
+		for ; p != nil; p = p.phrase {
+			nested = append(nested, p.clauses...)
+			if p.subject != nil {
+				phrase(p.subject.phrase)
 			}
-			for _, object := range phrase.orderedObjects() {
-				visitObject(object)
+			if p.gType == "phrase.signature" {
+				for _, param := range p.subjects {
+					labels = append(labels, registrationSite{subject: param, parameter: true})
+				}
+			}
+			for _, child := range p.orderedObjects() {
+				object(child)
 			}
 		}
-	}
-	for _, object := range s.clause.orderedObjects() {
-		visitObject(object)
-	}
-	if s.clause != nil {
-		visitPhrase(s.clause.phrase)
 	}
 	if s.subject != nil {
-		visitPhrase(s.subject.phrase)
+		phrase(s.subject.phrase)
 	}
 	if s.predicate != nil {
-		visitObject(s.predicate.obj)
+		object(s.predicate.obj)
 	}
-	return clauses
+	if s.clause != nil {
+		phrase(s.clause.phrase)
+		for _, child := range s.clause.orderedObjects() {
+			object(child)
+		}
+		for _, result := range s.clause.resultLabels() {
+			labels = append(labels, registrationSite{subject: result, resultOf: s.clause})
+		}
+	}
+	return nested, labels
 }
 
-// walkRegistration visits ownership once, including definition bodies for
-// visibility validation. Only executable grammar positions may register values.
+// Only executable grammar positions may register values. Nested clauses
+// still own their modifiers and visibility.
 func (sg *statementGram) walkRegistration(visit func(registrationSite, []*token, bool) error) error {
 	if sg == nil {
 		return lerrors.Internal.Errorf("registration requires statement grammar")
 	}
-	var walk func(registrationSite, []*token, []*clauseGram, []*conditionalGram, bool) error
-	walk = func(site registrationSite, tokens []*token, clauses []*clauseGram, conditions []*conditionalGram, register bool) error {
-		direct := append([]*clauseGram(nil), clauses...)
-		nested := site.nestedClauses()
+	var walk func(registrationSite, []*token, []*clauseGram, bool) error
+	walk = func(site registrationSite, tokens []*token, clauses []*clauseGram, register bool) error {
+		var conditions []*conditionalGram
+		direct := clauses[:len(clauses):len(clauses)]
+		nested, supplemental := site.children()
 		if site.clause != nil {
 			direct = append(direct, site.clause.clauses...)
 		}
 		if site.predicate != nil {
 			direct = append(direct, site.predicate.clauses...)
-			conditions = append(conditions, site.predicate.conditionals...)
+			conditions = site.predicate.conditionals
 		}
-		var supplemental []registrationSite
-		parameters := make(map[*subjectGram]bool)
-		var signatures func(*objectGram)
-		signatures = func(object *objectGram) {
-			if object == nil {
-				return
-			}
-			for phrase := object.phrase; phrase != nil; phrase = phrase.phrase {
-				if phrase.gType == "phrase.signature" {
-					for _, parameter := range phrase.subjects {
-						if !parameters[parameter] {
-							supplemental = append(supplemental, registrationSite{subject: parameter, parameter: true})
-							parameters[parameter] = true
-						}
-					}
-				}
-				for _, child := range phrase.orderedObjects() {
-					signatures(child)
-				}
-			}
-		}
-		signatures(site.valueObject())
-		if site.clause != nil {
-			for _, object := range site.clause.orderedObjects() {
-				signatures(object)
-			}
-			for _, result := range site.clause.resultLabels() {
-				supplemental = append(supplemental, registrationSite{subject: result, resultOf: site.clause})
-			}
-		}
-		own := tokens
+		excluded := selectTokens()
 		for _, child := range supplemental {
-			own = selectTokens(child.subject.tokens).remaining(own)
+			excluded.add(child.subject.tokens...)
 		}
-		for _, child := range append(append([]*clauseGram(nil), direct...), nested...) {
-			own = selectTokens(child.tokens).remaining(own)
-		}
-		for _, conditional := range conditions {
-			own = selectTokens(conditional.tokens).remaining(own)
-		}
-		if err := visit(site, own, register); err != nil {
+		children := append(direct, nested...)
+		addGrammarTokens(excluded, children...)
+		addGrammarTokens(excluded, conditions...)
+		if err := visit(site, excluded.remaining(tokens), register); err != nil {
 			return err
 		}
 		for _, child := range supplemental {
@@ -228,28 +208,24 @@ func (sg *statementGram) walkRegistration(visit func(registrationSite, []*token,
 			}
 		}
 		seen := make(map[*clauseGram]bool)
-		for _, group := range []struct {
-			clauses  []*clauseGram
-			register bool
-		}{{direct, register}, {nested, false}} {
-			for _, child := range group.clauses {
-				if seen[child] {
-					continue
-				}
-				seen[child] = true
-				if err := walk(registrationSite{subject: child.subject, predicate: child.predicate, clause: child}, child.tokens, nil, nil, group.register); err != nil {
-					return err
-				}
+		for i, child := range children {
+			if seen[child] {
+				continue
+			}
+			seen[child] = true
+			next := registrationSite{subject: child.subject, predicate: child.predicate, clause: child}
+			if err := walk(next, child.tokens, nil, register && i < len(direct)); err != nil {
+				return err
 			}
 		}
 		for _, conditional := range conditions {
-			if err := walk(registrationSite{}, conditional.tokens, conditional.clauses, nil, register); err != nil {
+			if err := walk(registrationSite{}, conditional.tokens, conditional.clauses, register); err != nil {
 				return err
 			}
 		}
 		return nil
 	}
-	return walk(registrationSite{subject: sg.subject, predicate: sg.predicate}, sg.tokens, sg.clauses, nil, true)
+	return walk(registrationSite{subject: sg.subject, predicate: sg.predicate}, sg.tokens, sg.clauses, true)
 }
 
 func (sg *statementGram) registrationSites() ([]registrationSite, error) {
@@ -264,20 +240,17 @@ func (sg *statementGram) registrationSites() ([]registrationSite, error) {
 				}
 			}
 		}
-		if !site.isDescriptor() {
-			for _, tok := range own {
-				if tok.hasRole("conjunction", "exclusive") {
-					return lerrors.Unsupported.Errorf("alternative actions or operands are unsupported")
-				}
-			}
-		}
-		target, err := site.target()
+		_, target, err := site.operands()
 		if err != nil {
 			return err
 		}
 		// A qualifier may bury the label inside an operand. Even a deferred
 		// clause must own its declaration before it can be used as an alias.
+		descriptor := site.isDescriptor()
 		for _, tok := range own {
+			if !descriptor && tok.hasRole("conjunction", "exclusive") {
+				return lerrors.Unsupported.Errorf("alternative actions or operands are unsupported")
+			}
 			if tok.isDeclare() && tok != target {
 				if !register {
 					return lerrors.Unsupported.Errorf("unsupported qualifier before declaration %q", tok.rawBytes)
@@ -285,7 +258,9 @@ func (sg *statementGram) registrationSites() ([]registrationSite, error) {
 				return lerrors.Internal.Errorf("declaration token %q has no owning grammar site", tok.rawBytes)
 			}
 		}
-		if register && target != nil && (target.isDeclare() || site.isDescriptor()) {
+		if register && target != nil && (target.isDeclare() || descriptor) {
+			site.label = target
+			site.directives = nil
 			sites = append(sites, site)
 		}
 		return nil

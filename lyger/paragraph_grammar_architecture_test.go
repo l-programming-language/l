@@ -60,9 +60,9 @@ func TestParagraphGrammarVisibilityTargets(t *testing.T) {
 			var got []declarationVisibility
 			for _, record := range records {
 				got = append(got, record.Visibility)
-				visibility, err := stmt.sGram.declarationVisibility(record.Token)
-				if err != nil || visibility != record.Visibility {
-					t.Fatalf("early visibility = %v, %v; extraction = %v", visibility, err, record.Visibility)
+				visibility := stmt.sGram.visibility[record.Token]
+				if visibility != record.Visibility {
+					t.Fatalf("early visibility = %v; extraction = %v", visibility, record.Visibility)
 				}
 				if strings.Contains(strings.ToLower(record.Record.ID), "public") {
 					t.Fatalf("visibility changed ID %q", record.Record.ID)
@@ -102,9 +102,8 @@ func TestParagraphGrammarEarlyVisibilityAndValueDescriptors(t *testing.T) {
 				target = tok
 			}
 		}
-		visibility, err := stmt.sGram.declarationVisibility(target)
-		if err != nil || visibility != visibilityPublic {
-			t.Fatalf("early descriptor/alias visibility = %s, %v", visibility, err)
+		if visibility := stmt.sGram.visibility[target]; visibility != visibilityPublic {
+			t.Fatalf("early descriptor/alias visibility = %s", visibility)
 		}
 	}
 	config := canonicalTestOptions()

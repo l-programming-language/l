@@ -115,8 +115,17 @@ type statementRegistration struct {
 	declarations    []extractedDeclaration
 	descriptors     []*descriptorDefinition
 	functions       []*sourceFunction
-	processTokens   map[*token]token
+	borrowedTokens  map[*token]token
 	processBindings map[*token]*scopeDeclaration
+}
+
+func (prepared *statementRegistration) borrow(tok *token) {
+	if prepared.borrowedTokens == nil {
+		prepared.borrowedTokens = make(map[*token]token)
+	}
+	if _, saved := prepared.borrowedTokens[tok]; !saved {
+		prepared.borrowedTokens[tok] = *tok
+	}
 }
 
 func (c *Compilation) prepareAlias(site registrationSite) (extractedDeclaration, error) {
@@ -192,13 +201,7 @@ func (c *Compilation) prepareAlias(site registrationSite) (extractedDeclaration,
 }
 
 func (c *Compilation) prepareDescriptor(stmt *lStatement, site registrationSite, prepared *statementRegistration) error {
-	subject, err := site.target()
-	if err != nil {
-		return err
-	}
-	if subject == nil {
-		return lerrors.Syntax.Errorf("descriptor requires a subject")
-	}
+	subject := site.label
 	obj := site.valueObject()
 	isDescriptorType := obj != nil && obj.noun != nil && obj.noun.tType == "type.lexeme.adjective"
 	rec, err := c.resolver().reference(subject)
@@ -276,26 +279,21 @@ func (c *Compilation) prepareDescriptor(stmt *lStatement, site registrationSite,
 	return nil
 }
 
-func (c *Compilation) prepareRegistration(stmt *lStatement, sites []registrationSite) (statementRegistration, error) {
-	var prepared statementRegistration
-	visibilities, err := stmt.sGram.declarationVisibilities()
-	if err != nil {
-		return prepared, err
-	}
+func (c *Compilation) prepareRegistration(stmt *lStatement, sites []registrationSite, prepared *statementRegistration) error {
 	for _, site := range sites {
 		object := site.valueObject()
 		if err := c.constructionValueRoles(object); err != nil {
-			return statementRegistration{}, err
+			return err
 		}
-		handled, err := c.prepareDefinitionBindingSite(stmt, site, &prepared)
+		handled, err := c.prepareDefinitionBindingSite(stmt, site, prepared)
 		if !handled && err == nil {
-			handled, err = c.prepareFunctionSite(stmt, site, &prepared)
+			handled, err = c.prepareFunctionSite(stmt, site, prepared)
 		}
 		if !handled && err == nil && site.isDescriptor() {
-			handled, err = true, c.prepareDescriptor(stmt, site, &prepared)
+			handled, err = true, c.prepareDescriptor(stmt, site, prepared)
 		}
 		if err != nil {
-			return statementRegistration{}, err
+			return err
 		}
 		if handled {
 			continue
@@ -307,13 +305,13 @@ func (c *Compilation) prepareRegistration(stmt *lStatement, sites []registration
 			declaration, err = site.declaration()
 		}
 		if err != nil {
-			return statementRegistration{}, err
+			return err
 		}
 		value := declaration.Record.Value
 		if declaration.Alias == nil && value.Lexeme != nil && value.Lexeme.Value == "" && len(value.Lexeme.Actions) > 0 {
-			formals, err := sourceParametersIn(stmt, site.parameterTokens())
+			formals, err := sourceParametersIn(stmt, site.parameterTokens(), sites)
 			if err != nil {
-				return statementRegistration{}, err
+				return err
 			}
 			value.Lexeme.Inputs = make([]string, len(formals))
 			for index, formal := range formals {
@@ -340,15 +338,15 @@ func (c *Compilation) prepareRegistration(stmt *lStatement, sites []registration
 				err = object.checkScalar()
 			}
 			if err != nil {
-				return statementRegistration{}, err
+				return err
 			}
 		}
 		prepared.declarations = append(prepared.declarations, declaration)
 	}
 	for i := range prepared.declarations {
-		prepared.declarations[i].Visibility = visibilities[prepared.declarations[i].Token]
+		prepared.declarations[i].Visibility = stmt.sGram.visibility[prepared.declarations[i].Token]
 	}
-	return prepared, nil
+	return nil
 }
 
 func (c *Compilation) registerStatement(stmt *lStatement) (err error) {
@@ -356,19 +354,22 @@ func (c *Compilation) registerStatement(stmt *lStatement) (err error) {
 	if err != nil {
 		return err
 	}
-	prepared, err := c.prepareRegistration(stmt, sites)
-	if err != nil {
-		return err
-	}
+	var prepared statementRegistration
 	defer func() {
 		if err != nil {
-			for tok, original := range prepared.processTokens {
+			for tok, original := range prepared.borrowedTokens {
 				*tok = original
 			}
 		}
 	}()
+	if err = c.prepareRegistration(stmt, sites, &prepared); err != nil {
+		return err
+	}
 	if err = c.prepareProcessInputs(stmt, &prepared); err != nil {
 		return err
 	}
-	return c.publishRegistration(stmt, prepared)
+	if err = c.publishRegistration(stmt, prepared); err == nil {
+		stmt.sGram.sites = sites
+	}
+	return err
 }

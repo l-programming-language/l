@@ -15,10 +15,7 @@ func (b *instructionBuilder) prepareCaptures() error {
 			if rec.Value == nil || rec.Value.Type != storageLexeme || b.semantics.Aliases[rec] != nil {
 				continue
 			}
-			body, err := b.semantics.definitionActions(rec)
-			if err != nil {
-				return err
-			}
+			body := b.semantics.definitionSite(rec).actionClauses()
 			if len(body) == 0 {
 				continue
 			}
@@ -56,11 +53,7 @@ func (b *instructionBuilder) prepareCaptures() error {
 						if _, native := tok.nativeRole(); native {
 							continue
 						}
-						actions, err := b.semantics.definitionActions(found)
-						if err != nil {
-							return err
-						}
-						if len(actions) > 0 && !seenCalls[binding] {
+						if !seenCalls[binding] && len(b.semantics.definitionSite(found).actionClauses()) > 0 {
 							event.CaptureCalls = append(event.CaptureCalls, binding)
 							seenCalls[binding] = true
 						}
@@ -78,7 +71,7 @@ func (b *instructionBuilder) prepareCaptures() error {
 
 // declarationInstruction keeps Function and action bindings in ordinary control flow.
 func (b *instructionBuilder) declarationInstruction(site registrationSite, ctx instructionContext) (*instruction, error) {
-	target, err := site.target()
+	from, target, err := site.operands()
 	if err != nil {
 		return nil, err
 	}
@@ -92,11 +85,7 @@ func (b *instructionBuilder) declarationInstruction(site registrationSite, ctx i
 		current.Target = &instructionValue{Kind: operandSymbol, Type: valueFunction, RuntimeType: function.signature(), Record: rec, ID: rec.ID, Runtime: true}
 		return current, nil
 	}
-	if site.isAlias() {
-		from, _, err := site.aliasOperands()
-		if err != nil {
-			return nil, err
-		}
+	if from != nil {
 		if from.binding == nil {
 			return nil, lerrors.Internal.Errorf("alias source has no binding")
 		}
@@ -105,7 +94,7 @@ func (b *instructionBuilder) declarationInstruction(site registrationSite, ctx i
 			return nil, err
 		}
 		if b.captures[canonical] == nil {
-			return nil, nil
+			return b.functionAlias(from, rec, ctx)
 		}
 		event := ctx.newInstruction(instructionAliasAction)
 		event.Callable = rec

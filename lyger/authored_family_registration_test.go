@@ -369,36 +369,32 @@ func TestNativeFunctionInertWrappersRequireOwnInvocationFamily(t *testing.T) {
 
 func testNativeFunctionInvocationFamily(t *testing.T, declaration, action string) {
 	t.Helper()
-	for _, route := range []string{"positional action", "named action", "native body", "construction"} {
-		t.Run(route, func(t *testing.T) {
-			source := nativeFamilyFunction + declaration + "Create \"Perform|-s|-ed|-ing|-er\" for " + action + ".\n"
-			if route == "construction" {
-				source += exerciseHeader + "Return a New Task.\n"
-			} else if route == "native body" {
-				source += exerciseHeader + "Return a New Performer.\n"
+	source := nativeFamilyFunction + declaration + "Create \"Perform|-s|-ed|-ing|-er\" for " + action + ".\n"
+	for _, tc := range []struct{ route, entry, body string }{
+		{"positional action", "Perform", ""},
+		{"named action", "Perform", ""},
+		{"native body", "Exercise", exerciseHeader + "Return a New Performer.\n"},
+		{"construction", "Exercise", exerciseHeader + "Return a New Task.\n"},
+	} {
+		t.Run(tc.route, func(t *testing.T) {
+			c := compileDefinitionSource(t, source+tc.body, "native-invocation-family.l")
+			if tc.route != "named action" {
+				requireBindingFamily(t, c, tc.entry)
+				return
 			}
-			c := compileDefinitionSource(t, source, "native-invocation-family.l")
-			var err error
-			switch route {
-			case "positional action":
-				_, err = c.ComposeDefinition("Perform")
-			case "named action":
-				_, err = c.instantiateNamedDefinition(c.Memory["Perform"], map[string]DefinitionArgument{}, map[string]bool{}, make(map[*record]bool))
-			case "native body", "construction":
-				_, err = c.ComposeDefinition("Exercise")
-			}
+			_, err := c.instantiateDefinition(c.Memory[tc.entry], map[string]DefinitionArgument{})
 			if !errors.Is(err, lerrors.Syntax) || !strings.Contains(err.Error(), "this binding's complete verb family") {
-				t.Fatalf("noun alias acquired Function invocation permission through %s: %v", route, err)
+				t.Fatalf("noun alias acquired Function invocation permission: %v", err)
 			}
 		})
 	}
 }
 
 func TestNativeFunctionBindingFamiliesPreserveConstructionAndCalls(t *testing.T) {
-	for _, tc := range []struct{ family, target, result string }{
-		{"Task|-s|-like|-ing", "Reader", "Task"},
-		{"Task|-s|-like|-s", "Reader", "Tasks"},
-		{"Task|-s|-ed|-ing|-er", "Read", "Tasker"},
+	for _, tc := range []struct{ family, target, result, actor string }{
+		{"Task|-s|-like|-ing", "Reader", "Task", "Reader"},
+		{"Task|-s|-like|-s", "Reader", "Tasks", "Fetcher"},
+		{"Task|-s|-ed|-ing|-er", "Read", "Tasker", ""},
 	} {
 		for _, copy := range nativeFunctionFamilyCopies(tc.family, tc.target, tc.target == "Reader") {
 			t.Run(tc.result+"/"+copy.name, func(t *testing.T) {
@@ -406,17 +402,13 @@ func TestNativeFunctionBindingFamiliesPreserveConstructionAndCalls(t *testing.T)
 				if tc.target == "Reader" {
 					c := compileDefinitionSource(t, source+exerciseHeader+"Return a New "+tc.result+".\n", "native-invocation-control.l")
 					requireBindingFamily(t, c, "Exercise")
-					actor := "Reader"
-					if tc.result == "Tasks" {
-						actor = "Fetcher"
-					}
-					control := source + "Use Read as \"Fetch|-es|-ed|-ing|-er\".\n" + exerciseHeader + "Return a New " + actor + ".\n"
+					control := source + "Use Read as \"Fetch|-es|-ed|-ing|-er\".\n" + exerciseHeader + "Return a New " + tc.actor + ".\n"
 					testExercise(t, compileDefinitionSource(t, control, "native-actor.l"))
 					return
 				}
 				source += "Create \"Perform|-s|-ed|-ing|-er\" for Tasking.\n"
 				c := compileDefinitionSource(t, source+exerciseHeader+"Return a New Performer.\n", "native-invocation-control.l")
-				instance, err := c.instantiateNamedDefinition(c.Memory["Perform"], map[string]DefinitionArgument{}, map[string]bool{}, make(map[*record]bool))
+				instance, err := c.instantiateDefinition(c.Memory["Perform"], map[string]DefinitionArgument{})
 				if err != nil || !strings.Contains(instance.Expression, "Key: ~(read)~") {
 					t.Fatalf("named source action lost its explicit invocation family: %s, %v", instance.Expression, err)
 				}
@@ -424,7 +416,6 @@ func TestNativeFunctionBindingFamiliesPreserveConstructionAndCalls(t *testing.T)
 			})
 		}
 	}
-
 }
 
 func TestNativeFunctionCopyWrappersPreserveConstruction(t *testing.T) {
@@ -441,10 +432,8 @@ func TestNativeFunctionCopyWrappersPreserveConstruction(t *testing.T) {
 				source := nativeFamilyFunction + tc.setup + fmt.Sprintf(declaration, tc.target) + "Create \"Perform|-s|-ed|-ing|-er\" for Tasking.\n\n    Publicly create \"Exercise|-s|-d|--ing|--er\" as a Generic `exercise` Function with No Inputs and Outputs of `f64`.\nReturn a New Performer.\n"
 				c := compileDefinitionSource(t, source, "native-construction-wrapper.l")
 				defer c.definitionScope()()
-				if _, err := c.ComposeDefinition("Perform"); err != nil {
-					t.Fatal(err)
-				}
-				if _, err := c.instantiateNamedDefinition(c.Memory["Perform"], map[string]DefinitionArgument{}, map[string]bool{}, make(map[*record]bool)); err != nil {
+				composeTestDefinition(t, c, "Perform")
+				if _, err := c.instantiateDefinition(c.Memory["Perform"], map[string]DefinitionArgument{}); err != nil {
 					t.Fatal(err)
 				}
 				observed := "0"

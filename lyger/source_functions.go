@@ -13,7 +13,6 @@ type functionParameter struct {
 	Type   runtimeTypeRef
 }
 type sourceFunction struct {
-	reference            string
 	Native               bool
 	Constructor          *constructionNode
 	aliases              map[*record]*record
@@ -124,6 +123,18 @@ func (c *Compilation) prepareFunctionSite(statement *lStatement, site registrati
 				return true, lerrors.DuplicateDeclaration.Errorf("duplicate declaration %s in Function results", result.ID)
 			}
 		}
+		// A later call or alias in this batch needs the actual result identity.
+		for _, use := range statement.tokens {
+			if use.pendingDeclaration == site.subject.noun && use.binding != nil {
+				if !result.isFunction() || !result.hasInvocationFamily() {
+					return true, lerrors.TypeMismatch.Errorf("callable result %s requires a Function", result.ID)
+				}
+				prepared.borrow(use)
+				binding := *use.binding
+				binding.Record = result
+				use.binding, use.mem = &binding, result.Value
+			}
+		}
 		prepared.declarations = append(prepared.declarations, extractedDeclaration{Token: site.subject.noun, Record: result})
 		return true, nil
 	}
@@ -160,10 +171,7 @@ func (c *Compilation) prepareFunctionSite(statement *lStatement, site registrati
 	if object.article.hasRole("article", "none") || object.directivePhrase() != nil || !native && object.phrase != signaturePhrase {
 		return true, lerrors.Unsupported.Errorf("unsupported Function header qualifier, operand or directive body")
 	}
-	target, err := site.target()
-	if err != nil {
-		return true, err
-	}
+	target := site.label
 	if target == nil || !target.isDeclare() {
 		return true, lerrors.Syntax.Errorf("Function requires a named declaration")
 	}
@@ -437,21 +445,13 @@ func (b *instructionBuilder) functionCaptures(function *sourceFunction) ([]*inst
 	return captures, calls
 }
 
-func (b *instructionBuilder) functionAlias(site registrationSite, ctx instructionContext) ([]*instruction, error) {
-	sourceToken, targetToken, err := site.aliasOperands()
-	if err != nil {
-		return nil, err
-	}
+func (b *instructionBuilder) functionAlias(sourceToken *token, target *record, ctx instructionContext) (*instruction, error) {
 	source, err := b.tokenValue(sourceToken, ctx)
 	if err != nil {
 		return nil, err
 	}
 	if source.Type != valueFunction {
 		return nil, nil
-	}
-	target := b.semantics.Subjects[targetToken]
-	if target == nil {
-		return nil, lerrors.Internal.Errorf("Function alias has no binding")
 	}
 	typ := source.RuntimeType
 	target.runtimeType = &typ
@@ -462,7 +462,7 @@ func (b *instructionBuilder) functionAlias(site registrationSite, ctx instructio
 	current := ctx.newInstruction(instructionAssign)
 	current.Target = &instructionValue{Kind: operandSymbol, Type: valueFunction, RuntimeType: typ, Record: target, ID: target.ID, Runtime: true}
 	current.Value = source
-	return []*instruction{current}, nil
+	return current, nil
 }
 
 func withoutGrammarCase(cases map[string]string, excluded ...string) map[string]string {

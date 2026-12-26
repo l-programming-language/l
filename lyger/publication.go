@@ -1,6 +1,8 @@
 package Lyger
 
 import (
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/l-programming-language/l/lerrors"
@@ -30,24 +32,17 @@ type declarationPublication struct {
 // publishRegistration connects grammar declarations to their reserved source
 // bindings. Public adds an index to the same record, never a second value.
 func (c *Compilation) publishRegistration(stmt *lStatement, prepared statementRegistration) error {
-	positions := make(map[*token]int, len(stmt.tokens))
-	for index, tok := range stmt.tokens {
-		positions[tok] = index
-	}
 	invoke := c.Semantics.invoke
 	var pending []declarationPublication
 	for _, declaration := range prepared.declarations {
 		tok, rec := declaration.Token, declaration.Record
-		index, exists := positions[tok]
-		if !exists || tok == nil || !tok.isDeclare() || rec == nil {
-			return lerrors.Internal.Errorf("declaration token does not belong to its source statement")
-		}
 		if c.Scope == nil {
 			return lerrors.Internal.Errorf("publication requires source scope")
 		}
 		reservation := c.Scope.declarations[tok]
-		if reservation == nil {
-			return lerrors.Internal.Errorf("declaration %q has no source binding", tok.rawBytes)
+		if tok == nil || !tok.isDeclare() || rec == nil || reservation == nil ||
+			reservation.TokenIndex < 0 || reservation.TokenIndex >= len(stmt.tokens) || stmt.tokens[reservation.TokenIndex] != tok {
+			return lerrors.Internal.Errorf("declaration token does not belong to its source statement")
 		}
 		staged := *rec
 		rec = &staged
@@ -63,7 +58,7 @@ func (c *Compilation) publishRegistration(stmt *lStatement, prepared statementRe
 		if err != nil {
 			return err
 		}
-		id, err := c.resolver().declarationID(stmt, index)
+		id, err := c.resolver().declarationID(stmt, reservation.TokenIndex)
 		if err != nil {
 			return err
 		}
@@ -166,16 +161,43 @@ func (c *Compilation) publishRegistration(stmt *lStatement, prepared statementRe
 		if descriptor == nil || descriptor.Record == nil || descriptor.Targets == nil {
 			return lerrors.Internal.Errorf("invalid prepared descriptor")
 		}
-		known := c.Semantics.Descriptors[descriptor.Record] != nil
-		for _, publication := range pending {
-			if publication.declaration.Record == descriptor.Record {
-				known = true
-				break
-			}
-		}
-		if !known {
+		if c.Semantics.Descriptors[descriptor.Record] == nil && !slices.ContainsFunc(pending, func(p declarationPublication) bool {
+			return p.declaration.Record == descriptor.Record
+		}) {
 			return lerrors.Internal.Errorf("descriptor %s has no prepared or published declaration", descriptor.Record.ID)
 		}
+	}
+	// Check same-statement references against all visible siblings before
+	// publishing any of them. A conflicting inflection invalidates the batch.
+	uses := make(map[*token]*tokenBinding)
+	for _, tok := range stmt.tokens {
+		if tok.pendingDeclaration == nil {
+			continue
+		}
+		records := make(map[string]*record, len(pending))
+		maps.Copy(records, tok.scope.candidates(tok.rawBytes))
+		var target *declarationPublication
+		for i := range pending {
+			p := &pending[i]
+			if p.reservation.Scope == tok.scope {
+				records[p.staged.ID] = &p.staged
+				if p.declaration.Token == tok.pendingDeclaration {
+					target = p
+				}
+			}
+		}
+		binding, err := resolveTokenBinding(tok.rawBytes, records)
+		if err != nil {
+			return err
+		}
+		if target == nil || binding == nil || binding.Record != &target.staged {
+			return lerrors.UnresolvedReference.Errorf("same-statement declaration %s was not published", tok.rawBytes)
+		}
+		binding.Record = target.declaration.Record
+		if tok.binding != nil && tok.binding.Record == binding.Record {
+			binding = tok.binding // Keep the form selected by grammar.
+		}
+		uses[tok] = binding
 	}
 	for tok, reservation := range prepared.processBindings {
 		scope, original := reservation.Scope, c.Scope.declarations[tok]
@@ -192,6 +214,11 @@ func (c *Compilation) publishRegistration(stmt *lStatement, prepared statementRe
 	c.Semantics.invoke = invoke
 	for _, publication := range pending {
 		publication.commit(c, stmt)
+	}
+	for tok, binding := range uses {
+		tok.binding, tok.tType, tok.mem = binding, binding.lexicalType(), &entry{}
+		tok.mem.bindFrom(binding.Record.Value)
+		tok.pendingDeclaration = nil
 	}
 	for _, descriptor := range prepared.descriptors {
 		c.Semantics.Descriptors[descriptor.Record] = descriptor

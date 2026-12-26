@@ -48,13 +48,20 @@ func (object *objectGram) requireActor() error {
 	if object.signaturePhrase() != nil || slices.ContainsFunc(constructorOperands(object), (*objectGram).signatureItem) {
 		return lerrors.Syntax.Errorf("a Function call cannot declare a signature")
 	}
+	return object.checkCall()
+}
+
+func (object *objectGram) checkCall() error {
+	if object == nil {
+		return nil
+	}
 	if object.article.hasRole("article", "none") {
-		return lerrors.Unsupported.Errorf("No cannot qualify a Function call")
+		return lerrors.Unsupported.Errorf("No cannot qualify a call")
 	}
 	for p := object.phrase; p != nil; p = p.phrase {
 		for _, prep := range p.prepositions {
 			if prep.hasRole("preposition", "conjoinment.objective") {
-				return lerrors.Unsupported.Errorf("unsupported Function operand read")
+				return lerrors.Unsupported.Errorf("unsupported call operand read")
 			}
 		}
 	}
@@ -62,6 +69,9 @@ func (object *objectGram) requireActor() error {
 }
 
 func (node *constructionNode) validateRole(dynamic map[*record]bool) error {
+	if err := node.Source.checkCall(); err != nil {
+		return err
+	}
 	if err := node.Source.constructionRole(); err != nil {
 		rec := node.Definition
 		if rec != nil && (dynamic[rec] || rec.Value != nil && rec.Value.Runtime != nil) {
@@ -420,10 +430,7 @@ func (c *Compilation) constructApplications() error {
 			if c.Semantics.appOwners[app] != rec {
 				continue
 			}
-			_, site, err := c.Semantics.definitionSite(rec)
-			if err != nil {
-				return err
-			}
+			site := c.Semantics.definitionSite(rec)
 			if site == nil {
 				return lerrors.Internal.Errorf("application %s has no source declaration", app.ID)
 			}

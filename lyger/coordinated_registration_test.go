@@ -11,6 +11,9 @@ import (
 
 func TestProcessRegistrationFailureIsAtomic(t *testing.T) {
 	for _, tc := range []struct{ source, diagnostic string }{
+		{selectFunction + "Select as \"Fetch|-es|-ed|-ing|-er\" and then Fetch `value` as \"First\" and \"Last\".", "result names"},
+		{selectFunction + "Select as \"Fetch|-es|-ed\" and then Show Fetch.", "family"},
+		{selectFunction + "Define \"Fetcher\" as 7.\nSelect as \"Fetch|-es|-ed|-ing|-er\" and then Show a New Fetcher of `value`.", "ambiguous"},
 		{`Define "first" as 1 and define No "last" as 2.`, "unsupported qualifier"},
 		{`Define "first" as 1 and use Print as No "Display|-s|-ed|-ing|-er".`, "unsupported qualifier"},
 		{`Create "Relay|-s|-ed|-ing|-er" for Using Print as No "Display|-s|-ed|-ing|-er".`, "unsupported qualifier"},
@@ -79,10 +82,7 @@ func TestProcessRegistrationFailureIsAtomic(t *testing.T) {
 }
 
 func TestProcessRegistrationNestedShadowing(t *testing.T) {
-	c := paragraphPublicationSource(t, "Define \"payload\" as `outside`.\nDefine \"Body|-ies|-like|-ing\" as a New Process with Inputs of \"payload\" as `String` for Printing Payload and then Processing a New Process with Inputs of \"payload\" as `String` for Printing Payload.")
-	if c.Error != nil {
-		t.Fatal(c.Error)
-	}
+	c := checkedPublication(t, "Define \"payload\" as `outside`.\nDefine \"Body|-ies|-like|-ing\" as a New Process with Inputs of \"payload\" as `String` for Printing Payload and then Processing a New Process with Inputs of \"payload\" as `String` for Printing Payload.")
 	var inputs []*record
 	for _, tok := range c.Statements[len(c.Statements)-1].tokens {
 		if rec := c.Semantics.Subjects[tok]; rec != nil && rec.definitionArgument != nil && rec.definitionArgument.processType != nil {
@@ -116,10 +116,7 @@ func TestCoordinatedRegistrationAliasAndScalar(t *testing.T) {
 			if tc.local {
 				prefix += "\n    "
 			}
-			compilation := paragraphPublicationSource(t, prefix+tc.sentence+"\n")
-			if compilation.Error != nil {
-				t.Fatal(compilation.Error)
-			}
+			compilation := checkedPublication(t, prefix+tc.sentence+"\n")
 			alias := paragraphBindingDeclarations(t, compilation, "Primary", 1)[0]
 			count := paragraphBindingDeclarations(t, compilation, "count", 1)[0]
 			worker := compilation.Memory["Worker"]
@@ -154,11 +151,8 @@ func TestCoordinatedRegistrationAliasAndScalar(t *testing.T) {
 func TestCoordinatedRegistrationAliasesKeepTheirOwnSources(t *testing.T) {
 	for _, second := range []string{"Worker", "Other"} {
 		t.Run(second, func(t *testing.T) {
-			compilation := paragraphPublicationSource(t, "\"Worker\" is an App.\n\"Other\" is an App.\n"+
+			compilation := checkedPublication(t, "\"Worker\" is an App.\n\"Other\" is an App.\n"+
 				"Use Worker as \"Primary\" and use "+second+" as \"Secondary\".\n")
-			if compilation.Error != nil {
-				t.Fatal(compilation.Error)
-			}
 			for _, pair := range [][2]string{{"Primary", "Worker"}, {"Secondary", second}} {
 				alias := compilation.Memory[pair[0]]
 				canonical, err := canonicalRecord(alias, compilation.Semantics.Aliases)
@@ -176,11 +170,8 @@ func TestCoordinatedRegistrationAliasesKeepTheirOwnSources(t *testing.T) {
 func TestCoordinatedRegistrationDefinitionLiteralOwnership(t *testing.T) {
 	const first = "`<DEF>E{|Statement: ~first()~|}<DEF>`"
 	const second = "`<DEF>E{|Statement: ~second()~|}<DEF>`"
-	compilation := paragraphPublicationSource(t, "Define \"Alpha|-s|-like|-ing\" as "+first+" and define \"Beta|-s|-like|-ing\" as "+second+".\n"+
+	compilation := checkedPublication(t, "Define \"Alpha|-s|-like|-ing\" as "+first+" and define \"Beta|-s|-like|-ing\" as "+second+".\n"+
 		"Use Beta as \"Alias|-es|-like|-ing\".\n")
-	if compilation.Error != nil {
-		t.Fatal(compilation.Error)
-	}
 	alpha := paragraphBindingDeclarations(t, compilation, "Alpha", 1)[0]
 	beta := paragraphBindingDeclarations(t, compilation, "Beta", 1)[0]
 	if alpha.record == beta.record || alpha.statement != beta.statement {
@@ -296,8 +287,8 @@ func coordinatedRegistrationPrepared(t *testing.T, compilation *Compilation, sou
 	if err != nil {
 		t.Fatal(err)
 	}
-	prepared, err := compilation.prepareRegistration(statement, sites)
-	if err != nil {
+	var prepared statementRegistration
+	if err := compilation.prepareRegistration(statement, sites, &prepared); err != nil {
 		t.Fatal(err)
 	}
 	return statement, prepared
@@ -307,10 +298,7 @@ func TestCoordinatedRegistrationLaterFailureRollsBackEarlierMetadata(t *testing.
 	for _, first := range []string{"alias", "descriptor"} {
 		for _, failure := range []string{"invalid value", "duplicate"} {
 			t.Run(first+"/"+failure, func(t *testing.T) {
-				compilation := paragraphPublicationSource(t, "\"Worker\" is an App.\n\"later\" is 9.\n")
-				if compilation.Error != nil {
-					t.Fatal(compilation.Error)
-				}
+				compilation := checkedPublication(t, "\"Worker\" is an App.\n\"later\" is 9.\n")
 				source := `Use Worker as "Earlier" and publicly define "later" as 2`
 				if first == "descriptor" {
 					source = `"Earlier" is a New Adjective describing any App and publicly define "later" as 2`
@@ -349,10 +337,7 @@ func TestCoordinatedRegistrationLaterFailureRollsBackEarlierMetadata(t *testing.
 }
 
 func TestCoordinatedRegistrationFailedRefinementPreservesPublishedDescriptor(t *testing.T) {
-	compilation := paragraphPublicationSource(t, "\"Shape\" is a New Adjective describing any App.\nIt describes any App.\n")
-	if compilation.Error != nil {
-		t.Fatal(compilation.Error)
-	}
+	compilation := checkedPublication(t, "\"Shape\" is a New Adjective describing any App.\nIt describes any App.\n")
 	record := compilation.Memory["Shape"]
 	original := compilation.Semantics.Descriptors[record]
 	if original == nil || len(original.Rules) != 1 {
@@ -391,11 +376,8 @@ func TestCoordinatedRegistrationFailedRefinementPreservesPublishedDescriptor(t *
 
 func TestCoordinatedRegistrationDescriptorDoesNotBorrowSiblingLiteral(t *testing.T) {
 	const literal = "`<DEF>E{|Statement: ~unrelated()~|}<DEF>`"
-	compilation := paragraphPublicationSource(t, "\"Unrelated|-s|-like|---ing\" is "+literal+" and \"Shape\" is a New Adjective describing any App.\n"+
+	compilation := checkedPublication(t, "\"Unrelated|-s|-like|---ing\" is "+literal+" and \"Shape\" is a New Adjective describing any App.\n"+
 		"It describes any App.\n")
-	if compilation.Error != nil {
-		t.Fatal(compilation.Error)
-	}
 	record := compilation.Memory["Shape"]
 	descriptor := compilation.Semantics.Descriptors[record]
 	if descriptor == nil || len(descriptor.Rules) != 1 || descriptor.Rules[0].Template != nil || record.Value.Lexeme.Value != "" {
@@ -419,10 +401,7 @@ func TestCoordinatedRegistrationDescriptorVisibilityAndNominalAlias(t *testing.T
 		}
 		t.Run(name, func(t *testing.T) {
 			source := paragraphDescriptorWidget + "Use Widget as \"Handle|-s|-like|--ing\".\n\n    \"count\" is 1 and \"Shape\" is a New " + modifier + "Adjective describing any Handle.\nIt describes any Widget.\n"
-			compilation := paragraphPublicationSource(t, source)
-			if compilation.Error != nil {
-				t.Fatal(compilation.Error)
-			}
+			compilation := checkedPublication(t, source)
 			shape := paragraphBindingDeclarations(t, compilation, "Shape", 1)[0]
 			widget := compilation.Memory["Widget"]
 			descriptor := compilation.Semantics.Descriptors[shape.record]

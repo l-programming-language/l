@@ -75,7 +75,7 @@ func (c Compilation) checkFunctionBodies() error {
 		active[fn.Record] = true
 	}
 	for _, fn := range c.definitionFunctions {
-		if _, err := c.functionBody(fn, active, dynamic); err != nil {
+		if _, err := c.functionDefinition(fn, active, dynamic); err != nil {
 			return fn.Header.source.Span.wrapError(err)
 		}
 		active[fn.Record] = true

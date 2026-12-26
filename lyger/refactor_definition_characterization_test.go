@@ -75,7 +75,7 @@ func TestRefactorDefinitionVariadicBindingRemainsExactCase(t *testing.T) {
 	} {
 		t.Run(tc.slot+"/"+tc.kind, func(t *testing.T) {
 			template := parseTestDefinition(t, `<DEF>W^<@Steps|`+tc.slot+`@><DEF>`)
-			bindings, err := definitionArguments(template, []DefinitionArgument{{Kind: tc.kind, Text: "A"}, {Kind: tc.kind, Text: "W"}})
+			bindings, err := bindDefinitionArguments(template, []DefinitionArgument{{Kind: tc.kind, Text: "A"}, {Kind: tc.kind, Text: "W"}}, nil, nil)
 			if tc.wantError != "" {
 				if err == nil || err.Error() != tc.wantError {
 					t.Fatalf("binding error = %v, want %q", err, tc.wantError)

@@ -115,32 +115,23 @@ func (sb *conditionGram) gramSwitch(term grammarTerm) error {
 
 func (sb *conditionGram) lexSwitch(term grammarTerm) error {
 	// VERB.COMPARATIVE.ACTIVE and VERB.APPROPRIATIVE.ACTIVE retain their cases.
-	var destination **token
+	available := sb.getUnassociatedTokens()
 	switch {
 	case term.Kind == termLexical && term.POS == posAdverb:
-		destination = &sb.adverb
+		return term.associateLexicalToken(available, &sb.adverb, lexicalMatchQualified)
 	case term.Kind == termLexical && term.POS == posVerb:
-		destination = &sb.verb
+		return term.associateLexicalToken(available, &sb.verb, lexicalMatchQualified)
 	case term.Kind == termLexical && term.POS == posArticle:
-		destination = &sb.article
+		return term.associateLexicalToken(available, &sb.article, lexicalMatchQualified)
 	case term.Kind == termLexical && term.POS == posPreposition:
-		prep, err := term.lexicalToken(sb.getUnassociatedTokens(), lexicalMatchQualified)
-		if err != nil {
-			return err
-		}
+		prep, err := term.lexicalToken(available, lexicalMatchQualified)
 		if prep != nil {
 			sb.prepositions = append(sb.prepositions, prep)
 		}
-		return nil
+		return err
 	default:
 		return lerrors.InvalidConfiguration.Errorf("%s", "Unhandled Condition Lex Type: "+term.className())
 	}
-	matched, err := term.lexicalToken(sb.getUnassociatedTokens(), lexicalMatchQualified)
-	if err != nil {
-		return err
-	}
-	*destination = matched
-	return nil
 }
 
 func (sb *conditionGram) buildProcess(casedStr string) error {
@@ -155,20 +146,25 @@ func (sb *conditionGram) build() error {
 	return buildGrammarPrefix(sb.rule, sb.cType, &sb.tokens, sb.buildProcess, sb.getUnassociatedTokens)
 }
 
+// Conditions, phrases and clauses infer different types but share one
+// rule lookup. Failed grammar candidates own no source prefix.
+func (g *grammar) initRule(family grammarFamily, tokens *[]*token, rule **grammeme, name *string, load func(string) error, raw string) error {
+	if len(*tokens) == 0 {
+		return lerrors.Syntax.Errorf("error: %s initialized with empty slice of tokens", family)
+	}
+	err := load(raw)
+	if err == nil {
+		*rule, err = g.getGrammeme(*name)
+	}
+	if err != nil {
+		*tokens = nil
+	}
+	return err
+}
+
 func initConditionGram(sType string, tokens []*token, gram *grammar) (*conditionGram, error) {
 	r := &conditionGram{tokens: tokens, gram: gram}
-	if len(tokens) == 0 {
-		return r, lerrors.Syntax.Errorf("error: condition initialized with empty slice of tokens")
-	}
-	if err := r.loadTyping(sType); err != nil {
-		return r, err
-	}
-	var err error
-	r.rule, err = gram.getGrammeme(r.gType)
-	if err != nil {
-		r.tokens = nil
-	}
-	return r, err
+	return r, gram.initRule(familyCondition, &r.tokens, &r.rule, &r.gType, r.loadTyping, sType)
 }
 
 type conditionalGram struct {
@@ -269,23 +265,13 @@ func (sb *conditionalGram) build() error {
 
 func initConditionalGram(sType string, tokens []*token, gram *grammar) (*conditionalGram, error) {
 	r := &conditionalGram{tokens: tokens, gram: gram}
-	if len(tokens) == 0 {
-		return r, lerrors.Syntax.Errorf("error: conditional initialized with empty slice of tokens")
-	}
 	// An If owns only the prefix before Else.
-	if tokens[0].tType == "evaluations.conditional.root" {
+	if len(tokens) > 0 && tokens[0].tType == "evaluations.conditional.root" {
 		if end := slices.IndexFunc(tokens, func(t *token) bool { return t.tType == "evaluations.exceptional.root" }); end >= 0 {
 			r.tokens = tokens[:end:end]
 		}
 	}
-	err := r.loadTyping(sType)
-	if err == nil {
-		r.rule, err = gram.getGrammeme(r.gType)
-	}
-	if err != nil {
-		r.tokens = nil
-	}
-	return r, err
+	return r, gram.initRule(familyConditional, &r.tokens, &r.rule, &r.gType, r.loadTyping, sType)
 }
 
 // Nominal nodes share lexical associations and selected forms. Their enclosing
@@ -305,20 +291,12 @@ type nominalGram struct {
 }
 
 func initNominalGram(sType string, tokens []*token, gram *grammar, family grammarFamily) (nominalGram, error) {
-	var r nominalGram
-	if len(tokens) == 0 {
-		return r, lerrors.Syntax.Errorf("error: %s initialized with empty slice of tokens", family)
+	r := nominalGram{gram: gram, tokens: tokens}
+	load := func(raw string) error {
+		return (grammarTyping{&r.sType, &r.gType, &r.cType}).load(raw, family, grammarCaseInferred)
 	}
-	if err := (grammarTyping{&r.sType, &r.gType, &r.cType}).load(sType, family, grammarCaseInferred); err != nil {
-		return r, err
-	}
-	r.gram = gram
-	g, err := gram.getGrammeme(r.gType)
-	if err != nil {
-		return r, err
-	}
-	r.rule, r.tokens = g, tokens
-	return r, nil
+	err := gram.initRule(family, &r.tokens, &r.rule, &r.gType, load, sType)
+	return r, err
 }
 
 func (sb *nominalGram) getUnassociatedTokens() []*token {
@@ -694,14 +672,7 @@ func (sb *phraseGram) build() error {
 
 func initPhraseGram(sType string, tokens []*token, gram *grammar) (*phraseGram, error) {
 	r := &phraseGram{tokens: tokens, gram: gram}
-	if len(tokens) == 0 {
-		return r, lerrors.Syntax.Errorf("error: phrase initialized with empty slice of tokens")
-	}
-	err := r.loadTyping(sType)
-	if err == nil {
-		r.rule, err = gram.getGrammeme(r.gType)
-	}
-	return r, err
+	return r, gram.initRule(familyPhrase, &r.tokens, &r.rule, &r.gType, r.loadTyping, sType)
 }
 
 type clauseGram struct {
@@ -942,17 +913,7 @@ func (sb *clauseGram) build() error {
 
 func initClauseGram(sType string, tokens []*token, gram *grammar) (*clauseGram, error) {
 	r := &clauseGram{tokens: tokens, gram: gram}
-	if len(tokens) == 0 {
-		return r, lerrors.Syntax.Errorf("error: clause initialized with empty slice of tokens")
-	}
-	err := r.loadTyping(sType)
-	if err == nil {
-		r.rule, err = gram.getGrammeme(r.gType)
-	}
-	if err != nil {
-		r.tokens = nil
-	}
-	return r, err
+	return r, gram.initRule(familyClause, &r.tokens, &r.rule, &r.gType, r.loadTyping, sType)
 }
 
 // predicateGram holds data for the verb and objects acting on the subject
@@ -1035,6 +996,8 @@ func initPredicateGram(sType string, tokens []*token, gram *grammar) (*predicate
 }
 
 type statementGram struct {
+	sites        []registrationSite // validated declarations retained on successful registration
+	visibility   map[*token]declarationVisibility
 	sType        string
 	gType        string
 	rule         *grammeme
@@ -1146,8 +1109,7 @@ func (sg *statementGram) buildCase(primary string) error {
 	if remaining := sg.getUnassociatedTokens(); len(remaining) != 0 {
 		return lerrors.Syntax.Errorf("statement has %d unassociated tokens, beginning with %q", len(remaining), remaining[0].rawBytes)
 	}
-	_, err = sg.declarationVisibilities()
-	return err
+	return sg.checkVisibility()
 }
 
 func initStatementGram(lsType string, tokens []*token, gram *grammar) (*statementGram, error) {

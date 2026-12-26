@@ -71,6 +71,7 @@ func TestCheckedDefinitionDiscoveryPropagatesStorageError(t *testing.T) {
 	target := &token{rawBytes: []byte(`"ForeignDefinition"`), tType: "primitive.text", mem: &entry{Type: storagePrimitive, Primitive: &primitive{Type: valueText, Text: `"ForeignDefinition"`}}}
 	compilation.Semantics.Subjects[target] = record
 	compilation.Semantics.Declarations[record] = &lStatement{sGram: &statementGram{subject: &subjectGram{nominalGram: nominalGram{noun: target}}, predicate: &predicateGram{cType: "assign", obj: &objectGram{nominalGram: nominalGram{tokens: []*token{invalid}}}}}}
+	setSyntheticSites(t, compilation.Semantics.Declarations[record].sGram)
 	if actual, err := compilation.recordTemplate(record); err == nil || !strings.Contains(err.Error(), "requires one storage payload") || actual != nil {
 		t.Fatalf("definition lookup converted malformed storage into an absent template: %v/%v", actual, err)
 	}

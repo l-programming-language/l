@@ -244,16 +244,9 @@ func (site registrationSite) parameterTokens() []*token {
 	return tokens
 }
 
-func sourceParametersIn(source *lStatement, tokens []*token) ([]definitionParameter, error) {
-	owned := make(map[*token]bool)
-	for _, tok := range tokens {
-		owned[tok] = true
-	}
+func sourceParametersIn(source *lStatement, tokens []*token, sites []registrationSite) ([]definitionParameter, error) {
+	owned := selectTokens(tokens)
 	// A declaration nested in this body owns its own generic arguments.
-	sites, err := source.sGram.registrationSites()
-	if err != nil {
-		return nil, err
-	}
 	for _, nested := range sites {
 		if nested.subject != nil && owned[nested.subject.noun] {
 			for _, tok := range nested.parameterTokens() {
@@ -280,7 +273,7 @@ func sourceParametersIn(source *lStatement, tokens []*token) ([]definitionParame
 }
 
 func (c *Compilation) sourceParametersIn(source *lStatement, tokens []*token) ([]definitionParameter, error) {
-	parameters, err := sourceParametersIn(source, tokens)
+	parameters, err := sourceParametersIn(source, tokens, source.sGram.sites)
 	if err != nil || len(parameters) == 0 {
 		return parameters, err
 	}
