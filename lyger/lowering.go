@@ -5,7 +5,6 @@ import (
 	"maps"
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/l-programming-language/l/lerrors"
 )
@@ -192,7 +191,7 @@ func (c *Compilation) instantiateSourceCall(rec *record, construction *objectGra
 				args[i] = named[key]
 			}
 		}
-		instance, err := c.applyCallable(target, args, active, dynamic)
+		instance, err := c.applyCallable(target, args)
 		instance.definition = rec
 		return instance, err
 	}
@@ -307,7 +306,7 @@ func (c *Compilation) instantiateSourceAction(action *clauseGram, inherited []De
 				return DefinitionInstance{}, false, lerrors.TypeMismatch.Errorf("Return requires %d values, got %d", len(fn.Constructor.Outputs), len(arguments))
 			}
 			if !fn.Native {
-				if err := checkArguments("Return value", fn.Outputs, arguments); err != nil {
+				if err := checkArguments("Return value", fn.Constructor.signature.Outputs, arguments); err != nil {
 					return DefinitionInstance{}, false, err
 				}
 			}
@@ -518,13 +517,10 @@ func (c *Compilation) composeOperands(t *DefinitionTemplate, objects []*objectGr
 }
 
 func (c *Compilation) instantiateStaticConstruction(original *constructionNode, inherited []DefinitionArgument, active, dynamic map[*record]bool) (DefinitionInstance, bool, error) {
-	if rec := original.Definition; original.local != nil && rec != nil && rec.definitionArgument != nil && len(original.Wrappers) == 0 {
-		if err := original.Source.checkScalar(); err != nil {
+	if rec := original.Definition; original.local != nil && rec != nil && (rec.definitionArgument != nil || rec.runtimeType != nil) && len(original.Wrappers) == 0 && !original.Source.callsFunction() {
+		value, _, err := c.staticObjectArgument(original.Source, inherited, active, dynamic)
+		if err != nil {
 			return DefinitionInstance{}, false, err
-		}
-		value, ok := c.locals[rec]
-		if !ok {
-			return DefinitionInstance{}, false, lerrors.Unsupported.Errorf("local %s is out of scope", rec.ID)
 		}
 		copy, err := (DefinitionInstance{result: &value}).bindResult(definitionReferenceArgument(c.definitionLabel(original.Name)))
 		if err == nil {
@@ -546,7 +542,7 @@ func (c *Compilation) instantiateStaticConstruction(original *constructionNode, 
 	if err != nil {
 		return DefinitionInstance{}, false, err
 	}
-	if len(node.Arguments) == 0 && node.Source.directivePhrase() == nil && (template == nil || len(template.Slots) != 0) {
+	if len(node.Arguments) == 0 && node.Source.directivePhrase() == nil && (!header.fixed || len(header.parameters) != 0) {
 		arguments, forwarded = inherited, true
 	}
 	if node.Source.directivePhrase() != nil {
@@ -628,10 +624,11 @@ func argumentFromToken(tok *token) (DefinitionArgument, error) {
 	if tok == nil || tok.mem == nil {
 		return DefinitionArgument{}, lerrors.Internal.Errorf("argument has no value")
 	}
-	if tok.mem.Runtime != nil {
-		return DefinitionArgument{}, lerrors.Unsupported.Errorf("runtime %s.%s is unavailable during source generation", tok.mem.Runtime.OwnerID, tok.mem.Runtime.Member)
+	mem := tok.operandEntry()
+	if mem.Runtime != nil {
+		return DefinitionArgument{}, lerrors.Unsupported.Errorf("runtime %s.%s is unavailable during source generation", mem.Runtime.OwnerID, mem.Runtime.Member)
 	}
-	value, err := tok.mem.value()
+	value, err := mem.value()
 	if err != nil {
 		return DefinitionArgument{}, err
 	}
@@ -660,6 +657,9 @@ func (c *Compilation) lowerAppBody(app *App) ([]DefinitionInstance, error) {
 	var body []DefinitionInstance
 	for _, stmt := range c.Semantics.AppBodies[app] {
 		for _, action := range stmt.sGram.predicate.clauses {
+			if (registrationSite{clause: action}).isAlias() {
+				continue
+			}
 			if action.verb == nil || action.verb.binding == nil {
 				if action.verb != nil {
 					if role, native := action.verb.nativeRole(); native {
@@ -707,7 +707,7 @@ func (c *Compilation) instantiateFunctionConstructor(node *constructionNode, bod
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
-	callable := template != nil && template.IsFunction()
+	callable := template != nil && template.call != nil
 	wrappers, selected, err := c.constructionTemplates(node)
 	if err != nil {
 		return DefinitionInstance{}, err
@@ -745,24 +745,13 @@ func (c *Compilation) instantiateFunctionConstructor(node *constructionNode, bod
 			continue
 		}
 		if declared {
-			matched := false
-			for _, object := range node.Parameters {
-				nominal, err := nominalType(object.noun)
-				if err != nil {
-					return DefinitionInstance{}, err
-				}
-				if strings.EqualFold(nominal, slot.Name) && object.noun.binding != nil {
-					matched = true
-					if supplied < len(node.Arguments) && node.Arguments[supplied] == object {
-						supplied++
-					}
-				}
-			}
-			if !matched {
+			if len(node.Parameters) == 0 || node.Parameters[0].noun.binding == nil {
 				return DefinitionInstance{}, lerrors.InvalidInput.Errorf("function slot %s has no declared constructor parameter", slot.Name)
 			}
-		}
-		if !declared && supplied < len(node.Arguments) {
+			for supplied < len(node.Arguments) && slices.Contains(node.Parameters, node.Arguments[supplied]) {
+				supplied++
+			}
+		} else if supplied < len(node.Arguments) {
 			argument, _, err := c.staticObjectArgument(node.Arguments[supplied], []DefinitionArgument{body}, active, nil)
 			if err != nil {
 				return DefinitionInstance{}, err
@@ -776,7 +765,7 @@ func (c *Compilation) instantiateFunctionConstructor(node *constructionNode, bod
 	if supplied != len(node.Arguments) {
 		return DefinitionInstance{}, lerrors.InvalidInput.Errorf("Function constructor received %d unused arguments", len(node.Arguments)-supplied)
 	}
-	if !declared && remaining != 1 {
+	if remaining != 1 {
 		return DefinitionInstance{}, lerrors.InvalidInput.Errorf("Function constructor must own one body composition")
 	}
 	instance, err := c.instantiateConstruction(node, templateHeader(template, true, true), wrappers, selected, nil, bindings, make(map[string]bool), active, nil)

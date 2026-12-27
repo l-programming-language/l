@@ -11,7 +11,6 @@ import (
 // semanticProgram supplements lexical memory with source-defined constructor
 // rules and ordered effects. Grammar nodes remain attached for attribution.
 type semanticProgram struct {
-	invoke        *record // private composition selected from the builtin unit
 	Descriptors   map[*record]*descriptorDefinition
 	Declarations  map[*record]*lStatement
 	Aliases       map[*record]*record
@@ -217,18 +216,21 @@ func (c *Compilation) prepareDescriptor(stmt *lStatement, site registrationSite,
 	if rec != nil {
 		id = rec.ID
 	}
-	var descriptor *descriptorDefinition
-	if subject.isDeclare() {
-		lex := newLexeme("adjective")
-		lit, err := site.literal()
-		if err != nil {
+	template, err := site.literal()
+	if err != nil {
+		return err
+	}
+	lex := newLexeme("adjective")
+	if template != nil {
+		if err := lex.define(template.rawBytes); err != nil {
 			return err
 		}
-		if lit != nil {
-			if err := lex.define(lit.rawBytes); err != nil {
-				return err
-			}
+		if lex.callable {
+			return lerrors.Syntax.Errorf("a descriptor cannot supply callable roles")
 		}
+	}
+	var descriptor *descriptorDefinition
+	if subject.isDeclare() {
 		if err := lex.reLabel(string(subject.rawBytes)); err != nil {
 			return err
 		}
@@ -264,10 +266,6 @@ func (c *Compilation) prepareDescriptor(stmt *lStatement, site registrationSite,
 		}
 		if len(descriptor.Targets) > 0 && !descriptor.Targets[target] {
 			return lerrors.TypeMismatch.Errorf("descriptor %s cannot describe %s", id, target)
-		}
-		template, err := site.literal()
-		if err != nil {
-			return err
 		}
 		descriptor.Targets[target] = true
 		descriptor.Rules = append(descriptor.Rules, &descriptorRule{Source: stmt, Target: target, Object: obj, Template: template})
@@ -347,6 +345,23 @@ func (c *Compilation) prepareRegistration(stmt *lStatement, sites []registration
 }
 
 func (c *Compilation) registerStatement(stmt *lStatement) (err error) {
+	// Check the selected binding before following an alias or folding a literal.
+	for _, tok := range stmt.tokens {
+		var decl *lStatement
+		if tok.pendingDeclaration != nil {
+			decl = stmt
+		} else if tok.binding != nil {
+			decl = c.Semantics.Declarations[tok.binding.Record]
+		}
+		if decl == nil || len(decl.sGram.predicate.conditionals) == 0 || c.Scope.environment(decl.source).enclosingFunction(decl) == nil {
+			continue
+		}
+		for _, arm := range decl.sGram.predicate.conditionals {
+			if (decl != stmt || slices.Contains(arm.tokens, tok.pendingDeclaration)) && !slices.Contains(arm.tokens, tok) {
+				return lerrors.InvalidInput.Errorf("symbol %s is not definitely assigned", tok.rawBytes)
+			}
+		}
+	}
 	sites, err := stmt.sGram.registrationSites()
 	if err != nil {
 		return err

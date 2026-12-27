@@ -11,103 +11,62 @@ import (
 )
 
 func TestComposedFunctionMembers(t *testing.T) {
-	const invocation = "Define \"Invoke|-s|-d|--ing|--er\" to `<DEF>KY{|Key: ~(<@Target|Callable@>)~, Inputs: ~&[<@Arguments|Atoms@>]&~|}<DEF>`."
-	const private = "Create \"Invoke|-s|-d|--ing|--er\" for Forwarding a New Application."
-	const composed = "Define \"Application|-s|---ve|--------ying\" as `<DEF>KY{|Key: ~(/* composed_invoke */ <@Target|Callable@>)~, Inputs: ~&[<@Arguments|Atoms@>]&~|}<DEF>`.\n" +
-		"Define \"Forward|-s|-ed|-ing|-er\" to `<DEF><@Expression@><DEF>`.\n" + private
 	const returned = "Define \"Finish|-es|-ed|-ing|-er\" to `<DEF>BOD^E{|Statement: ~return /* composed_return */ <@Statement@>;~|}<DEF>`.\nCreate Function's \"Return|-s|-ed|-ing|-er\" for Processing a New Finisher."
-	const program = "Create \"Words\" as a Dictionary.\n\n" +
+	const program = "Create \"Invoke|-s|-d|--ing|--er\" for Printing any Text.\nCreate \"Words\" as a Dictionary.\n\n" +
 		"    Publicly create Words's \"Mark|-s|-ed|-ing|-er\" as a Generic `mark` Function with No Inputs and No Outputs.\nPrint `called`.\n\n" +
 		"    Publicly create Words's \"Echo|-es|-ed|-ing|-er\" as a Generic `echo` Function with Inputs of \"value\" as `f64` and Outputs of `f64`.\nWords's Mark.\nReturn Value.\n\n" +
 		"    Publicly create Words's \"Supply|--ies|--ied|-ing|--ier\" as a Generic `supply` Function with No Inputs and Outputs of `f64`.\nReturn a New Words's Echoer of 3.\n"
-	for _, tc := range []struct {
-		name, old, replacement, want string
-		kind                         error
-	}{
-		{"selected", "", "", "", nil},
-		{"changed", "composed_", "changed_", "", nil},
-		{"renamed", "Target|Callable", "Callee|Callable", "", nil},
-		{"missing return component", `Define "Finish`, `Define "Conclude`, "no Return definition", nil},
-		{"missing invoke component", `Define "Forward`, `Define "Relay`, "Forward", nil},
-		{"missing invocation arguments", ", Inputs: ~&[<@Arguments|Atoms@>]&~", "", "Callable", lerrors.Syntax},
-		{"untyped target", "Target|Callable", "Target", "Callable and Atoms", lerrors.InvalidConfiguration},
-		{"misplaced target", "Key: ~(/* composed_invoke */", "Receiver: ~(", "Callable", lerrors.Syntax},
-		{"misplaced arguments", "Inputs: ~&[<@Arguments|Atoms@>]&~", "Receiver: ~&[<@Arguments|Atoms@>]&~", "Callable", lerrors.Syntax},
-		{"duplicated arguments", "<@Arguments|Atoms@>", "<@Arguments|Atoms@>, <@Arguments|Atoms@>", "Callable", lerrors.Syntax},
-		{"opaque wrapper", "<@Expression@>", "BOM^<@Expression@>", "Invoke", lerrors.InvalidConfiguration},
-		{"grouped", "<@Expression@>", "(<@Expression@>)", "", nil},
-		{"redirected", "<@Target|Callable@>", "/* <@Target|Callable@> */ mark", "Callable", lerrors.Syntax},
-		{"replaced arguments", "<@Arguments|Atoms@>", "/* <@Arguments|Atoms@> */ 7", "Callable", lerrors.Syntax},
-		{"public", private, "Publicly create" + private[len("Create"):], "private", lerrors.InvalidConfiguration},
-		{"missing core invoke", private, "", "builtin definition Invoke is absent", lerrors.InvalidConfiguration},
-		{"program invoke cannot replace missing core", private, "", "builtin definition Invoke is absent", lerrors.InvalidConfiguration},
+	for _, tc := range []struct{ old, replacement, want string }{
+		{"", "", ""},
+		{"composed_", "changed_", ""},
+		{"Target|Callable", "Callee|Callable", ""},
+		{`Define "Finish`, `Define "Conclude`, "no Return definition"},
+		{`"call"`, `"unknown"`, "role"},
+		{", Inputs: ~&[<@Arguments|Atoms@>]&~", "", "Callable"},
+		{"Target|Callable", "Target", "Callable"},
+		{"Key: ~(/* composed_call */", "Receiver: ~(", "Callable"},
+		{"Inputs: ~&[<@Arguments|Atoms@>]&~", "Receiver: ~&[<@Arguments|Atoms@>]&~", "Callable"},
+		{"<@Arguments|Atoms@>", "<@Arguments|Atoms@>, <@Arguments|Atoms@>", "Callable"},
+		{"KY{|Key: ~(/* composed_call */", "BOM^KY{|Key: ~(", "Callable"},
+		{"<@Target|Callable@>", "/* <@Target|Callable@> */ mark", "Callable"},
+		{"<@Arguments|Atoms@>", "/* <@Arguments|Atoms@> */ 7", "Callable"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(tc.old, func(t *testing.T) {
 			files := dictionaryIndexFilesystem(t)
 			core := files["builtins/eng/core.l"]
-			source := string(core.Data)
+			source := strings.Replace(string(core.Data), "<@Target|", "/* composed_call */ <@Target|", 1)
 			for _, line := range strings.Split(source, "\n") {
 				if strings.HasPrefix(line, `Define any Function's "Return`) {
 					source = strings.Replace(source, line, returned, 1)
 				}
 			}
-			source = strings.Replace(source, invocation, composed, 1)
-			if tc.old != "" {
-				source = strings.ReplaceAll(source, tc.old, tc.replacement)
-			}
-			if tc.name == "renamed" {
-				source = strings.ReplaceAll(source, "Arguments|Atoms", "Values|Atoms")
-			}
-			core.Data = []byte(source)
-			caller := program
-			if tc.name == "renamed" || strings.HasPrefix(tc.name, "program") {
-				caller = invocation + "\n\n" + caller
-			}
-			c := NewLygerService(Options{Resources: files}).NewCompilation([]byte(caller), "members.l")
+			source = strings.ReplaceAll(source, tc.old, tc.replacement)
+			core.Data = []byte(strings.Replace(source, "Arguments|Atoms", "Values|Atoms", 1))
+			before := bytes.Clone(core.Data)
+			c := NewLygerService(Options{Resources: files}).NewCompilation([]byte(program), "members.l")
 			c.Make()
 			if tc.want != "" {
-				_, err := c.ComposeLibrary("Words", "members")
-				if err == nil || tc.kind != nil && !errors.Is(err, tc.kind) || !strings.Contains(err.Error(), tc.want) {
-					t.Fatalf("expected %s, got %v", tc.want, err)
+				if c.Error == nil || !strings.Contains(c.Error.Error(), tc.want) {
+					t.Fatalf("expected %s, got %v", tc.want, c.Error)
 				}
 				return
 			}
 			aml, bundle := generateTestLibrary(t, c, "Words", "members")
-			for _, marker := range []string{"composed_return", "composed_invoke"} {
-				if tc.name == "changed" {
-					marker = strings.Replace(marker, "composed_", "changed_", 1)
-				}
+			for _, marker := range []string{"composed_return", "composed_call"} {
+				marker = strings.ReplaceAll(marker, tc.old, tc.replacement)
 				if !bytes.Contains(aml, []byte(marker)) || strings.Count(generatedRustSource(bundle), marker) != 2 {
 					t.Fatalf("selected composition %s missing or duplicated", marker)
 				}
 			}
-			if !bytes.Equal(core.Data, []byte(source)) {
+			if !bytes.Equal(core.Data, before) {
 				t.Fatal("composition mutated selected definitions")
 			}
 		})
 	}
 }
 
-func TestInvokeCannotBeExported(t *testing.T) {
-	for declaration, actor := range map[string]string{
-		`use Invoke as "Apply|--ies|--ied|-ing|--ier"`:                 "Applier",
-		`use Invoker as "Application|-s|---ve|--------ying"`:           "Application",
-		`define "Apply|--ies|--ied|-ing|--ier" as Invoke`:              "Applier",
-		`create "Apply|--ies|--ied|-ing|--ier" for Invoking any Thing`: "Applier",
-	} {
-		files := dictionaryIndexFilesystem(t)
-		core := files["builtins/eng/core.l"]
-		core.Data = bytes.Replace(core.Data, []byte("\n\n\"Objective\""), []byte("\nPublicly "+declaration+".\n\n\"Objective\""), 1)
-		c := NewLygerService(Options{Resources: files}).NewCompilation([]byte(nativeFamilyFunction+exerciseHeader+"Return a New "+actor+" of Read.\n"), "private.l")
-		c.Make()
-		if _, err := c.ComposeLibrary("Exercise", "private"); err == nil || !strings.Contains(err.Error(), "private Invoke") {
-			t.Errorf("%s: %v", declaration, err)
-		}
-	}
-}
-
 func TestCheckedFunctionTarget(t *testing.T) {
-	parseTestDefinition(t, "(KY){|Key: ~(<@Callee|Callable@>)~, Inputs: ~&[ <@Args|Atoms@> ]&~|}")
+	parseTestDefinition(t, strings.Replace(callableType, callTemplate, "(KY){|Key: ~(<@Callee|Callable@>)~, Inputs: ~&[ <@Args|Atoms@> ]&~|}", 1))
 	const declarations = nativeFamilyFunction + "Use Reader as \"Task|-s|-like|-ing\".\n" +
 		"Define \"Forward|-s|-ed|-ing|-er\" to `<DEF><@Value@><DEF>`.\n" +
 		"Define \"Hold|-s|----eld|-ing|-er\" to `<DEF>OB{|Key: ~<@Name|Label@>~, Value: ~<@Value@>~|}<DEF>`.\n"
@@ -161,12 +120,14 @@ func TestCheckedFunctionTarget(t *testing.T) {
 		return strings.Replace(relay, "(<@Value@>)", key, 1)
 	}
 	invoke := strings.Replace(apply, "Job", "job", 1) + "Return a New Relayer.\n"
-	for _, key := range []string{"job", "(job)", "r#job", "( /* mark */ (job))", "job::<f64>", "job /* :: */", "job /* ~, call */"} {
+	for _, key := range []string{"job", "(job)", "r#job", "( /* mark */ (job))", "job::<f64>", "job /* :: */", "job /* ~, call */", "job /* ~,  Receiver: ~fake */", "job /* ~, Receiver: ~fake */", `job("~, Receiver: ~fake")`, "job /* ~, Receiver : ~fake */"} {
 		reject(key, declarations+fixed(key)+invoke+exerciseHeader+call)
 	}
 	for key, input := range map[string]string{"K": "K", "e\u0301": "é"} {
 		reject(key, declarations+fixed(key)+strings.Replace(invoke, "job", input, 1)+exerciseHeader+call)
 	}
+	method := declarations + fixed("job~, Receiver: ~Void") + strings.Replace(invoke, "Inputs of", "Inputs of \"Void\" as `crate::Marker` and", 1)
+	testNativeDefinitionLibrary(t, compileDefinitionSource(t, method, "method.l"), "Apply", "receiver", `pub struct Marker;impl Marker{pub fn job(self)->f64{17.0}} #[path="src/receiver.rs"]mod generated;fn main(){assert_eq!(generated::apply(Marker,||7.0),17.0);}`)
 	reject("local", declarations+fixed("stored")+exerciseHeader+stored+"Return a New Relayer.\n")
 	for _, label := range []string{"Key: ~job~", "Keys: ~&[r#job]&~", "Key: ~mut job~", "Key: ~job /* local */~"} {
 		holder := strings.Replace(declarations, "Key: ~<@Name|Label@>~", label, 1)
@@ -196,6 +157,8 @@ func TestCheckedFunctionTarget(t *testing.T) {
 	for _, guard := range []string{
 		match, strings.Replace(match, "^(E", "^(GE^E", 1), strings.Replace(match, "^(E", "^(GE{|Key: ~Evaluate~|}^E", 1),
 		detached, strings.Replace(detached, "None", "/*(*/None", 1), `["` + detached + `"]`, loopMatch,
+		detached + "*OB{|Key: ~_~, Value: ~0_u8~|}",
+		detached + "*BOG^GI{|Key: ~true~|}^(E{|Statement: ~true~|}*W^OB{|Key: ~observed~, Value: ~1~|}*E{|Statement: ~false~|}*W^OB{|Key: ~alternate~, Value: ~2~|})",
 		strings.Replace(match, choice, "GE^<@Choice@>", 1),
 		strings.Replace(match, choice, "GE{|Key: ~Evaluate~|}^<@Choice@>", 1),
 		"BOP^X^(OG{|Key: ~Some(job)~, Value: ~<@Value@>~|}*<@Hit@>)",
@@ -274,15 +237,15 @@ func TestCheckedFunctionTarget(t *testing.T) {
 	}
 }
 
-func TestNestedEntrySelectsInvoke(t *testing.T) {
+func TestNestedEntryUsesSelectedType(t *testing.T) {
 	source, err := os.ReadFile("test/classes/recursive.l")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ variant, old, replacement, want string }{
 		{"selected", "<@Target|Callable@>", "/* entry */ <@Callee|Callable@>", ""},
-		{"missing", "Invoke|-s", "Apply|--ies", "Invoke"},
-		{"public", `    Define "Invoke`, `Define "Invoke`, "private"},
+		{"missing", `"call"`, `"other"`, "role"},
+		{"invalid", "Target|Callable", "Target|Text", "Callable"},
 		{"input", "No Inputs", "Inputs of \"Value\" as `f64`", "main"},
 		{"output", "No Outputs", "Outputs of `f64`", "main"},
 	} {
@@ -290,6 +253,7 @@ func TestNestedEntrySelectsInvoke(t *testing.T) {
 			files := dictionaryIndexFilesystem(t)
 			core := files["builtins/eng/core.l"]
 			core.Data = bytes.Replace(core.Data, []byte(tc.old), []byte(tc.replacement), 1)
+			core.Data = []byte(strings.NewReplacer("Function", "Routine", "Name|Text", "Symbol|Text", "Inputs|Props", "Params|Props", "Outputs|Texts", "Returns|Texts", "Process@", "Body@", "Definitions|Syllables", "Steps|Syllables").Replace(string(core.Data)))
 			c := NewLygerService(Options{Resources: files}).NewCompilation(source, "recursive.l")
 			c.Make()
 			if tc.want != "" {

@@ -7,10 +7,12 @@ import (
 	"testing"
 )
 
+var parseInputs = newParserPattern("<@", "@>")
+
 func TestFixedParserOperationsPreserveBytes(t *testing.T) {
 	for _, tc := range []struct {
 		name                        string
-		mode                        parseKind
+		mode                        *parserPattern
 		source, replacement, result string
 		matches                     []string
 	}{
@@ -48,7 +50,7 @@ func TestFixedParserOperationsPreserveBytes(t *testing.T) {
 func BenchmarkFixedParserOperations(b *testing.B) {
 	for _, tc := range []struct {
 		name   string
-		mode   parseKind
+		mode   *parserPattern
 		source string
 	}{
 		{"stamps", parseLineStamp, strings.Repeat("$$HEAD<file.l:7>HEAD$$ body\n", 32)},
@@ -73,25 +75,14 @@ func BenchmarkFixedParserOperations(b *testing.B) {
 	}
 }
 
-func TestParserModesAreChecked(t *testing.T) {
-	for _, tc := range []struct {
-		kind parseKind
-		name string
-	}{
-		{parseInvalid, ""}, {parseLineStamp, "lineStamp"}, {parseInputs, "inputs"},
-		{parseKindCount, "parseKind(3)"}, {parseKind(255), "parseKind(255)"},
-	} {
-		if got := tc.kind.String(); got != tc.name {
-			t.Errorf("mode %d = %q, want %q", tc.kind, got, tc.name)
-		}
-	}
+func TestParserRejectsMissingPattern(t *testing.T) {
 	parser := newParser([]byte("unchanged"))
-	for _, invalid := range []parseKind{parseInvalid, parseKindCount, parseKind(255)} {
+	for _, invalid := range []*parserPattern{nil, {}} {
 		if _, err := parser.parse(invalid); err == nil {
-			t.Errorf("parse accepted invalid mode %d", invalid)
+			t.Errorf("parse accepted invalid pattern %v", invalid)
 		}
 		if _, err := parser.replaceAll(invalid, []byte("replacement")); err == nil {
-			t.Errorf("replacement accepted invalid mode %d", invalid)
+			t.Errorf("replacement accepted invalid pattern %v", invalid)
 		}
 		if string(parser.contentBytes) != "unchanged" {
 			t.Fatal("invalid mode mutated parser contents")

@@ -4,12 +4,11 @@ import (
 	"errors"
 	"strings"
 	"testing"
-	"testing/fstest"
 
 	"github.com/l-programming-language/l/lerrors"
 )
 
-const alternateConstructor = "Define \"Alternate|-s|-ive|--ing\" as `<DEF>FW{|Func{Key: <@Name|Text@>, Inputs: <@Inputs|Props@>, Outputs: <@Outputs|Texts@>}Func|}^(<@Process@>)<DEF>`.\n"
+const alternateConstructor = "Define \"Alternate|-s|-ive|--ing\" as `<DEF>" + callableType + "<DEF>`.\n"
 
 func TestRecursiveReturnRejectsUnresolvedMember(t *testing.T) {
 	source := alternateConstructor +
@@ -93,22 +92,11 @@ func TestComposedReturnDelegation(t *testing.T) {
 }
 
 func TestFunctionInvocationUsesEnclosingReturnComposition(t *testing.T) {
-	files := dictionaryIndexFilesystem(t)
-	const core = "builtins/eng/core.l"
-	const invocation = "Key: ~(<@Target|Callable@>)~"
-	if strings.Count(string(files[core].Data), invocation) != 1 {
-		t.Fatal("invocation fixture requires the selected core Invoke definition")
-	}
-	files[core] = &fstest.MapFile{Data: []byte(strings.Replace(string(files[core].Data), invocation, "Key: ~(/* selected invocation */ <@Callee|Callable@>)~", 1))}
-	source := alternateConstructor +
-		"Define any Alternate's \"Return|-s|-ed|-ing|-er\" to `<DEF>BOD^E{|Statement: ~return /* callee */ <@Statement@>;~|}<DEF>`.\n\n" +
-		"    Publicly create \"Finish|-es|-ed|-ing|-er\" as a Generic `supply` Alternate with Inputs of \"value\" as `f64` and Outputs of `f64`.\nReturn Value.\n\n" +
+	source := strings.NewReplacer("Return", "End", "<@Callee|", "/* selected invocation */ <@Job|", "Name|", "ID|", "Process@", "Body@").Replace(alternateConstructor) +
+		"Define any Alternate's \"End|-s|-ed|-ing|-er\" to `<DEF>BOD^E{|Statement: ~return /* callee */ <@Statement@>;~|}<DEF>`.\n\n" +
+		"    Publicly create \"Finish|-es|-ed|-ing|-er\" as a Generic `supply` Alternate with Inputs of \"value\" as `f64` and Outputs of `f64`.\nEnd Value.\n\n" +
 		"    Publicly create \"Call|-s|-ed|-ing|-er\" as a Generic `caller` Function with No Inputs and Outputs of `f64`.\nReturn a New Finisher of 7.\n"
-	c := NewLygerService(Options{Resources: files}).NewCompilation([]byte(source), "enclosing-return.l")
-	c.Make()
-	if c.Error != nil {
-		t.Fatal(c.Error)
-	}
+	c := compileDefinitionSource(t, source, "enclosing-return.l")
 	caller := composeTestDefinition(t, c, "Call")
 	if !strings.Contains(caller.Expression, "/* selected invocation */") || !strings.Contains(caller.Expression, "return ") || strings.Contains(caller.Expression, "/* callee */") {
 		t.Fatalf("callee Return replaced its caller's Return: %s", caller.Expression)

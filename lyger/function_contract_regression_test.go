@@ -2,7 +2,6 @@ package Lyger
 
 import (
 	"errors"
-	"io/fs"
 	"strings"
 	"testing"
 
@@ -11,29 +10,14 @@ import (
 
 // A distinct source constructor has the same Rust signature but owns different
 // Return compositions. Its marker must survive every accepted transfer.
-func functionContractSource(t *testing.T) string {
-	t.Helper()
-	core, err := fs.ReadFile(canonicalTestOptions().Resources, "builtins/eng/core.l")
-	if err != nil {
-		t.Fatal(err)
-	}
-	const returned = "Statement: ~return <@Statement@>;~"
-	if strings.Count(string(core), returned) != 1 {
-		t.Fatal("constructor contract fixture requires the selected Function Return")
-	}
-	var words []string
-	for _, line := range strings.Split(string(core), "\n") {
-		if strings.HasPrefix(line, `Define "Function`) || strings.HasPrefix(line, `Define any Function's`) {
-			line = strings.Replace(line, "Function", "Routine", 1)
-			words = append(words, strings.ReplaceAll(line, returned, "Statement: ~return /* selected Routine */ <@Statement@>;~"))
-		}
-	}
-	return strings.Join(words, "\n") + "\n\n" + identityFunction +
+func functionContractSource() string {
+	return strings.Replace(alternateConstructor, "Alternate", "Routine", 1) +
+		"Define any Routine's \"Return|-s|-ed|-ing|-er\" to `<DEF>BOD^E{|Statement: ~return /* selected Routine */ <@Statement@>;~|}<DEF>`.\n\n" + identityFunction +
 		"    Publicly create \"Respond|-s|-ed|-ing|-er\" as a New Routine with Inputs of \"Value\" as Text and Outputs of Text.\nReturn Value.\n\n"
 }
 
 func TestFunctionConstructorContractRejectsStaticSubstitution(t *testing.T) {
-	prefix := functionContractSource(t)
+	prefix := functionContractSource()
 	for name, source := range map[string]string{
 		"callback": functionSource("Apply|--ies|--ied|-ing|--ier", "\"Replay|-s|-ed|-ing|-er\" as Echo", "Text", "Replay `value` as \"Result\".\nReturn Result.") + "Apply Respond as \"Selected\".\n",
 		"return":   "    Publicly create \"Select|-s|-ed|-ing|-or\" as a New Function with No Inputs and Outputs of Echo.\nReturn Respond.\n",
@@ -50,7 +34,7 @@ func TestFunctionConstructorContractRejectsStaticSubstitution(t *testing.T) {
 }
 
 func TestFunctionReturnRejectsDifferentConstructorContract(t *testing.T) {
-	prefix := functionContractSource(t)
+	prefix := functionContractSource()
 	index := strings.LastIndex(prefix, "Return Value.")
 	source := prefix[:index] + "Publicly create \"Finish|-es|-ed|-ing|-er\" for Returning any Text.\n" + prefix[index:] +
 		"    Publicly create \"Relay|-s|-ed|-ing|-er\" as a New Function with Inputs of \"Value\" as Text and Outputs of Text.\nFinish Value.\n"

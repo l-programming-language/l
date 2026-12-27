@@ -28,7 +28,7 @@ Read takes one native `f64`. Exercise calls it and returns the result.
 
 <!-- example:native-function -->
 
-As bare operands, `Read` and `Reader` pass a reference. Both `a New Reader of 7` and `Reader of 7` call Read. Construction requires the actor, so `a New Read of 7` and `Read of 7` reject here. A [renamed verb](../spec/names-and-scope.md#aliases-and-canonical-identity) needs its own five forms. Lyger selects the [call template](../spec/definitions.md#typed-slots).
+As bare operands, `Read` and `Reader` pass a reference. Both `a New Reader of 7` and `Reader of 7` call Read. Construction requires the actor, so `a New Read of 7` and `Read of 7` reject here. A [renamed verb](../spec/names-and-scope.md#aliases-and-canonical-identity) needs its own five forms. The selected type supplies the [call template](../spec/definitions.md#typed-slots).
 
 ## Read a complete backend witness
 

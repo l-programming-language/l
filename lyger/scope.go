@@ -108,11 +108,11 @@ type scopedSubject struct {
 }
 
 func (t *token) lexeme() *lexeme {
-	if t != nil && t.binding != nil && t.binding.Record.isFunction() {
-		return t.binding.Record.bindingWord()
-	}
-	if t != nil && t.mem != nil {
+	if t != nil && t.mem != nil && t.mem.Lexeme != nil {
 		return t.mem.Lexeme
+	}
+	if t != nil && t.binding != nil {
+		return t.binding.Record.bindingWord()
 	}
 	return nil
 }
@@ -129,6 +129,13 @@ func (s *lexicalScope) enclosingFunction(except *lStatement) *sourceFunction {
 func (t *token) hasRole(pos, role string) bool {
 	lex := t.lexeme()
 	return lex != nil && lex.POS == pos && lex.Type == role
+}
+
+func (t *token) operandEntry() *entry {
+	if t.binding != nil && t.isPronoun() {
+		return t.binding.Record.Value
+	}
+	return t.mem
 }
 
 func (t *token) isPronoun() bool {

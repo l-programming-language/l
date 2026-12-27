@@ -1,7 +1,6 @@
 package Lyger
 
 import (
-	"bytes"
 	"fmt"
 	"strconv"
 	"strings"
@@ -13,6 +12,7 @@ import (
 
 // lexeme is the base structure of any Keyword in L
 type lexeme struct {
+	callable    bool
 	ID          string       `json:"id,omitempty"`
 	Root        string       `json:"root,omitempty"`
 	POS         string       `json:"pos,omitempty"`
@@ -286,22 +286,6 @@ func (l *lexeme) bindArguments(inputs []string) error {
 	return nil
 }
 
-// parseInputs
-func (l *lexeme) parseInputs() error {
-	defParser := newParser([]byte(l.Value))
-	inputsBytes, err := defParser.parse(parseInputs)
-	if err != nil {
-		return err
-	}
-	// Identify Definition Inputs
-	for _, inBytes := range inputsBytes {
-		cBytes := bytes.Replace(bytes.Replace(inBytes, []byte("<@"), []byte(""), 1), []byte("@>"), []byte(""), 1)
-		l.Inputs = append(l.Inputs, string(cBytes))
-	}
-	return nil
-}
-
-// define a Lexeme from a definitional sequence when creating new user defined lexemes
 func (l *lexeme) define(definition []byte) error {
 	// Check and clean definition
 	frame, framed := splitDefinitionFrame(string(definition))
@@ -312,14 +296,21 @@ func (l *lexeme) define(definition []byte) error {
 	if frame.Quoted {
 		l.Value = "`" + l.Value + "`"
 	}
-	err := l.parseInputs()
+	template, err := newDefinitionTemplate(definition, SourceSpan{}).parseBody(frame.Body)
 	if err != nil {
 		return err
 	}
-	// Identify Definition Outputs, "VALUE.{GLYPH_TYPE}" is the default, may need to add to this part eventually
-	defaultOutput := "Value|" + determineGlyphType(l.Value)
-	l.Outputs = append(l.Outputs, defaultOutput)
-	l.Type = "generic." + strings.ToLower(determineGlyphType(l.Value))
+	l.callable = template.call != nil
+	for _, slot := range template.Slots {
+		input := slot.Name
+		if slot.Type != "" {
+			input += "|" + slot.Type
+		}
+		l.Inputs = append(l.Inputs, input)
+	}
+	kind := determineGlyphType(l.Value)
+	l.Outputs = append(l.Outputs, "Value|"+kind)
+	l.Type = "generic." + strings.ToLower(kind)
 	return nil
 }
 

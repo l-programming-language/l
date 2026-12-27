@@ -32,7 +32,6 @@ type declarationPublication struct {
 // publishRegistration connects grammar declarations to their reserved source
 // bindings. Public adds an index to the same record, never a second value.
 func (c *Compilation) publishRegistration(stmt *lStatement, prepared statementRegistration) error {
-	invoke := c.Semantics.invoke
 	var pending []declarationPublication
 	for _, declaration := range prepared.declarations {
 		tok, rec := declaration.Token, declaration.Record
@@ -95,12 +94,6 @@ func (c *Compilation) publishRegistration(stmt *lStatement, prepared statementRe
 		}
 		if destination == nil {
 			destination = c.Scope.Root
-		}
-		if stmt.source.Unit != nil && stmt.source.Unit.Kind == SourceBuiltin && strings.EqualFold(id, "Invoke") {
-			if !destination.isParagraph() || invoke != nil {
-				return lerrors.InvalidConfiguration.Errorf("core requires one private Invoke definition")
-			}
-			invoke = declaration.Record
 		}
 		rejectDuplicate := stmt.source.imported == nil && (destination.isParagraph() || destination.kind == lexicalProcess || destination.kind == lexicalDictionary || declaration.Visibility == visibilityPublic)
 		var prior *record
@@ -211,7 +204,6 @@ func (c *Compilation) publishRegistration(stmt *lStatement, prepared statementRe
 		}
 		scope.reservations, scope.indexedDeclarations = nil, 0
 	}
-	c.Semantics.invoke = invoke
 	for _, publication := range pending {
 		publication.commit(c, stmt)
 	}

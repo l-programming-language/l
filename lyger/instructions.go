@@ -102,16 +102,12 @@ func (b *instructionBuilder) symbolValue(tok *token) (*instructionValue, error) 
 	if found == nil {
 		return nil, lerrors.UnresolvedReference.Errorf("unresolved instruction reference %q", tok.rawBytes)
 	}
-	var original *record
-	if binding, ok := b.scopes.Pronouns[tok]; ok {
-		original = b.semantics.Subjects[binding.TargetToken]
-	} else if tok.isDeclare() {
-		original = b.semantics.Subjects[tok]
-	} else if tok.binding != nil {
-		original = tok.binding.Record
+	selected := b.semantics.Subjects[tok]
+	if tok.binding != nil {
+		selected = tok.binding.Record
 	}
-	if original != nil && original.runtimeFunctionAlias {
-		found = original
+	if selected != nil && selected.runtimeFunctionAlias {
+		found = selected
 	}
 	runtime := found.Value.Runtime != nil
 	if declaration := b.semantics.Declarations[found]; declaration != nil && declaration.sGram != nil && declaration.sGram.predicate != nil {
@@ -125,16 +121,13 @@ func (b *instructionBuilder) symbolValue(tok *token) (*instructionValue, error) 
 }
 
 func (b *instructionBuilder) argumentValue(tok *token, ctx instructionContext) (*instructionValue, error) {
-	if actual := ctx.arguments[tok]; actual != nil {
-		return actual, nil
-	}
-	if binding, ok := b.scopes.Pronouns[tok]; ok && binding.Kind == scopeActionArgument {
-		if actual := ctx.arguments[binding.TargetToken]; actual != nil {
-			return actual, nil
+	if binding := b.scopes.Pronouns[tok]; binding.Kind == scopeActionArgument {
+		tok = binding.TargetToken
+		if ctx.arguments[tok] == nil {
+			return nil, lerrors.UnresolvedReference.Errorf("unbound action argument %s", binding.SubjectID)
 		}
-		return nil, lerrors.UnresolvedReference.Errorf("unbound action argument %s", binding.SubjectID)
 	}
-	return nil, nil
+	return ctx.arguments[tok], nil
 }
 
 func (b *instructionBuilder) tokenValue(tok *token, ctx instructionContext) (*instructionValue, error) {
@@ -736,7 +729,7 @@ func (b *instructionBuilder) statement(statement *lStatement, ctx instructionCon
 	case subject != nil && subject.noun != nil && subject.noun.isDeclare():
 		clauses = []*clauseGram{{subject: subject, predicate: predicate, clauses: clauses}}
 		subject, following = nil, statement.sGram.clauses
-	case subject == nil || subject.noun == nil || strings.HasPrefix(statement.sType, "verbs.declarative.") || strings.HasPrefix(statement.sType, "verbs.definitive.") || strings.HasPrefix(statement.sType, "verbs.descriptive.") || strings.HasPrefix(statement.sType, "verbs.associative."):
+	case subject == nil || subject.noun == nil || strings.HasPrefix(statement.sType, "verbs.declarative.") || strings.HasPrefix(statement.sType, "verbs.definitive.") || strings.HasPrefix(statement.sType, "verbs.descriptive."):
 		subject = nil
 	default:
 		if err := subject.checkReference(subject.phrase != nil); err != nil {
@@ -984,17 +977,22 @@ func (s *semanticProgram) walkInstructions(visit func(*instruction) error) error
 // Runtime assignments include values produced by calls and their parameters.
 func (s *semanticProgram) runtimeRecords() (map[*record]bool, error) {
 	dynamic := make(map[*record]bool)
+	mark := func(value *instructionValue) error {
+		rec, _, err := s.instructionRecord(value)
+		if err == nil {
+			dynamic[rec] = true
+		}
+		return err
+	}
 	err := s.walkInstructions(func(current *instruction) error {
 		for _, value := range current.Results {
-			rec, _, err := s.instructionRecord(value)
-			if err != nil {
+			if err := mark(value); err != nil {
 				return err
 			}
-			dynamic[rec] = true
 		}
 		if current.Kind == instructionFunction {
 			for _, parameter := range current.Function.Inputs {
-				rec, err := canonicalRecord(parameter.Record, s.Aliases)
+				rec, err := canonicalRecord(parameter, s.Aliases)
 				if err != nil {
 					return err
 				}
@@ -1002,11 +1000,7 @@ func (s *semanticProgram) runtimeRecords() (map[*record]bool, error) {
 			}
 		}
 		if current.Kind == instructionAssign || current.Kind == instructionFunction {
-			rec, _, err := s.instructionRecord(current.Target)
-			if err != nil {
-				return err
-			}
-			dynamic[rec] = true
+			return mark(current.Target)
 		}
 		return nil
 	})

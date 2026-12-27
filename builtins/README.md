@@ -22,7 +22,7 @@ composition does not widen frozen assets, their interfaces or hash expectations.
 
 [Core](eng/core.l) loads directly. The [dictionary registry](../dictionaries.json)
 is empty. A [standalone App](../docs/cli-build.md) can use Print and typed
-Functions. Lyger selects core's private Invoke for checked calls through KY.
+Functions. The selected [callable type](../docs/spec/definitions.md#process-function-and-return) supplies the KY call.
 Process supplies a body through W. Neither Process nor the execution templates
 supply App launch, supervision or capture.
 

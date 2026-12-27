@@ -95,14 +95,15 @@ func (sb *objectGram) getValue(lexical bool) (*entry, string, error) {
 	if sb.noun == nil || sb.noun.mem == nil {
 		return nil, "", lerrors.Internal.Errorf("object value requires a bound noun")
 	}
-	stored, err := sb.noun.mem.value()
+	mem := sb.noun.operandEntry()
+	stored, err := mem.value()
 	if err != nil {
 		return nil, "", err
 	}
 	switch sb.cType {
 	case "definitive", "argument":
 		value := &entry{}
-		value.bindFrom(sb.noun.mem)
+		value.bindFrom(mem)
 		switch value.Type {
 		case storageLexeme:
 			// An actor constructs a nominal value; its operation keeps its own
@@ -132,7 +133,7 @@ func (sb *objectGram) getValue(lexical bool) (*entry, string, error) {
 	case "type", "type_argument":
 		if sb.noun.mem.Type == storageLexeme {
 			value := &entry{}
-			value.bindFrom(sb.noun.mem)
+			value.bindFrom(mem)
 			value.ID = ""
 			value.Lexeme.POS = strings.ToLower(value.Lexeme.POS)
 			value.Lexeme.Type = "generic"
@@ -251,6 +252,9 @@ func (sb *subjectGram) finishDeclaration(rec *record) error {
 	label := string(sb.noun.rawBytes)
 	switch rec.Value.Type {
 	case storageLexeme:
+		if rec.Value.Lexeme.callable && rec.Value.Lexeme.POS != "noun" {
+			return lerrors.Syntax.Errorf("callable roles require a nominal type")
+		}
 		var err error
 		if rec.Value.Runtime != nil {
 			// Native member projections are data bindings, not declarations of

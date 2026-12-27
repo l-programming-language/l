@@ -111,8 +111,8 @@ func sourceTypeFromObject(object *objectGram) (runtimeTypeRef, error) {
 	}
 	if object.noun.binding != nil {
 		rec := object.noun.binding.Record
-		if rec.isFunction() && rec.Value.Applicative.Function.Source != nil {
-			return rec.Value.Applicative.Function.Source.signature(), nil
+		if word := rec.bindingWord(); word != nil && word.callable {
+			return runtimeTypeRef{Kind: valueFunction, Definition: rec}, nil
 		}
 		if rec != nil && rec.runtimeType != nil && rec.runtimeType.Kind == valueFunction {
 			return *rec.runtimeType, nil
@@ -120,7 +120,7 @@ func sourceTypeFromObject(object *objectGram) (runtimeTypeRef, error) {
 	}
 	name := string(object.noun.rawBytes)
 	index := slices.IndexFunc(valueTypeNames[:], func(s string) bool { return strings.EqualFold(s, name) })
-	if index <= 0 {
+	if index <= 0 || valueType(index) == valueFunction {
 		return runtimeTypeRef{}, lerrors.TypeMismatch.Errorf("unknown runtime type %s", name)
 	}
 	kind := valueType(index)
@@ -128,9 +128,6 @@ func sourceTypeFromObject(object *objectGram) (runtimeTypeRef, error) {
 		return runtimeTypeRef{}, lerrors.TypeMismatch.Errorf("%s is a source structure, not a runtime type", kind)
 	}
 	result := runtimeTypeRef{Kind: kind}
-	if kind == valueFunction && object.noun.binding != nil {
-		result.Definition = object.noun.binding.Record
-	}
 	if kind == valueList || kind == valueMap || kind == valuePointer {
 		result.Element = &runtimeTypeRef{Kind: valueThing}
 		if object.phrase != nil && object.phrase.obj != nil && runtimeReadPhrase(object) != object.phrase {

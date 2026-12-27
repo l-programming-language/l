@@ -5,10 +5,7 @@ package Lyger
 type op struct{ _ byte }
 type prop struct{ _ byte }
 
-// funct retains the resolved source declaration behind a Function value.
-type funct struct {
-	Source *sourceFunction
-}
+type funct struct{ _ byte }
 
 // def encapsulates and structures logeme definitions associated with Attributes and Objects
 type def struct {

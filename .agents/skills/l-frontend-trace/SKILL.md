@@ -14,7 +14,7 @@ Follow only necessary boundaries:
 - Tokens: lexical role, morphology/possession, declaration/reference status, storage and value types before/after binding.
 - Grammar: selected case, consumed spans and remaining tokens; failed alternatives cannot count as successful consumption.
 - Semantics: records, descriptor/member/alias bindings, paragraph provenance and source order independently of retry order.
-- Lowering: ordered instructions, typed operands and separate observable/backend views. Trace each statement in an expanded action. For [Function calls](../../../docs/spec/definitions.md#process-function-and-return), follow the caller's verb family through the selected signature, private core call template and all output consumers.
+- Lowering: ordered instructions, typed operands and separate observable/backend views. Trace each expanded statement. For [Function calls](../../../docs/spec/definitions.md#process-function-and-return), check visibility before following aliases. Trace the caller's verb family, selected type's declaration, call and exit roles, signature and output consumers.
 
 For a role-sensitive failure, trace the declaring grammar case, registered family/POS, inflection role, selected caller grammar and canonical target/binding before AML. Preserve the [distinction from Function/value storage](../../../docs/spec/definitions.md#declaration-roles-and-identity), including aliases and same-spelled modifiers. Route naming, ownership-depth and factoring judgments to [word review](../l-review-words/SKILL.md) or [authoring](../l-author-word/SKILL.md); a questionable source design is not permission for an English-spelling compiler exception.
 

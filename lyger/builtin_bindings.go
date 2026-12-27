@@ -40,37 +40,6 @@ func (c *Compilation) builtinRecord(name string) (*record, error) {
 	return nil, lerrors.InvalidConfiguration.Errorf("builtin definition %s is absent", name)
 }
 
-func (c *Compilation) instantiateBuiltin(name string, arguments map[string]DefinitionArgument) (DefinitionInstance, error) {
-	rec, err := c.builtinRecord(name)
-	if err != nil {
-		return DefinitionInstance{}, err
-	}
-	return c.instantiateDefinition(rec, arguments)
-}
-
-func (c *Compilation) instantiateDefinition(rec *record, arguments map[string]DefinitionArgument) (DefinitionInstance, error) {
-	return c.bindDefinition(rec, arguments, make(map[*record]bool), nil)
-}
-
-// Named builtin expansion uses the same selected source as a positional call.
-// Nested applications keep the caller's expansion and capture guards.
-func (c *Compilation) bindDefinition(rec *record, arguments map[string]DefinitionArgument, active, dynamic map[*record]bool) (DefinitionInstance, error) {
-	if c.locals == nil {
-		defer c.definitionScope()()
-	}
-	used := make(map[string]bool)
-	result, err := c.instantiateSourceCall(rec, nil, nil, arguments, used, active, dynamic)
-	if err != nil {
-		return DefinitionInstance{}, err
-	}
-	for name := range arguments {
-		if !used[name] {
-			return DefinitionInstance{}, lerrors.InvalidInput.Errorf("definition %s received unused argument %s", rec.ID, name)
-		}
-	}
-	return result, nil
-}
-
 func (c *Compilation) instantiateNamedObject(object *objectGram, arguments map[string]DefinitionArgument, used map[string]bool, active, dynamic map[*record]bool, values ...DefinitionArgument) (DefinitionInstance, error) {
 	node, err := c.constructObject(object, make(map[*descriptorRule]bool))
 	if err != nil {
@@ -301,7 +270,7 @@ func (c *Compilation) instantiateDescriptorWrapper(rule *descriptorRule, wrapper
 // leaf's signature; executable expansion still traverses the original words.
 func (c *Compilation) callableTemplate(rec *record, active map[*record]bool) (*DefinitionTemplate, error) {
 	rec, err := canonicalRecord(rec, c.Semantics.Aliases)
-	if err != nil {
+	if err != nil || rec == nil {
 		return nil, err
 	}
 	if active[rec] {
@@ -325,13 +294,15 @@ func (c *Compilation) callableTemplate(rec *record, active map[*record]bool) (*D
 	if err != nil {
 		return nil, err
 	}
+	bound := *template
 	if selected >= 0 {
+		if wrappers[selected] == nil {
+			return nil, nil
+		}
+		bound = *wrappers[selected]
+		bound.call, bound.exit = template.call, template.exit
 		template = wrappers[selected]
 	}
-	if template == nil {
-		return nil, nil
-	}
-	bound := *template
 	bound.Slots = nil
 	supplied := 0
 	for _, slot := range template.Slots {
@@ -408,35 +379,46 @@ func (c *Compilation) instantiateTemplate(template *DefinitionTemplate, argument
 	}
 	// A Process operand was composed before its pattern was selected. Check
 	// nested calls where that pattern introduces new names.
-	patterns := slices.Clip(template.patterns)
-	var bodies []string
-	for _, part := range template.branches {
-		expression := part
-		if child := bindings[part].Definition; child != nil {
-			expression = ungroupPattern(child.Expression)
+	checkPattern := func(name string, calls []string) error {
+		if name != "" && (!c.fixedCall(name, nil) || slices.ContainsFunc(calls, func(key string) bool { return !c.fixedCall(key, []string{name}) })) {
+			return template.failure(lerrors.TypeMismatch.Errorf("pattern %q can shadow a Callable or local value, use a checked Label", name))
 		}
-		// GI pairs Calculations and Operations in their respective orders.
-		head, metadata, _ := strings.Cut(expression, "{|")
-		if strings.TrimSpace(head) == "E" && strings.HasSuffix(metadata, "|}") && strings.Count(metadata, "|}") == 1 {
-			_, value, _ := strings.Cut(metadata, ":")
-			patterns = append(patterns, scopedPattern(strings.TrimSuffix(value, "|}")))
-		} else {
-			bodies = append(bodies, part)
+		return nil
+	}
+	for _, name := range template.patterns {
+		if err := checkPattern(name, instance.fixedCalls); err != nil {
+			return DefinitionInstance{}, err
 		}
 	}
-	for i, name := range patterns {
-		if name == "" {
-			continue
-		}
-		calls := instance.fixedCalls
-		// Enclosing loop bindings apply to every arm.
-		if arm := i - len(template.patterns); arm >= 0 && len(bodies) == len(patterns)-len(template.patterns) && len(template.fixedCalls) == 0 {
-			if body := bindings[bodies[arm]].Definition; body != nil {
-				calls = body.fixedCalls
+	var bodies []string
+	for _, group := range template.branches {
+		start := len(bodies)
+		var patterns []string
+		for _, part := range group {
+			expression := part
+			if child := bindings[part].Definition; child != nil {
+				expression = ungroupPattern(child.Expression)
+			}
+			// GI pairs Calculations and Operations in their respective orders.
+			head, metadata, _ := strings.Cut(expression, "{|")
+			if strings.TrimSpace(head) == "E" && strings.HasSuffix(metadata, "|}") && strings.Count(metadata, "|}") == 1 {
+				_, value, _ := strings.Cut(metadata, ":")
+				patterns = append(patterns, scopedPattern(strings.TrimSuffix(value, "|}")))
+			} else {
+				bodies = append(bodies, part)
 			}
 		}
-		if !c.fixedCall(name, nil) || slices.ContainsFunc(calls, func(key string) bool { return !c.fixedCall(key, []string{name}) }) {
-			return DefinitionInstance{}, template.failure(lerrors.TypeMismatch.Errorf("pattern %q can shadow a Callable or local value, use a checked Label", name))
+
+		for i, name := range patterns {
+			calls := instance.fixedCalls
+			if len(bodies)-start == len(patterns) && len(template.fixedCalls) == 0 {
+				if body := bindings[bodies[start+i]].Definition; body != nil {
+					calls = body.fixedCalls
+				}
+			}
+			if err := checkPattern(name, calls); err != nil {
+				return DefinitionInstance{}, err
+			}
 		}
 	}
 	for _, key := range template.fixedCalls {

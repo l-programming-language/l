@@ -5,6 +5,45 @@ import (
 	"testing"
 )
 
+const callTemplate = `KY{|Key: ~(<@Callee|Callable@>)~, Inputs: ~&[<@Values|Atoms@>]&~|}`
+const callableType = `{"declaration":"FW{|Func{Key: <@Name|Text@>, Inputs: <@Inputs|Props@>, Outputs: <@Outputs|Texts@>}Func|}^(<@Process@>)","call":"` + callTemplate + `","exit":"Return"}`
+
+func TestCallableRoles(t *testing.T) {
+	for _, body := range []string{
+		callTemplate, "(" + callTemplate + ")", `["` + callTemplate + `"]`,
+		strings.Replace(callableType, `"call"`, `"other"`, 1),
+		strings.Replace(callableType, `"call"`, `"call":"bad","call"`, 1),
+		strings.Replace(callableType, `"Return"`, callableType, 1),
+		strings.Replace(callableType, `,"exit":"Return"`, "", 1),
+	} {
+		c := NewLygerService(canonicalTestOptions()).NewCompilation([]byte("    Define \"Relay|-s|-ed|-ing|-er\" to `<DEF>"+body+"<DEF>`.\n"), "roles.l")
+		c.Make()
+		if c.Error == nil {
+			t.Errorf("registered invalid private declaration: %s", body)
+		}
+	}
+	for _, source := range []string{
+		"Define \"Act|-s|-ed|-ing|-or\" to `<DEF>" + callableType + "<DEF>`.",
+		"\"Special\" describes any Function as `<DEF>" + callableType + "<DEF>`.",
+		"Define \"Special\" as a New Adjective describing any Function.\nIt describes any Function as `<DEF>" + callTemplate + "<DEF>`.",
+		alternateConstructor + "Use Print as Alternate's \"Return|-s|-ed|-ing|-er\".\n\n" + strings.Replace(nativeFamilyFunction, "Function", "Alternate", 1),
+		strings.Replace(alternateConstructor, "Outputs:", "Inputs:", 1),
+		strings.Replace(alternateConstructor, "Key:", "Bogus: 7, Key:", 1),
+		strings.Replace(alternateConstructor, "^(<@Process@>)", "^(<@Process@>)*BOD^E{|Statement: ~extra();~|}", 1),
+		strings.Replace(alternateConstructor, "FW{|", "E{|", 1),
+		strings.Replace(alternateConstructor, "Outputs|Texts", "Outputs|Number", 1),
+		strings.Replace(alternateConstructor, "^(<@Process@>)", "", 1),
+		strings.Replace(alternateConstructor, "<@Process@>", "<@Process@>*<@Process@>", 1),
+	} {
+		if c := compileMemberResolutionSource(t, memberResolutionSource{main: source}); c.Error == nil {
+			t.Errorf("accepted invalid callable role: %s", source)
+		}
+	}
+	if typ := parseTestDefinition(t, callableType); !typ.IsFunction() || len(typ.Slots) != 4 {
+		t.Fatalf("declaration includes call operands: %v", typ.Slots)
+	}
+}
+
 func TestCallableSlotContract(t *testing.T) {
 	for _, body := range []string{
 		`KY{|Key: ~<@Target|Callable@>~|}`,
@@ -13,11 +52,11 @@ func TestCallableSlotContract(t *testing.T) {
 		`KY{|Key: ~<@Target|Callable@>~, Inputs: ~&[<@Other|Callable@>, <@Values|Atoms@>]&~|}`,
 		`KY{|Key: ~<@Target|Callable@>~, Inputs: ~&[<@Values|Atoms@>]&~, Receiver: ~<@Receiver@>~|}`,
 	} {
-		if _, err := ParseDefinitionTemplate([]byte(body), SourceSpan{}); err == nil || !strings.Contains(err.Error(), "Callable") {
+		if _, err := ParseDefinitionTemplate([]byte(strings.Replace(callableType, callTemplate, body, 1)), SourceSpan{}); err == nil || !strings.Contains(err.Error(), "Callable") {
 			t.Errorf("invalid callable interface accepted: %s: %v", body, err)
 		}
 	}
-	template := parseTestDefinition(t, `<DEF>KY{|Key: ~(<@Callee|Callable@>)~, Inputs: ~&[<@Values|Atoms@>]&~|}<DEF>`)
+	template := parseTestDefinition(t, callableType).call
 	for _, target := range []DefinitionArgument{{Kind: "Text", Text: "std::convert::identity"}, definitionReferenceArgument("read"), {Kind: "Number", Text: "7"}} {
 		if _, err := template.Instantiate(map[string]DefinitionArgument{"Callee": target, "Values": definitionAtomListArgument()}); err == nil {
 			t.Errorf("unproven callable accepted: %+v", target)

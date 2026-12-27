@@ -82,7 +82,7 @@ func (b *instructionBuilder) declarationInstruction(site registrationSite, ctx i
 	if function := b.semantics.Functions[rec]; function != nil && !function.Native && function.Header == ctx.statement {
 		current := ctx.newInstruction(instructionFunction)
 		current.Function = function
-		current.Target = &instructionValue{Kind: operandSymbol, Type: valueFunction, RuntimeType: function.signature(), Record: rec, ID: rec.ID, Runtime: true}
+		current.Target = &instructionValue{Kind: operandSymbol, Type: valueFunction, RuntimeType: *rec.runtimeType, Record: rec, ID: rec.ID, Runtime: true}
 		return current, nil
 	}
 	if from != nil {

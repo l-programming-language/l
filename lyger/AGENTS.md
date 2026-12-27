@@ -24,10 +24,9 @@ Keep lexical POS, inflection role, storage category and value type distinct.
 Enforce the [complete-family contract](../docs/spec/definitions.md#inflection-declarations)
 and [authored-name/alias rules](../docs/spec/names-and-scope.md#possessives-and-member-lookup)
 at source registration and binding, including private, core and imported declarations.
-Distinguish reference storage from calls. Check the caller's verb family before
-following aliases, including actor construction. Resolve private Invoke from the
-selected core by Callable/Atoms roles. Keep each action step separate and
-consume all declared Function outputs in order.
+Check branch visibility and the caller's verb family before following aliases,
+including actor construction. Use the selected type's [callable roles](../docs/spec/definitions.md#process-function-and-return).
+Keep references distinct from calls, sequence action steps and consume every output in order.
 Preserve configured JSON grammar, literal/native/template bytes and internal identities;
 do not add spelling-specific exceptions or source rewrites.
 Preserve original spans, source order, literal bytes, typed origins and paragraph

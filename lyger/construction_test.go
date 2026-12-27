@@ -172,22 +172,22 @@ func TestConstructionParametersRequireProvidedNominalBody(t *testing.T) {
 	}
 }
 
+func parameterizedConstructor(node *constructionNode) *constructionNode {
+	if node.Definition != nil && node.InputsDefined && node.OutputsDefined {
+		return node
+	}
+	for _, child := range node.Children {
+		if found := parameterizedConstructor(child); found != nil {
+			return found
+		}
+	}
+	return nil
+}
+
 func TestConstructionFunctionSlotsRequireDeclaredParameters(t *testing.T) {
 	compilation := constructionTestCompilation(t)
 	construction := compilation.Semantics.Constructions[0]
-	var findDefinition func(*constructionNode) *constructionNode
-	findDefinition = func(node *constructionNode) *constructionNode {
-		if node.Definition != nil && node.InputsDefined && node.OutputsDefined {
-			return node
-		}
-		for _, child := range node.Children {
-			if found := findDefinition(child); found != nil {
-				return found
-			}
-		}
-		return nil
-	}
-	function := findDefinition(construction.Root)
+	function := parameterizedConstructor(construction.Root)
 	if function == nil || len(function.Parameters) == 0 {
 		t.Fatal("source application contains no parameterized function")
 	}

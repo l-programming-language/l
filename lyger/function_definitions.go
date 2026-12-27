@@ -20,32 +20,65 @@ func nativeReferenceRecord(statement *lStatement, tok *token, name string) (*rec
 	return &record{ID: word.Root, Type: "lexeme.noun.generic", Value: &entry{Type: storageLexeme, Lexeme: word}, definitionArgument: &argument}, nil
 }
 
-// A local constructor declaration names its result through the selected
-// definition's existing name slot. The binding is lexical and source-owned.
+// Actor results keep their declared type in both ordinary and native bodies.
 func (c *Compilation) prepareDefinitionBindingSite(statement *lStatement, site registrationSite, prepared *statementRegistration) (bool, error) {
-	if site.parameter || site.isDescriptor() {
+	target, object := site.label, site.valueObject()
+	if target == nil || target.scope == nil || object == nil || object.noun == nil || site.parameter || site.isDescriptor() || site.isAlias() {
 		return false, nil
 	}
-	target := site.label
-	if target == nil || target.scope == nil || target.scope.kind != lexicalProcess && (target.scope.function == nil || !target.scope.function.Native || target.scope.function.Header == statement) {
+	fn := target.scope.function
+	native := target.scope.kind == lexicalProcess || fn != nil && fn.Native && fn.Header != statement
+	input := object
+	var err error
+	if native {
+		input, err = object.textOperand()
+	}
+	if err != nil || input.noun.binding == nil {
+		return false, err
+	}
+	selected := input.noun.binding.Record
+	if selected.Value.Primitive != nil && selected.Value.Runtime == nil {
 		return false, nil
 	}
-	object := site.valueObject()
-	if object == nil || object.noun == nil || object.noun.binding == nil {
+	typ := selected.runtimeType
+	if input != object {
+		if !(typ != nil && typ.Kind == valueText || selected.definitionArgument != nil && selected.definitionArgument.Kind == "Text") {
+			return false, nil
+		}
+		object = input
+	}
+	if object.callsFunction() {
+		if err := object.requireActor(); err != nil {
+			return true, err
+		}
+		if typ == nil || len(typ.Outputs) != 1 {
+			return true, lerrors.TypeMismatch.Errorf("actor operand requires a verb with one result")
+		}
+		typ = &typ.Outputs[0]
+	} else if !native {
 		return false, nil
 	}
-	node, err := c.constructObject(object, make(map[*descriptorRule]bool))
+	var rec *record
+	if typ == nil {
+		rec, err = nativeReferenceRecord(statement, target, "")
+	} else {
+		rec, err = runtimeRecord(target, *typ, statement)
+	}
 	if err != nil {
 		return true, err
 	}
-	rec, err := nativeReferenceRecord(statement, target, node.Name)
-	if err != nil {
-		return true, err
+	if native {
+		node, err := c.constructObject(object, make(map[*descriptorRule]bool))
+		if err != nil {
+			return true, err
+		}
+		if node.Name == "" {
+			node.Name = sourceModuleName(strings.ToLower(rec.ID))
+		}
+		rec.staticConstructor, node.local = node, rec
+	} else {
+		rec.Value.Runtime.Expression = object
 	}
-	if node.Name == "" {
-		node.Name = sourceModuleName(strings.ToLower(rec.ID))
-	}
-	rec.definitionArgument.reference, rec.staticConstructor, node.local = node.Name, node, rec
 	prepared.declarations = append(prepared.declarations, extractedDeclaration{Token: target, Record: rec})
 	return true, nil
 }
@@ -53,6 +86,7 @@ func (c *Compilation) prepareDefinitionBindingSite(statement *lStatement, site r
 // Keep the logical signature of a typed binding even when there is no
 // declaration here (a parameter or a Function returned by a call).
 type callableReference struct {
+	owner           *record
 	binding         *record
 	signature       *runtimeTypeRef
 	inputs, outputs int
@@ -100,30 +134,18 @@ func checkArguments(operation string, types []runtimeTypeRef, args []DefinitionA
 	return nil
 }
 
-// Invoke belongs to a private core paragraph. Use its selected header even
-// when the callable and operand slots are inherited from an inner constructor.
-func (c *Compilation) applyCallable(target DefinitionArgument, args []DefinitionArgument, active, dynamic map[*record]bool) (DefinitionInstance, error) {
-	if err := target.validateCallable(args); err != nil {
-		return DefinitionInstance{}, err
-	}
-	invoke := c.Semantics.invoke
-	if invoke == nil {
-		return DefinitionInstance{}, lerrors.InvalidConfiguration.Errorf("builtin definition Invoke is absent")
-	}
-	header, err := c.sourceHeader(invoke, false, make(map[*record]bool))
+func (c *Compilation) applyCallable(target DefinitionArgument, args []DefinitionArgument) (DefinitionInstance, error) {
+	template, err := c.callableTemplate(target.callable.owner, make(map[*record]bool))
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
-	slots := header.parameters
-	if !invoke.hasInvocationFamily() || len(slots) != 2 || slots[0].Type != "Callable" || slots[1].Type != "Atoms" {
-		return DefinitionInstance{}, lerrors.InvalidConfiguration.Errorf("Invoke requires ordered Callable and Atoms slots")
+	if template == nil || template.call == nil {
+		return DefinitionInstance{}, lerrors.TypeMismatch.Errorf("target has no declared call role")
 	}
-	bindings := map[string]DefinitionArgument{slots[0].Name: target, slots[1].Name: definitionAtomListArgument(args...)}
-	instance, err := c.bindDefinition(invoke, bindings, active, dynamic)
-	if err == nil && instance.call != target.callable {
-		return DefinitionInstance{}, lerrors.InvalidConfiguration.Errorf("Invoke must forward one checked call")
-	}
-	return instance, err
+	call := template.call
+	return c.instantiateTemplate(call, map[string]DefinitionArgument{
+		call.Slots[0].Name: target, call.Slots[1].Name: definitionAtomListArgument(args...),
+	})
 }
 
 // A reference and a call use the same selected binding. Only the call
@@ -156,7 +178,7 @@ func (c *Compilation) callable(binding *record, active, dynamic map[*record]bool
 				name = "self::" + name
 			}
 			arg := definitionReferenceArgument(name)
-			arg.callable = &callableReference{binding: binding, signature: fn.Constructor.signature, inputs: len(fn.Constructor.Inputs), outputs: len(fn.Constructor.Outputs)}
+			arg.callable = &callableReference{owner: fn.Definition, binding: binding, signature: fn.Constructor.signature, inputs: len(fn.Constructor.Inputs), outputs: len(fn.Constructor.Outputs)}
 			if !active[fn.Record] {
 				decl, err := c.functionDefinition(fn, active, dynamic)
 				if err != nil {
@@ -313,7 +335,11 @@ func (c *Compilation) definitionLabel(preferred string) string {
 }
 
 func (c *Compilation) process(body DefinitionInstance) (DefinitionInstance, error) {
-	return c.instantiateBuiltin("Process", map[string]DefinitionArgument{"Definitions": {Kind: "Syllables", Syllables: []string{body.Expression}, sequence: []DefinitionInstance{body}}})
+	process, err := c.builtinRecord("Process")
+	if err != nil {
+		return DefinitionInstance{}, err
+	}
+	return c.instantiateSourceCall(process, nil, []DefinitionArgument{{Kind: "Definition", Definition: &body}}, nil, nil, make(map[*record]bool), nil)
 }
 
 func (c *Compilation) functionBody(function *sourceFunction, active, dynamic map[*record]bool) (DefinitionInstance, error) {
@@ -350,7 +376,7 @@ func (c *Compilation) functionBody(function *sourceFunction, active, dynamic map
 		return DefinitionInstance{}, err
 	}
 	for i, param := range function.Inputs {
-		c.locals[param.Record] = localArgument(param.Record, function.Constructor.Inputs[i].Key)
+		c.locals[param] = localArgument(param, function.Constructor.Inputs[i].Key)
 	}
 	composer := nativeInstructionComposer{compilation: c, active: active, dynamic: dynamic}
 	return composer.instructions(fn.Body.Body)
@@ -365,7 +391,7 @@ func localArgument(record *record, name string) DefinitionArgument {
 func (arg *DefinitionArgument) setReferenceType(record *record, t *runtimeTypeRef) {
 	if t != nil {
 		if t.Kind == valueFunction {
-			arg.callable = &callableReference{binding: record, signature: t, inputs: len(t.Inputs), outputs: len(t.Outputs)}
+			arg.callable = &callableReference{owner: t.Definition, binding: record, signature: t, inputs: len(t.Inputs), outputs: len(t.Outputs)}
 		} else {
 			arg.Kind = t.Kind.String()
 		}

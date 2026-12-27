@@ -76,7 +76,7 @@ func (e *nativeInstructionComposer) instruction(current *orchestrationInstructio
 		instance, _, err := e.compilation.instantiateStaticAction(source.Application, nil, e.active, e.dynamic)
 		return instance, err
 	}
-	if source.Initializer != nil && (source.Value.Kind == operandSymbol || source.Initializer.callsFunction()) {
+	if source.Initializer != nil && (source.Value.Kind == operandSymbol || source.Value.Type == valueText || source.Initializer.callsFunction()) {
 		value, _, err := e.compilation.staticObjectArgument(source.Initializer, nil, e.active, e.dynamic)
 		if err != nil {
 			return DefinitionInstance{}, err

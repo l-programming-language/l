@@ -28,7 +28,6 @@ func TestFunctionWordAndValueShareBinding(t *testing.T) {
 	}
 	rec := &record{ID: "Echo", Value: initEntry("Function", storageApplicative)}
 	rec.word = word
-	rec.Value.Applicative.Function.Source = &sourceFunction{}
 	for _, spelling := range []string{"Echo", "Echoes", "Echoed", "Echoing", "Echoer"} {
 		binding, ok := rec.binding(newBindingQuery([]byte(spelling)))
 		if !ok || binding.Record != rec {
@@ -155,7 +154,10 @@ func TestFunctionConstructorAliasKeepsCallbackContract(t *testing.T) {
 }
 
 func TestFunctionEmptyCallbackKeepsBoundDefinition(t *testing.T) {
-	var source = functionSource("Complete|-s|-d|--ing|--er", "", "", "Show `done`.") +
-		functionSource("Apply|--ies|--ied|-ing|--ier", "\"Replay|-s|-ed|-ing|-er\" as Function", "", "Replay.") + "Apply Complete.\n"
-	requireFunctionPlan(t, source)
+	for _, typ := range []string{"Function", "Alternate"} {
+		source := alternateConstructor + "Use Function's Return as Alternate's \"Return|-s|-ed|-ing|-er\".\n\n" +
+			strings.Replace(functionSource("Complete|-s|-d|--ing|--er", "", "", "Show `done`."), "Function", typ, 1) +
+			functionSource("Apply|--ies|--ied|-ing|--ier", "\"Replay|-s|-ed|-ing|-er\" as "+typ, "", "Replay.") + "Apply Complete.\n"
+		requireFunctionPlan(t, source)
+	}
 }

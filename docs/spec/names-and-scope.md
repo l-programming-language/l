@@ -16,7 +16,7 @@ Four spaces before a paragraph's first code line open a private scope. A physica
 
 <a id="it"></a>[It](../reference/word-glossary.md#word-grammar-word-it), <a id="this"></a>[this](../reference/word-glossary.md#word-grammar-word-this) and <a id="that"></a>[that](../reference/word-glossary.md#word-grammar-word-that) bind the last subject defined in their original paragraph. Mentioning an operand does not change the subject. A new paragraph has no inherited antecedent. In the [basic program](../guide/first-program.md), `The App` selects the App just created.
 
-A source action can bind a pronoun to its typed argument. Imported occurrences retain their own paragraph provenance rather than replacing the caller's antecedent.
+A pronoun can refer to a source action's typed argument or a named result. Forwarding or aliasing it preserves the selected binding's type and scope. Imported occurrences retain their own paragraph provenance.
 
 ## Possessives and member lookup
 

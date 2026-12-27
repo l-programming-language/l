@@ -46,7 +46,9 @@ Main constructs a Function inside an Object inside a Service. Basic supplies tha
 
 <!-- example:definitions-callable-core -->
 
-Process composes ordered Syllables through W. Function supplies FW with its name, signature and Process. Calls evaluate arguments once in order. Lyger selects private core Invoke for KY. Authors cannot call it or redirect it with a homonym. Return checks the [results](applicational-types.md#functions-properties-and-operations) against the enclosing Function's constructor. An action defined outside a Function uses the caller's Return. A nested action retains its lexical Return contract.
+Process composes ordered Syllables through W. A callable type declares three roles in one framed JSON object. In core Function, `declaration` supplies FW with the name, signature and Process, `call` supplies KY for verb and actor calls, and `exit` names the constructor's Return member. Each key must occur exactly once. These roles belong to L source and leave AML unchanged.
+
+Calls evaluate arguments once in order. A zero-input actor takes no operands from its enclosing action. Return checks [results](applicational-types.md#functions-properties-and-operations) against its enclosing declaration. An external action uses the caller's Return. A nested action retains its lexical Return contract.
 
 A structured Process can declare typed Inputs for a selected pattern or iteration body. The [Process contract](../reference/word-glossary.md#word-builtin-process) specifies scope, cardinality and native type/borrow checking. The [native guide](../guide/native-definitions.md#keep-branch-data-inside-its-process) explains their ownership. A Process has no callable outputs or capture runtime.
 
@@ -62,7 +64,7 @@ Source definitions use backtick Text with one complete outer `<DEF>…<DEF>` pai
 
 Core's private Log definition demonstrates a complete frame and one bounded output call. That native body is not a pattern for embedding orchestration or error policy.
 
-A body may be one expression, a JSON string array representing a word, or an array of word arrays. Grouping survives instantiation. Expanded display and explicit template parsing decode quote, backslash and backtick escapes once at their respective boundaries. Lexeme storage preserves encoding and quote presence. Native escapes such as `\n` survive, and arguments are not decoded again.
+Alongside [callable types](#process-function-and-return), a body may be one expression, a JSON string array representing a word, or an array of word arrays. Grouping preserves any unconsumed result. Expanded display and template parsing decode quote, backslash and backtick escapes once at their respective boundaries. Lexeme storage preserves encoding and quote presence. Native escapes such as `\n` survive, and arguments are not decoded again.
 
 ## Typed slots
 
@@ -88,7 +90,9 @@ Native Thing slots accept Text, Number, Truth and Null without converting them t
 
 Templates with slots require fixed glyph and field names. Grouping preserves slot checks, identity and dependencies. Local results cannot shadow inputs or earlier results, even with explicit native labels. A call stored in a compiler temporary still needs a [result consumer](applicational-types.md#functions-properties-and-operations).
 
-A dynamic call requires a typed L Function binding with a complete verb family. Its KY template has exactly two slots, Callable in `Key` followed by terminal Atoms in `Inputs`, even through inherited headers. Supply one atom per input or an empty list for zero inputs. A fixed host call may use a bare name if no visible binding can capture it. Qualify the path (for example, `self::job`) to distinguish it from a local pointer. A pattern binds only in its matching body. A result label becomes visible after its initializer. Use checked Label slots for Process pattern bindings. Text and Type slots cannot select callees. Raw Rust function pointers can be stored, forwarded or returned to Rust, but cannot authorize calls in L. See the [native example](../guide/native-definitions.md#apply-a-selected-native-function).
+Only a callable type's `call` role may use Callable. Its KY template has exactly two slots, Callable in `Key` followed by terminal Atoms in `Inputs`. Supply one atom per input or an empty list for zero inputs. A dynamic call requires a typed binding with a complete verb family. Text and Type slots cannot select callees. Raw Rust function pointers can be stored, forwarded or returned to Rust, but cannot authorize calls in L. See the [native example](../guide/native-definitions.md#apply-a-selected-native-function).
+
+A fixed host call may use a bare name if no visible binding can capture it. Qualify the path (for example, `self::job`) to distinguish it from a local pointer. A pattern binds only in its matching body. A result label becomes visible after its initializer. Use checked Label slots for Process pattern bindings.
 
 Definition arguments use a finite binary64 encoder.
 It emits the shortest round-trip decimal with an explicit `_f64` suffix,

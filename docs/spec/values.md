@@ -10,7 +10,7 @@ Double-quoted labels declare names; backticks delimit Text. The [basic program](
 
 [Text](../reference/word-glossary.md#word-type-text) preserves bytes, including whitespace. A literal backslash followed by `n` stays two bytes. Core Print appends one newline.
 
-`a New Text of message` preserves one Text operand, including a literal, binding or typed input. Empty and nested Text keep their bytes. Conversions from Number and reads such as `a New Text from Worker's Output` reject.
+`Define "Copy" as a New Text of Message.` preserves one Text literal, typed input or stored result without repeating its producer. Empty and nested Text keep their bytes. Conversions from Number and reads such as `a New Text from Worker's Output` reject.
 
 A borrowed Text result must remain valid for its use, for example through an input or literal. A native `&str` requires valid UTF-8. The [literal encoder](../../lyger/literal_atoms.go) preserves other bytes for byte-compatible consumers without replacing them or converting them to a string.
 

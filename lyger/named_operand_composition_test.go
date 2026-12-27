@@ -8,17 +8,27 @@ import (
 	"github.com/l-programming-language/l/lerrors"
 )
 
+func (c *Compilation) instantiateDefinition(rec *record, arguments map[string]DefinitionArgument) (DefinitionInstance, error) {
+	if c.locals == nil {
+		defer c.definitionScope()()
+	}
+	return c.instantiateSourceCall(rec, nil, nil, arguments, make(map[string]bool), make(map[*record]bool), nil)
+}
+
 func TestNamedOperandComposition(t *testing.T) {
-	for _, word := range []string{"Finisher", "Completion", "Alias"} {
-		t.Run(word, func(t *testing.T) {
+	for _, tc := range []struct{ word, target string }{{"Finisher", "Finish"}, {"Completion", "Completion"}, {"Alias", "Alias"}} {
+		t.Run(tc.word, func(t *testing.T) {
 			source := "Define \"Finish|-es|-ed|-ing|-er\" to `<DEF>BOD^E{|Statement: ~/* <@Label|Text@> */ return <@Statement@>;~|}<DEF>`.\n" +
 				"Define \"Completion|-s|----e|----ing\" as a New Finisher.\nUse Completion as \"Alias|-es|-like|-ing\".\n" +
-				"Create \"Respond|-s|-ed|-ing|-er\" for Processing a New " + word + " of `marker`.\n"
+				"Create \"Respond|-s|-ed|-ing|-er\" for Processing a New " + tc.word + " of `marker`.\n"
 			c := compileDefinitionSource(t, source, "named-operands.l")
 			rec := testExportedRecord(t, c, "Respond")
-			bound, err := c.instantiateDefinition(rec, map[string]DefinitionArgument{"Statement": definitionReferenceArgument("result")})
-			if err != nil {
-				t.Fatal(err)
+			defer c.definitionScope()()
+			args := map[string]DefinitionArgument{"Statement": definitionReferenceArgument("result"), "Extra": definitionReferenceArgument("ignored")}
+			used := make(map[string]bool)
+			bound, err := c.instantiateSourceCall(rec, nil, nil, args, used, make(map[*record]bool), nil)
+			if err != nil || !used["Statement"] || used["Extra"] {
+				t.Fatalf("named operands consumed: %v, %v", used, err)
 			}
 			if !strings.Contains(bound.Expression, `/* "marker" */ return result;`) {
 				t.Fatal(bound.Expression)
@@ -32,10 +42,15 @@ func TestNamedOperandComposition(t *testing.T) {
 			if !located {
 				t.Fatal("explicit argument lost its authored source location")
 			}
-			if _, err := c.instantiateDefinition(rec, map[string]DefinitionArgument{"Statement": definitionReferenceArgument("result"), "Extra": definitionReferenceArgument("ignored")}); !errors.Is(err, lerrors.InvalidInput) {
+			target := testExportedRecord(t, c, tc.target)
+			values := []DefinitionArgument{{Kind: "Text", Text: "marker"}, args["Statement"]}
+			if direct, err := c.instantiateCall(target, values, make(map[*record]bool)); err != nil || !strings.Contains(direct.Expression, `/* "marker" */ return result;`) {
+				t.Fatalf("positional operands: %s, %v", direct.Expression, err)
+			}
+			if _, err := c.instantiateCall(target, append(values, args["Extra"]), make(map[*record]bool)); !errors.Is(err, lerrors.InvalidInput) {
 				t.Fatalf("unused argument: %v", err)
 			}
-			if _, err := c.bindDefinition(rec, nil, map[*record]bool{rec: true}, nil); !errors.Is(err, lerrors.Cycle) {
+			if _, err := c.instantiateSourceCall(rec, nil, nil, nil, make(map[string]bool), map[*record]bool{rec: true}, nil); !errors.Is(err, lerrors.Cycle) {
 				t.Fatalf("recursive definition: %v", err)
 			}
 		})

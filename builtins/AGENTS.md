@@ -7,7 +7,7 @@ this file adds the asset-specific boundaries.
 
 ## Source and asset ownership
 
-Only `eng/core.l` remains as authored builtin L. It loads directly. Print uses Process and a private output leaf. The compiler selects private Invoke for checked Function calls through KY. Keep Return on the selected Function. Storage, prelude and standard libraries are absent. Do not restore them or implement their policies in Go/Rust.
+Only `eng/core.l` remains as authored builtin L. It loads directly. Print uses Process and a private output leaf. Declare [callable roles](../docs/spec/definitions.md#process-function-and-return) on their type. Core Function owns its checked KY call and Return. Storage, prelude and standard libraries are absent. Do not restore them or implement their policies in Go/Rust.
 
 Core obeys the same [complete-family](../docs/spec/definitions.md#inflection-declarations)
 and [authored-name/alias](../docs/spec/names-and-scope.md#possessives-and-member-lookup)

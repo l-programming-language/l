@@ -56,6 +56,8 @@ func TestOrdinaryFunctionSourceCases(t *testing.T) {
 		{"coordinated no outputs", functionSource("Greet|-s|-ed|-ing|-er", "\"Value\" as Text", "", "Print Value.") + functionSource("Select|-s|-ed|-ing|-or", "", "Greet", "Return Greet.") + "Select as \"Fetch|-es|-ed|-ing|-er\" and then Fetch `hello`.\n", ""},
 		{"later coordinated result", selectFunction + "Define \"Count\" as 1 and then Select as \"Fetch|-es|-ed|-ing|-er\" and then Fetch `hello` as \"Reply\".\n", ""},
 		{"recursive activation", functionSource("Repeat|-s|-ed|-ing|-er", "\"Ready\" as Truth and \"Message\" as Text", "Text", "If Ready, Return Message.\nRepeat true and Message as \"Nested\".\nReturn Nested.") + "Repeat false and `hello` as \"Result\".\nShow Result.\n", ""},
+		{"branch callback alias", identityFunction + functionSource("Apply|--ies|--ied|-ing|--ier", "\"Saved\" as Echo and \"Message\" as Text", "Text", "If false, Use Saved as \"Relay|-s|-ed|-ing|-er\", else Return a New Relayer of Message.\nReturn Message."), "not definitely assigned"},
+		{"invalid alias subject", identityFunction + "Define \"Name\" as 7.\nName Uses Echo as \"Repeat|-s|-ed|-ing|-er\".", "unsupported subjective instruction"},
 		{"conditional missing return", strings.Replace(identityFunction, "Return Value.", "If true, Return Value.", 1), "does not return"},
 		{"conditional returns", strings.Replace(identityFunction, "Return Value.", "If true, Return Value, else Return `other`.", 1) + "Echo `hello` as \"Result\".\n", ""},
 		{"captured value", "Define \"Prefix\" as `before`.\n\n" + functionSource("Read|-s|-|-ing|-er", "", "Text", "Return Prefix.") + "Read as \"Result\".\nShow Result.\n", ""},
@@ -269,6 +271,24 @@ func TestNaturalForwardedReturn(t *testing.T) {
 }
 
 func TestActorBindings(t *testing.T) {
+	exercise := func(t *testing.T, program string) {
+		t.Helper()
+		testNativeDefinitionLibrary(t, compileDefinitionSource(t, program, "callback.l"), "Exercise", "callback", `#[path="src/callback.rs"] mod generated;
+fn main(){let input=String::from("ok");assert_eq!(generated::exercise(&input).as_ptr(),input.as_ptr());}`)
+	}
+	const native = "    Publicly create \"Exercise|-s|-d|--ing|-r\" as a Generic `exercise` Function with Inputs of \"Message\" as `&str` and Outputs of `&str`.\n"
+	const relay = "\nReturn a New Relayer of Message.\n"
+	for _, body := range []string{
+		`Define "Relay|-s|-ed|-ing|-er" as Echo.` + relay,
+		"Define \"Prior\" as `ok`.\nDefine \"Copy\" as it.\nEcho Copy as \"Check\".\nReturn Message.\n",
+		"Define \"Copy\" as a New Text of Message.\nEcho Copy as \"Prior\".\nDefine \"Saved\" as a New Text of it.\nReturn Saved.\n",
+		"Define \"Stored\" as Echo.\nUse Stored as \"Relay|-s|-ed|-ing|-er\"." + relay,
+		"Create \"Stored\" as a New Selector.\nUse Stored as \"Relay|-s|-ed|-ing|-er\"." + relay,
+		"Create \"Relay|-s|-ed|-ing|-er\" as a New Selector." + relay,
+		"Create \"Stored\" as a New Selector.\nDefine \"Relay|-s|-ed|-ing|-er\" as Stored." + relay,
+	} {
+		t.Run(body, func(t *testing.T) { exercise(t, selectFunction+native+body) })
+	}
 	const replay = "\"Replay|-s|-ed|-ing|-er\" as Echo and \"Message\" as Text"
 	const copies = "Define \"Saved\" as Relay.\nDefine \"Assist|-s|-ed|-ing|-er\" as Relay.\nReturn a New Applier of Saved and a New Assister of Message."
 	source := selectFunction + functionSource("Apply|--ies|--ied|-ing|--ier", replay, "Text", "Define \"Stored\" as Replay.\nDefine \"Repeat|-s|-ed|-ing|-er\" as Stored.\nUse Repeat as \"Reflect|-s|-ed|-ing|-or\".\nReplay Message as \"Reply\".\nReturn a New Reflector of a New Replayer of Reply.") +
@@ -276,6 +296,12 @@ func TestActorBindings(t *testing.T) {
 		functionSource("Forward|-s|-ed|-ing|-er", replay, "Text", "Use Replay as \"Relay|-s|-ed|-ing|-er\".\n"+copies)
 	for _, body := range []string{
 		"Return a New Forwarder of Echo and Message.",
+		"Select as \"Saved\".\nReturn a New Applier of it and Message.",
+		"Select as \"Saved\".\nDefine \"Relay|-s|-ed|-ing|-er\" as it.\nReturn a New Relayer of Message.",
+		"Echo Message as \"Saved\".\nDefine \"Copy\" as it.\nReturn Copy.",
+		"Select as \"Saved\".\nUse it as \"Relay|-s|-ed|-ing|-er\".\nReturn a New Relayer of Message.",
+		"Echo Message as \"Saved\".\nUse it as \"Alias\".\nReturn Alias.",
+		"If true, Use Echo as \"Relay|-s|-ed|-ing|-er\" and then Return a New Relayer of Message.\nReturn `wrong`.",
 		selectAlias + `Relay Message as "Nested" and then Return Nested.`,
 		selectAlias + `Use Relay as "Assist|-s|-ed|-ing|-er" and then Return a New Joiner of a New Assister of Message and Message.`,
 		selectAlias + `Echo Message as "First" and then Return a New Applier of Relay and First.`,
@@ -289,9 +315,7 @@ func TestActorBindings(t *testing.T) {
 		"If true, Select as \"Fetch|-es|-ed|-ing|-\" and then Return a New Fetch of Message.\nReturn `wrong`.",
 	} {
 		t.Run(body, func(t *testing.T) {
-			program := source + functionSource("Exercise|-s|-d|--ing|-r", "\"Message\" as Text", "Text", body)
-			testNativeDefinitionLibrary(t, compileDefinitionSource(t, program, "callback.l"), "Exercise", "callback", `#[path="src/callback.rs"] mod generated;
-fn main(){let input=String::from("ok");assert_eq!(generated::exercise(&input).as_ptr(),input.as_ptr());}`)
+			exercise(t, source+functionSource("Exercise|-s|-d|--ing|-r", "\"Message\" as Text", "Text", body))
 		})
 	}
 }
@@ -326,7 +350,7 @@ func standaloneFunctionError(source string) error {
 }
 
 func TestForwardedReturnType(t *testing.T) {
-	prefix := functionContractSource(t)
+	prefix := functionContractSource()
 	for _, body := range []string{"Printing `start` and then ", "Processing a New Process for "} {
 		for result, output := range map[string]string{"7": "Text", "Respond": "Echo", "Echo": "Echo"} {
 			source := prefix + "Create \"Finish|-es|-ed|-ing|-er\" for " + body + "Function's Returning " + result + ".\n\n" + functionSource("Select|-s|-ed|-ing|-or", "", output, "Finish.") + "Create \"Demo\" as a New Basic App.\nDemo Prints `ok`.\n"

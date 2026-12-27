@@ -8896,8 +8896,8 @@
           {
             "source": "builtins/eng/core.l",
             "lines": [
-              15,
-              15
+              13,
+              13
             ]
           }
         ]
@@ -8930,8 +8930,8 @@
           {
             "source": "builtins/eng/core.l",
             "lines": [
-              9,
-              9
+              7,
+              7
             ]
           }
         ],
@@ -8973,8 +8973,8 @@
           {
             "source": "builtins/eng/core.l",
             "lines": [
-              10,
-              13
+              8,
+              11
             ]
           }
         ],
@@ -9008,8 +9008,8 @@
           {
             "source": "builtins/eng/core.l",
             "lines": [
-              14,
-              14
+              12,
+              12
             ]
           }
         ],
@@ -10716,8 +10716,8 @@
           {
             "source": "builtins/eng/core.l",
             "lines": [
-              18,
-              18
+              16,
+              16
             ]
           }
         ],
@@ -11071,9 +11071,9 @@
     "End flag parsing, including before a filename beginning with a dash.",
     "The -os option is currently rejected.",
     "Version 2 evidence records selected compilation inputs, tool observations, the actual Cargo invocation, artifact digests and companion generation. Evidence is written before executable publication. Failed Cargo invocations and later publication failures remain distinguishable; the App is not run and native behavior is not certified.",
-    "One static Text operand preserves its bytes in a New Text construction. Conversions and unavailable runtime reads reject.",
+    "A New Text preserves one Text operand, including a typed parameter or stored result, without replaying the call. Conversions and unavailable runtime reads reject.",
     "Static review covers declaration and compiler analysis.",
-    "A named call requires a five-form verb on the selected binding, including actor construction and Function parameters. Plain labels and noun aliases carry references. Lyger selects the private call template and binds its ordered Callable and Atoms roles.",
+    "Named calls require a five-form verb on the selected binding, including actor construction and callbacks. Plain labels and noun aliases carry references. The callable type defines declaration, call and exit roles. Only the call role accepts Callable and terminal Atoms.",
     "An authored noun family requires root, plural, descriptive and active forms. Missing, empty, malformed, surplus or all-identical expanded families reject. Ordinary value, parameter and result labels and non-callable applicational names may remain single labels. Configured JSON vocabulary retains its existing forms.",
     "An authored verb family requires root, active, passive, applicative and objective forms, including source actions and named Functions. At least one expanded derived form differs from its root case-insensitively; individual forms may share spellings. Configured JSON vocabulary keeps its existing forms.",
     "The passive accepts Run and Ran. Other roles cannot stand in for the passive. Source-level lifecycle effects remain unavailable.",
@@ -14525,38 +14525,38 @@
   ],
   "sourceHashes": {
     "lexicon/eng/vocabulary.json": "813f9a15964c30ba66c95b4537ee1700589fac22a874016198d1353d9596fe9c",
-    "lyger/runtime_values_source.go": "fe6689d71b502594b9c0aa95a65e32f24cf58c47e75a0c3de2d15bdfdaf0d9e8",
-    "lyger/semantics.go": "cd0ab432d1f3bd203908b5047788db19d94e7257aa6642af43e33339e636e8ed",
-    "lyger/lowering.go": "4863519e89c11085fba273c694bd6fedeba25f3ebf6376b79ee87192a1d158c7",
+    "lyger/runtime_values_source.go": "cc25e0d2cfe075594bfe776a42007076b4c09180732056198a5311ed59483d8e",
+    "lyger/semantics.go": "2000e1eb998dd28c6b415b456d3ec106c719ef7a953209ac6ab42c0d2a870c79",
+    "lyger/lowering.go": "142cf2fe4d586af6f186e877893d734a267dbcc71ff3c8c7a52ca4eb2e9bba9f",
     "lyger/utilities.go": "6558e3d02f66ab282077970a421a1bbce9c976bfaec54e51084862e1cd42e0eb",
     "lyger/standalone.go": "40c3bfb5db87e5c1b22483d5bf9d11ad1a533d4915d8c583fbc4c82a13b717ad",
-    "builtins/eng/core.l": "ac9ffa12197a4de8537b903f037ad036f4dcc50baaf414983aa2bfe67fbd2280",
-    "lyger/definition_bindings.go": "70e4443ed0295ced62ec80f0e859ae35688ece9d9573faa9f66a6e16782531b5",
-    "lyger/source_functions.go": "adb55f3974488808fe679f5f109a756c313bb3aeef8d0d9cda344aa6fad1e459",
-    "lyger/function_composition.go": "0379822ff64ffbc4fb096fc55335b966050d8e506640c2a187c162b83bbd2031",
-    "lyger/runtime_types.go": "2e668ea3a746013c27af32c9f04246fe069b251515fc2b5e6e9b2a49e1abbe2d",
-    "lyger/binding.go": "1bab0a6c0a33d1055272626b66ebcd8d3072876a98aabb7241a684a8e98208f3",
-    "lyger/scope.go": "8c6de0e2f5e4f61557b638fca53a38cf93c6056620d827a1d661fcc03be342bf",
-    "lyger/function_definitions.go": "14bb24c3d7dd0f6bf8c9de75e285796616f36cf5949ac2a9a27e96c30a6a72cd",
+    "builtins/eng/core.l": "62a412d5146fa06f0b71454e31f45dfa71d978f618c309850e5200de76086531",
+    "lyger/definition_bindings.go": "e69084c6a1ea7b4ad994aafd7e2f9dce7f48c9b906c0ec19a16c6a43640eb57d",
+    "lyger/source_functions.go": "796d9192ec9e7dd800a352df1ab07aa2719a046d97ecf6423dc7763f93a1dac8",
+    "lyger/function_composition.go": "9d5e86cdec3f19ef9d852ebab6f7452b347b1c21a0f24d2c6f708bf5ec7639bf",
+    "lyger/runtime_types.go": "22758131872b9741f5f7437e00d852ef52faa67b77c87ee2665d30ee48c5f7ab",
+    "lyger/binding.go": "1be76387f7cbd323b10f44806247bdd76533c09759566a842428304c52f7c4e8",
+    "lyger/scope.go": "4d103654808dad3eb499d88cbb898c1800e0838eaae35abcffc9cd061124aa85",
+    "lyger/function_definitions.go": "3d20974c82386cdbfce223a8a349aaadae654c01482fdaf3e644e9aaa54789fa",
     "lyger/token_forms.go": "5b7700f6f57f2d3d122310241e572579156a739785ada163ef2d07f80eda13c9",
     "lyger/native_bindings.go": "ec75dd5dac3b41c1224bfe59e5b219ccc4b15ef8049f32db9fbfb8d885bf220a",
-    "lyger/native_composition.go": "59468eaa864a57adbdfaaa9b089eaf097b4c1fbd2301029742ae77e2a3b7fd15",
+    "lyger/native_composition.go": "130406bc878de114120dce864748245fcb1cffa54912458325828b6c2b9f006f",
     "lyger/word_families.go": "fd88e14af504bec33fd6914e71365e40910b59ed94b33b83578518cad7ac96a6",
-    "lyger/lexical_types.go": "c61ba715e18631abfd32a29ed00be685314d38b22e9b8db6d0c02c7ade3f0be7",
-    "lyger/grammar_extraction.go": "1892d7949dbcdbb7e8a4ea9b889d3619d7f72485d4b5e5169d908b8fa7919a82",
+    "lyger/lexical_types.go": "4b7a61667383139120b4b65e733b5cab99f50f2dd2e8416717445dd60d7e0dd0",
+    "lyger/grammar_extraction.go": "cedc39899c4c46e970ec5a9054b903fef403c41e6eefe8783778f36b188c417b",
     "lyger/authored_names.go": "62c89f7e5ad9651e34db707347fd103776b51c2b4b13c5aa02f8d07dc9fd36a3",
     "lyger/grammar_types.go": "e52a1ecc452aeee87182b6a4c435537789e839cb4cb5a8a751df003487af9be7",
-    "lyger/builtin_bindings.go": "e30c1d3a28c1a8e84f81d69dbff6f0cf2696e710da2059efe276a4bc45027968",
+    "lyger/builtin_bindings.go": "ce9a1e772e36732f143062018b8423070eabb1ecbe1006ba883b26c7f8769bef",
     "lyger/source_descriptors.go": "495491a08a7301ffdc98cc23b3276e3099820d0c14c21a1bd6f3a6128b3ffb5f",
     "lyger/types.go": "667c8e349b66253dd4f8297ff1980d981b86f275d1a0dba247b616fda9b0dd75",
     "lyger/value_kinds.go": "9b4100396374e6c04d3c749587890aaf41f83ed88f2a9a1324b2f454e0a02488",
     "lyger/source_hierarchy.go": "f81cc7ebfff71da4a3be24895d9ce9e4bd42e0f40a06223049adf84be10f8afb",
-    "lyger/source_units_topology.go": "39fe2232537c3b81b99ae0d57bb4cedb0ec6bc9268fe6c0de9bf536a2139a0b3",
+    "lyger/source_units_topology.go": "ad745ca070430fd5c2372988939c239bd4a458b681ff0530a168b392b477d80b",
     "lyger/grammar.go": "a70f120dea002e1bf256a520e14c01e9cd6a30c99871e18e728d6acb8d77618d",
     "lyger/builder.go": "62964b71f110d8ca51c725d708eedd150945d43b5233b96089f0ab6adda56738",
     "lyger/registration.go": "d85e378ac2cbc0051daacc76a2d284b72e8ff731cf8cfba9efeaf6f273762c17",
     "builtins/segments/consonants/declare.lu": "238a28a617b63ebf6be151f572d45c7a716cf58609b7a7c1e38c9ed9fbe656fc",
-    "builtins/README.md": "5aa9dbcc99230d2b48783383b0c0b8158bf54fc0d5544e7d15ac71b1875c4696",
+    "builtins/README.md": "99c526f7604b6bf7bae71a8790e0c3cd74af8516399ca82409099bdcca8a4d7d",
     "builtins/segments/vowels/declaration.lu": "ed27a9aef1575f5f28f779aa9b6dd792310897de8149e3d4ee97b286aaf379c1",
     "builtins/segments/consonants/calculate.lu": "bb4103a000d7cfd3d50886c32b0b411624e4dfcef13b569fb5fd446d2bb1f0ef",
     "builtins/segments/vowels/calculation.lu": "18fa1ec1c7e13df95c5581646418aaa457f7779dac06fc44015ae20f1d4ebf86",

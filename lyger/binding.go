@@ -221,11 +221,9 @@ func (r semanticResolver) bindStatementMembers(statement *lStatement) (bool, err
 		contextual.expectedPOS = bindingContextPOS(statement.tokens, i)
 		if r.scopes != nil {
 			if binding, ok := r.scopes.Pronouns[member]; ok && binding.Kind == scopeParagraph {
-				rec, err := r.reference(member)
-				if err != nil {
-					return false, err
-				}
-				if rec == nil {
+				if rec := r.semantics.Subjects[binding.TargetToken]; rec != nil {
+					member.binding = &tokenBinding{Record: rec, Root: rec.ID, Form: "root"}
+				} else {
 					ready = false
 				}
 			}
@@ -330,7 +328,7 @@ func (r semanticResolver) bindEarlierStatementDeclaration(statement *lStatement,
 		}
 		word := newLexeme("verb")
 		if declaration.callable && word.declareFamily(string(candidate.rawBytes)) == nil {
-			rec := &record{ID: word.Root, Value: initEntry("Function", storageApplicative), word: word}
+			rec := &record{ID: word.Root, Value: initEntry(valueFunction.String(), storageApplicative), word: word}
 			binding, ok := rec.binding(query)
 			if !ok {
 				continue

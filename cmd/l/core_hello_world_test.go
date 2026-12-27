@@ -57,6 +57,7 @@ func TestCoreHelloWorld(t *testing.T) {
 	greeting, _, _ := strings.Cut(string(greet), "Create")
 	for _, test := range []struct{ name, source, output string }{
 		{"copies", fetch + nativeWrap + copies, copied},
+		{"closed-actor", fetch + "Create \"Report|-s|-ed|-ing|-er\" for Printing any Text and then Printing a New Fetcher.\nCreate \"Demo\" as a New Basic App.\nDemo Reports `first`.\n", "first\nonce\nfetched\n"},
 		{"ordinary-copies", fetch + ordinaryWrap + copies, copied},
 		{"relations", fetch + echo + `Create "Demo" as a New Basic App.
 Demo Prints a New Echoer of a New Fetcher.
@@ -123,8 +124,12 @@ Demo Echoes a New Echoer of Reply as "Again".
 Demo Delivers Again.
 Demo Compares Echo as "Left" and "Right".
 Demo Prints Left and then Prints Right.
-`, "once\ndone\ndone\ndone\ndone\nfirst\nsecond\n"},
-		{"pronoun", greeting + "Create \"Demo\" as a New Basic App.\nIt Greets `hello`.\n", "hello\n"},
+Demo Selects as "Target" and then Uses Target as "Assist|-s|-ed|-ing|-er" and then Assists ` + "`x`" + ` as "X" and then Prints X.
+Demo Selects as "Stored".
+Demo Uses it as "Repeat|-s|-ed|-ing|-er".
+Demo Repeats ` + "`y`" + ` as "Y" and then Uses Y as "Copy" and then Prints Copy.
+`, "once\ndone\ndone\ndone\ndone\nfirst\nsecond\nx\ny\n"},
+		{"pronoun", greeting + "Create \"Demo\" as a New Basic App.\nIt Greets `hello`.\nDefine \"Message\" as `again`.\nDemo Prints it.\nDefine \"Copy\" as a New Text of it.\nDemo Prints Copy.\n", "hello\nagain\nagain\n"},
 		{"negation", checkFlag + "If not Flag, Print `not`.\nIf Flag is No true, Print `no`.\n\n" +
 			"Create \"Demo\" as a New Basic App.\nDefine \"Data\" as true.\nDefine \"Copy\" as Data.\n" +
 			"Demo Checks Copy.\nDemo Prints `then`.\nDemo Checks false.\n", "then\nnot\nno\n"},
@@ -140,16 +145,22 @@ Demo Reports a New Fetcher.
 Demo Relays a New Fetcher.
 Demo Wraps.
 `, strings.Repeat("once\nfetched\nfetched\n", 4) + "end\n"},
-		{"typed-wrapper", greeting + `Create "Relay|-s|-ed|-ing|-er" for Greeting any Text.
+		{"typed-wrapper", fetch + greeting + `Create "Relay|-s|-ed|-ing|-er" for Greeting any Text.
 Create "Report|-s|-ed|-ing|-er" for Relaying any Text.
 
     Publicly create "Wrap|-s|-ped|-ping|-per" as a New Function with Inputs of "Message" as Text and No Outputs.
 Report Message.
 Report Message and ` + "`two`" + `.
 Print Message and ` + "`three`" + `.
+Define "Copy" as a New Text of Message.
+Print Copy.
+Fetch as "Prior".
+Define "Second" as a New Text of it.
+Define "Saved" as a New Text of Prior.
+Print Second and Saved.
 
 Create "Demo" as a New Basic App.
-Demo Wraps ` + "`hello`.\n", "hello\nhello\ntwo\nhello\nthree\n"},
+Demo Wraps ` + "`hello`.\n", "hello\nhello\ntwo\nhello\nthree\nhello\nonce\nfetched\nfetched\n"},
 		{"local-alias", greeting + `    Publicly create "Wrap|-s|-ped|-ping|-per" as a New Function with Inputs of "Message" as Text and No Outputs.
 Use Greet as "Welcome|-s|-d|--ing|--er".
 Welcome Message.
@@ -233,6 +244,22 @@ func assertCoreBundle(t *testing.T, generated *generatedProgram) {
 	for _, origin := range generated.Compilation.Compilation.SourceOrigins {
 		if strings.HasPrefix(origin.Name, "stdlib/") || strings.Contains(origin.Name, "/storage/") || strings.HasSuffix(origin.Name, "/prelude.l") {
 			t.Errorf("standalone source loaded retired resource %s", origin.Name)
+		}
+	}
+}
+
+func TestConditionalVisibility(t *testing.T) {
+	for _, wrap := range []string{ordinaryWrap, nativeWrap} {
+		for _, join := range []string{", else ", ".\n"} {
+			for _, body := range []string{
+				`Use Fetch as "Relay|-s|-ed|-ing|-er"` + join + `Relay as "V" and then Print V.`,
+				"Define \"Secret\" as `never`" + join + "Print Secret.",
+			} {
+				source := fetch + wrap + "If false, " + body + "\n\nCreate \"Demo\" as a New Basic App.\nDemo Wraps.\n"
+				if compiler := coreSourceCompiler(distribution.Files(), source); compiler.process() != nil || compiler.err == nil || !strings.Contains(compiler.err.Error(), "not definitely assigned") {
+					t.Errorf("out-of-scope declaration in %s: %v", source, compiler.err)
+				}
+			}
 		}
 	}
 }

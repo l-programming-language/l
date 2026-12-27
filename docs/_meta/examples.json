@@ -39,10 +39,10 @@
       "validation": "static-source-inspection; no-execution-claim",
       "witnesses": [],
       "lines": {
-        "start": 10,
-        "end": 13
+        "start": 8,
+        "end": 11
       },
-      "sha256": "ac9ffa12197a4de8537b903f037ad036f4dcc50baaf414983aa2bfe67fbd2280",
+      "sha256": "62a412d5146fa06f0b71454e31f45dfa71d978f618c309850e5200de76086531",
       "lang": "l"
     },
     {
@@ -79,8 +79,8 @@
       "id": "definitions-callable-core",
       "source": "builtins/eng/core.l",
       "classification": "fragment",
-      "description": "Core Process, Function and Return declaration templates.",
-      "sha256": "ac9ffa12197a4de8537b903f037ad036f4dcc50baaf414983aa2bfe67fbd2280",
+      "description": "Core Process, Function and its Return member. Function declares its call and exit roles alongside its declaration template.",
+      "sha256": "62a412d5146fa06f0b71454e31f45dfa71d978f618c309850e5200de76086531",
       "validation": "static-source-inspection; no-execution-claim",
       "witnesses": [],
       "lang": "l",

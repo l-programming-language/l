@@ -773,7 +773,7 @@ Name a Text literal or typed Text binding. Core Print appends one newline.
 
 <!-- word-definition:type:text -->
 
-**Partial support.** [Static construction](../spec/values.md#text) preserves one Text operand's bytes, including empty Text. Conversions and runtime Output reads reject.
+**Partial support.** [Text construction](../spec/values.md#text) preserves one operand's bytes, including empty Text and stored results. Conversions and runtime Output reads reject.
 
 ## Than
 

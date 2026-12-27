@@ -50,6 +50,7 @@ func (c *Compilation) bindText(value *entry, object *objectGram) error {
 	if err := input.checkScalar(); err != nil {
 		return err
 	}
+	mem := input.noun.operandEntry()
 	if input.noun.binding != nil {
 		rec, err := c.resolver().reference(input.noun)
 		if err != nil {
@@ -60,11 +61,11 @@ func (c *Compilation) bindText(value *entry, object *objectGram) error {
 			return nil
 		}
 	}
-	if input != object && input.noun.mem.Runtime == nil {
-		if input.noun.tType != "primitive.text" {
+	if input != object && mem.Runtime == nil {
+		if input.noun.tType != "primitive.text" && (input.noun.binding == nil || mem.Primitive == nil || mem.Primitive.Type != valueText) {
 			return lerrors.TypeMismatch.Errorf("Text construction requires Text")
 		}
-		value.bindFrom(input.noun.mem)
+		value.bindFrom(mem)
 	}
 	return nil
 }
@@ -169,21 +170,6 @@ func (b *instructionBuilder) constructedValue(object *objectGram, typ runtimeTyp
 	return result, nil
 }
 
-func sourceTypeToken(tok *token) bool {
-	if tok == nil {
-		return false
-	}
-	if strings.HasPrefix(tok.tType, "type.") {
-		return true
-	}
-	for _, name := range []string{"Error", "Function"} {
-		if strings.EqualFold(string(tok.rawBytes), name) && (tok.binding == nil || tok.binding.Record.ID == name) {
-			return true
-		}
-	}
-	return false
-}
-
 // A typed read may put its source after nested type arguments, as in
 // New List of Number from boxed. Initializing an element is a value expression.
 func runtimeReadPhrase(object *objectGram) *phraseGram {
@@ -206,7 +192,12 @@ func runtimeReadPhrase(object *objectGram) *phraseGram {
 }
 
 func sourceTypeObject(object *objectGram) bool {
-	return object != nil && sourceTypeToken(object.noun) && !runtimeInitialization(object)
+	if object == nil || object.noun == nil || runtimeInitialization(object) {
+		return false
+	}
+	tok := object.noun
+	return strings.HasPrefix(tok.tType, "type.") || tok.lexeme() != nil && tok.lexeme().callable ||
+		strings.EqualFold(string(tok.rawBytes), "Error") && (tok.binding == nil || tok.binding.Record.ID == "Error")
 }
 
 func runtimeInitialization(object *objectGram) bool {

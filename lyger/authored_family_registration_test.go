@@ -10,15 +10,11 @@ import (
 	"github.com/l-programming-language/l/lerrors"
 )
 
-func TestCoreInvokeIdentity(t *testing.T) {
-	c := compileDefinitionSource(t, "Define \"Value\" as 7.\n", "invoke-identity.l")
-	root := c.Semantics.invoke
-	if root == nil || root.ID != "Invoke" || c.Semantics.Declarations[root].source.Unit.Kind != SourceBuiltin {
-		t.Fatal("missing private Invoke family")
-	}
-	for _, form := range []string{"Invoke", "Invokes", "Invoked", "Invoking", "Invoker"} {
-		if binding, ok := root.binding(newBindingQuery([]byte(form))); !ok || binding.Record != root {
-			t.Fatalf("%s lost canonical Invoke identity", form)
+func TestCallableCore(t *testing.T) {
+	c := compileDefinitionSource(t, "Define \"Value\" as 7.\n", "roles.l")
+	for rec := range c.Semantics.Declarations {
+		if rec.ID == "Invoke" {
+			t.Fatal("standalone call template registered")
 		}
 	}
 	for _, form := range []string{"Invoke", "Invokes", "Invoked", "Invoking", "Invoker", "Function.Invoke", "Delegate", "Delegator"} {
@@ -29,46 +25,23 @@ func TestCoreInvokeIdentity(t *testing.T) {
 }
 
 const exerciseHeader = "\n    Publicly create \"Exercise|-s|-d|--ing|-r\" as a Generic `exercise` Function with No Inputs and Outputs of `f64`.\n"
-const relayTemplate = "Define \"Relay|-s|-ed|-ing|-er\" to `<DEF>KY{|Key: ~(<@Callee|Callable@>)~, Inputs: ~&[<@Values|Atoms@>]&~|}<DEF>`.\n"
 
 func TestFunctionReferenceForwarding(t *testing.T) {
-	for _, label := range []string{"Saved", "Replay|-s|-ed|-ing|-er"} {
-		name, _, _ := strings.Cut(label, "|")
-		c := compileDefinitionSource(t, relayTemplate+"\n"+identityFunction+"Define \""+label+"\" as Echo.\n"+exerciseHeader+"Return a New Relayer of "+name+" and `value`.\n", "dynamic-source.l")
-		if _, err := c.ComposeDefinition("Exercise"); !errors.Is(err, lerrors.Unsupported) || !strings.Contains(err.Error(), "runtime value") || label == "Saved" && c.Memory[name].hasInvocationFamily() {
-			t.Fatalf("dynamic Function storage acquired call permission: %v", err)
-		}
-	}
-
 	const forward = "Define \"Forward|-s|-ed|-ing|-er\" to `<DEF><@Value@><DEF>`.\n"
-	const noun = "Define \"Task|-s|-like|-ing\" as a New Forwarder of Read.\n"
 	const yield = "Create \"Yield|-s|-ed|-ing|-er\" for Forwarding Read.\n"
-	const alias = yield + "Use Yielder as \"Task|-s|-like|-ing\".\n"
-	const apply = "Create \"Apply|--ies|--ied|-ing|--ier\" for Relaying any Thing.\n"
-	for _, tc := range []struct {
-		name, declarations, target string
-		allowed                    bool
-	}{
-		{"reference", "", "Relayer of Read", true},
-		{"actor reference", "", "Relayer of Reader", true},
-		{"expression", "", "Relayer of a New Forwarder of Read", true},
-		{"noun binding", noun, "Relayer of Task", false},
-		{"noun construction", noun, "Relayer of a New Task", false},
-		{"source formal", noun + apply, "Applier of Task", false},
-		{"constructed formal", noun + apply, "Applier of a New Task", false},
-		{"forwarded expression", apply, "Applier of a New Forwarder of Read", true},
-		{"action result expression", yield, "Relayer of a New Yielder", true},
-		{"action result noun alias", alias, "Relayer of Task", false},
-		{"action alias formal", alias + apply, "Applier of Task", false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			c := compileDefinitionSource(t, nativeFamilyFunction+forward+relayTemplate+tc.declarations+exerciseHeader+"Return a New "+tc.target+".\n", "reference-forwarding.l")
-			if !tc.allowed {
-				requireBindingFamily(t, c, "Exercise")
-				return
-			}
-			testExercise(t, c)
-		})
+	for _, body := range []string{"Read", "Reader", "a New Forwarder of Read", "a New Yielder"} {
+		c := compileDefinitionSource(t, nativeFamilyFunction+forward+yield+strings.Replace(exerciseHeader, "`f64`", "`fn()->f64`", 1)+"Return "+body+".\n", "forward.l")
+		result := composeTestDefinition(t, c, "Exercise")
+		if !strings.Contains(result.Expression, "return read;") {
+			t.Fatalf("reference became a call: %s", result.Expression)
+		}
+		testNativeDefinitionLibrary(t, c, "Exercise", "reference", `#[path="src/reference.rs"]mod generated;fn main(){assert_eq!(generated::exercise()(),7.0);}`)
+	}
+	for _, target := range []string{"Read", "`read`", "`std::convert::identity`", "7"} {
+		source := identityFunction + functionSource("Apply|--ies|--ied|-ing|--ier", `"Replay|-s|-ed|-ing|-er" as Echo`, "Text", "Return a New Replayer of `x`.")
+		if _, err := compileFunctionPlan(t, "Define \"Read\" as 7.\n\n"+source+"Apply "+target+" as \"Reply\".\n"); err == nil {
+			t.Fatalf("non-callable %s selected", target)
+		}
 	}
 }
 
@@ -84,7 +57,7 @@ func testExercise(t *testing.T, c *Compilation) {
 	testNativeDefinitionLibrary(t, c, "Exercise", "invocation_family", `#[path="src/invocation_family.rs"]mod generated;fn main(){assert_eq!(generated::exercise(),7.0);}`)
 }
 
-func TestCoreInvokeNativeEffectsAndOwnership(t *testing.T) {
+func TestNaturalCallNativeEffectsAndOwnership(t *testing.T) {
 	for _, tc := range []struct{ name, source, observer string }{
 		{"ordered", "Define \"Note|-s|-d|--ing|-r\" to `<DEF>KY{|Key: ~crate::note~, Inputs: ~&[<@Value@>]&~|}<DEF>`.\n\n" +
 			"    Publicly create \"Read|-s|-|-ing|-er\" as a Generic `read` Function with Inputs of \"First\" as `f64` and \"Second\" as `f64` and Outputs of `f64`.\nReturn First.\n\n" +
@@ -107,13 +80,15 @@ func TestCoreInvokeNativeEffectsAndOwnership(t *testing.T) {
 
 func TestFunctionArguments(t *testing.T) {
 	for _, tc := range []struct{ wrapper, action string }{
-		{relayTemplate, "Relay Read."},
+		{"", "Read."},
 		{"Create \"Hide|-s|--|--ing|--er\" for Processing a New Reader.\n", "Hide."},
 		{"Define \"Wrap|-s|-ped|-ping|-per\" to `<DEF>W^<@Body@><DEF>`.\n", "Wrap a New Reader."},
 		{"Define \"Pass|-es|-ed|-ing|-er\" to `<DEF>(<@Body@>)<DEF>`.\n", "Pass a New Reader."},
 		{"Define \"Pass|-es|-ed|-ing|-er\" to `<DEF>(W^(<@Body@>))<DEF>`.\n", "Pass a New Reader."},
 		{"Define \"Pass|-es|-ed|-ing|-er\" to `<DEF>[\"<@Body@>\"]<DEF>`.\n", "Pass a New Reader."},
 		{"Define \"Pass|-es|-ed|-ing|-er\" to `<DEF>W^(<@Body@>)<DEF>`.\n", "Pass a New Reader."},
+		{"Define \"Pass|-es|-ed|-ing|-er\" to `<DEF>GE^E{|Statement: ~<@Value@>~|}<DEF>`.\n", "Pass a New Reader."},
+		{"Define \"Pass|-es|-ed|-ing|-er\" to `<DEF>DOB{|Key: ~_~|}^GE{|Key: ~Evaluate~|}^GE^E{|Statement: ~<@Value@>~|}<DEF>`.\n", "Pass a New Reader."},
 		{"Define \"Pass|-es|-ed|-ing|-er\" to `<DEF><@Body|Syllable@><DEF>`.\n", "Pass a New Reader."},
 		{"Define \"Pass|-es|-ed|-ing|-er\" to `<DEF>(MOB){|Key: ~ /* note */ (_) ~|}^<@Body@><DEF>`.\n", "Pass a New Reader."},
 		{"Define \"Pass|-es|-ed|-ing|-er\" to `<DEF>[\"MOB{|Key: ~some~|}^<@Body@>\",\"MOB{|Key: ~_~|}^<@Body@>\"]<DEF>`.\n", "Pass a New Reader."},
@@ -124,16 +99,11 @@ func TestFunctionArguments(t *testing.T) {
 		}
 	}
 
-	const prefix = relayTemplate + "\n    Publicly create \"Read|-s|-|-ing|-er\" as a Generic `read` Function with Inputs of \"Value\" as `f64` and Outputs of `f64`.\nReturn Value.\n"
+	const prefix = "\n    Publicly create \"Read|-s|-|-ing|-er\" as a Generic `read` Function with Inputs of \"Value\" as `f64` and Outputs of `f64`.\nReturn Value.\n"
 	for _, tc := range []struct{ target, want string }{
 		{"Reader of 7", ""},
-		{"Relayer of Read and 7", ""},
 		{"Reader", "requires 1 arguments, got 0"},
-		{"Relayer of Read", "requires 1 arguments, got 0"},
-		{"Relayer of Read and 7 and 8", "requires 1 arguments, got 2"},
-		{"Relayer of `read` and 7", "Callable"},
-		{"Relayer of `std::convert::identity` and 7", "Callable"},
-		{"Relayer of 7 and 8", "Callable"},
+		{"Reader of 7 and 8", "Return requires 1 values, got 2"},
 	} {
 		t.Run(tc.target, func(t *testing.T) {
 			c := compileDefinitionSource(t, prefix+exerciseHeader+"Return a New "+tc.target+".\n", "function-arguments.l")

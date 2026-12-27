@@ -101,27 +101,11 @@ func TestRefactorDefinitionFunctionBindingRemainsExactCase(t *testing.T) {
 	} {
 		t.Run(tc.after, func(t *testing.T) {
 			compilation := constructionTestCompilation(t)
-			var findFunction func(*constructionNode) *constructionNode
-			findFunction = func(node *constructionNode) *constructionNode {
-				if node.Definition != nil && node.Definition.ID == "Function" {
-					return node
-				}
-				for _, child := range node.Children {
-					if found := findFunction(child); found != nil {
-						return found
-					}
-				}
-				return nil
-			}
-			node := findFunction(compilation.Semantics.Constructions[0].Root)
-			if node == nil {
+			node := parameterizedConstructor(compilation.Semantics.Constructions[0].Root)
+			if node == nil || node.Definition.ID != "Function" {
 				t.Fatal("Basic construction lost Function")
 			}
-			sites, err := compilation.Semantics.Declarations[node.Definition].sGram.registrationSites()
-			if err != nil || len(sites) != 1 {
-				t.Fatalf("function declaration sites: %v", err)
-			}
-			literal, err := sites[0].literal()
+			literal, err := compilation.Semantics.definitionSite(node.Definition).literal()
 			if err != nil || literal == nil || bytes.Count(literal.rawBytes, []byte(tc.before)) != 1 {
 				t.Fatalf("expected one function slot %q: %v", tc.before, err)
 			}

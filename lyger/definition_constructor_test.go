@@ -9,7 +9,7 @@ import (
 	Logiceme "github.com/l-programming-language/l/logiceme"
 )
 
-const parametricConstructorSource = "Define \"Parameterised|-s|-like|---ing\" as `<DEF>FW{|Func{Key: <@Name|Text@>, Inputs: <@Inputs|Props@>, Outputs: <@Outputs|Texts@>}Func, GenericTypes: ~<@Types|Type@>~|}^(<@Process@>)<DEF>`.\n" +
+const parametricConstructorSource = "Define \"Parameterised|-s|-like|---ing\" as `<DEF>{\"declaration\":\"FW{|Func{Key: <@Name|Text@>, Inputs: <@Inputs|Props@>, Outputs: <@Outputs|Texts@>}Func, GenericTypes: ~<@Types|Type@>~|}^(<@Process@>)\",\"call\":\"" + callTemplate + "\",\"exit\":\"Return\"}<DEF>`.\n" +
 	"Use Function's Return as Parameterised's \"Return|-s|-ed|-ing|-er\".\n"
 
 func TestConstructorLabelArity(t *testing.T) {
@@ -429,7 +429,7 @@ func TestTransparentValueWrapper(t *testing.T) {
 }
 
 func TestNamedCallableKeyIsOperand(t *testing.T) {
-	testExercise(t, compileDefinitionSource(t, nativeFamilyFunction+relayTemplate+exerciseHeader+"Create \"Receipt\" as a New Relayer of Read.\nReturn Receipt.\n", "named.l"))
+	testExercise(t, compileDefinitionSource(t, nativeFamilyFunction+exerciseHeader+"Create \"Receipt\" as a New Reader.\nReturn Receipt.\n", "named.l"))
 	source := functionSource("Echo|-es|-ed|-ing|-er", `"Value" as Number`, "Number", "Return Value.") +
 		functionSource("Exercise|-s|-d|--ing|-r", `"Replay|-s|-ed|-ing|-er" as Echo and "Value" as Number`, "Number", "Replay Value as \"Receipt\".\nReturn Receipt.")
 	c := compileDefinitionSource(t, source, "callable-key.l")

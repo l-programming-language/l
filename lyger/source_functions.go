@@ -8,10 +8,6 @@ import (
 	"github.com/l-programming-language/l/lerrors"
 )
 
-type functionParameter struct {
-	Record *record
-	Type   runtimeTypeRef
-}
 type sourceFunction struct {
 	Native               bool
 	Constructor          *constructionNode
@@ -21,8 +17,7 @@ type sourceFunction struct {
 	Record               *record
 	Header               *lStatement
 	Scope                *lexicalScope
-	Inputs               []functionParameter
-	Outputs              []runtimeTypeRef
+	Inputs               []*record
 	Body                 []*instruction
 	Captures             []*instructionValue
 	CaptureCalls         []*record
@@ -31,17 +26,6 @@ type sourceFunction struct {
 func (f *sourceFunction) bindsReturn(tok *token) bool {
 	bound, err := canonicalRecord(tok.binding.Record, f.aliases)
 	return err == nil && bound != nil && bound == f.returnTarget
-}
-
-func (f *sourceFunction) signature() runtimeTypeRef {
-	if f.Constructor != nil && f.Constructor.signature != nil {
-		return *f.Constructor.signature
-	}
-	result := runtimeTypeRef{Kind: valueFunction, Definition: f.Definition, Outputs: f.Outputs}
-	for _, parameter := range f.Inputs {
-		result.Inputs = append(result.Inputs, parameter.Type)
-	}
-	return result
 }
 
 func runtimeRecord(tok *token, typ runtimeTypeRef, statement *lStatement) (*record, error) {
@@ -129,22 +113,6 @@ func (c *Compilation) prepareFunctionSite(statement *lStatement, site registrati
 	if object == nil || object.noun == nil || object.noun.binding == nil || site.isDescriptor() {
 		return false, nil
 	}
-	if !site.isAlias() && object.callsFunction() {
-		if err := object.requireActor(); err != nil {
-			return true, err
-		}
-		sig := object.noun.binding.Record.runtimeType
-		if sig == nil || len(sig.Outputs) != 1 {
-			return true, lerrors.TypeMismatch.Errorf("actor operand requires a verb with one result")
-		}
-		rec, err := runtimeRecord(site.label, sig.Outputs[0], statement)
-		if err != nil {
-			return true, err
-		}
-		rec.Value.Runtime.Expression = object
-		prepared.declarations = append(prepared.declarations, extractedDeclaration{Token: site.label, Record: rec})
-		return true, nil
-	}
 	native := object.name != nil
 	signaturePhrase := object.signaturePhrase()
 	if !native && object.cType != "callable" && signaturePhrase == nil {
@@ -165,7 +133,7 @@ func (c *Compilation) prepareFunctionSite(statement *lStatement, site registrati
 	if err != nil {
 		return true, err
 	}
-	if template == nil || !template.IsFunction() {
+	if template == nil || template.call == nil {
 		if native {
 			return false, nil
 		}
@@ -194,17 +162,23 @@ func (c *Compilation) prepareFunctionSite(statement *lStatement, site registrati
 		return true, err
 	}
 	function := &sourceFunction{Native: native, aliases: c.Semantics.Aliases, Header: statement, Scope: scope, Definition: definition}
-	binding, _, err := c.resolver().lookupMember(definition, []byte("Return"))
+	binding, _, err := c.resolver().lookupMember(definition, []byte(template.exit))
 	if err != nil {
 		return true, err
 	}
-	if binding == nil {
-		return true, lerrors.UnresolvedReference.Errorf("Function constructor has no Return definition")
+	if binding == nil || !binding.Record.hasInvocationFamily() || binding.Form != "root" {
+		return true, lerrors.UnresolvedReference.Errorf("Function constructor has no %s definition", template.exit)
 	}
 	function.Return = binding.Record
 	function.returnTarget, err = canonicalRecord(binding.Record, c.Semantics.Aliases)
 	if err != nil {
 		return true, err
+	}
+	if target := function.returnTarget; target != function.Return {
+		owner, err := c.callableTemplate(target.declarationOwner, make(map[*record]bool))
+		if err != nil || owner == nil || !strings.EqualFold(owner.exit, target.bindingWord().Root) {
+			return true, lerrors.TypeMismatch.Errorf("exit alias must select a callable type's exit")
+		}
 	}
 	constructor := *object
 	if !native {
@@ -224,8 +198,7 @@ func (c *Compilation) prepareFunctionSite(statement *lStatement, site registrati
 		}
 		function.Record = &record{ID: word.Root, Type: "lexeme.verb.generic", Value: &entry{Type: storageLexeme, Lexeme: word}}
 	} else {
-		value := initEntry("Function", storageApplicative)
-		value.Applicative.Function.Source = function
+		value := initEntry(valueFunction.String(), storageApplicative)
 		value.Runtime = &runtimeReference{Source: statement}
 		function.Record = &record{ID: word.Root, Type: "applicative.function", Value: value, word: word}
 	}
@@ -245,6 +218,7 @@ func (c *Compilation) prepareFunctionSite(statement *lStatement, site registrati
 		}
 		return true, nil
 	}
+	signature := &runtimeTypeRef{Kind: valueFunction, Definition: definition}
 	seen := make(map[string]bool)
 	for _, item := range items {
 		typ, err := c.Semantics.sourceType(item.typ)
@@ -255,7 +229,7 @@ func (c *Compilation) prepareFunctionSite(statement *lStatement, site registrati
 			return true, err
 		}
 		if item.name == nil {
-			function.Outputs = append(function.Outputs, typ)
+			signature.Outputs = append(signature.Outputs, typ)
 			continue
 		}
 		name := item.name.declarationRoot()
@@ -267,17 +241,16 @@ func (c *Compilation) prepareFunctionSite(statement *lStatement, site registrati
 		if err != nil {
 			return true, err
 		}
-		function.Inputs = append(function.Inputs, functionParameter{record, typ})
+		function.Inputs = append(function.Inputs, record)
+		signature.Inputs = append(signature.Inputs, typ)
 		prepared.declarations = append(prepared.declarations, extractedDeclaration{Token: item.name, Record: record})
 	}
-	signature := function.signature()
-	function.Record.runtimeType = &signature
-	node.signature = &signature
+	function.Record.runtimeType, node.signature = signature, signature
 	node.InputsDefined, node.OutputsDefined = true, true
 	inputs, outputs, lifetime := signature.nativeSignature("'a")
 	node.lifetime = lifetime
 	for i, input := range function.Inputs {
-		node.Inputs = append(node.Inputs, DefinitionProperty{Key: sourceModuleName(strings.ToLower(input.Record.ID)), Type: inputs[i]})
+		node.Inputs = append(node.Inputs, DefinitionProperty{Key: sourceModuleName(strings.ToLower(input.ID)), Type: inputs[i]})
 	}
 	node.Outputs = outputs
 	return true, nil
@@ -298,7 +271,7 @@ func (b *instructionBuilder) functionOperation(clause *clauseGram, ctx instructi
 			return nil, lerrors.InvalidInput.Errorf("Return requires a Function activation")
 		}
 		current.Function = ctx.function
-		if err := checkFunctionValues("Return", ctx.function.Outputs, current.Arguments); err != nil {
+		if err := checkFunctionValues("Return", ctx.function.Record.runtimeType.Outputs, current.Arguments); err != nil {
 			return nil, err
 		}
 	} else {
@@ -355,7 +328,7 @@ func (b *instructionBuilder) functionCaptures(function *sourceFunction) ([]*inst
 	var calls []*record
 	seen, seenCalls := make(map[*record]bool), make(map[*record]bool)
 	free := func(rec *record) bool {
-		if rec == nil || rec == function.Record || slices.ContainsFunc(function.Inputs, func(in functionParameter) bool { return in.Record == rec }) {
+		if rec == nil || rec == function.Record || slices.Contains(function.Inputs, rec) {
 			return false
 		}
 		// Header siblings execute outside the body; Public only changes storage.

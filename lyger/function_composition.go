@@ -71,9 +71,9 @@ func (p *orchestrationPlanner) functionInstruction(current *instruction, flow or
 	if err != nil {
 		return nil, flow, err
 	}
-	result.Target = &orchestrationValue{Source: current.Target, Record: source.Record, Type: valueFunction, RuntimeType: source.signature(), Storage: slot}
+	result.Target = &orchestrationValue{Source: current.Target, Record: source.Record, Type: valueFunction, RuntimeType: *source.Record.runtimeType, Storage: slot}
 	flow.assigned[slot], flow.written[slot] = true, true
-	p.registerRuntimeType(source.signature())
+	p.registerRuntimeType(*source.Record.runtimeType)
 	return result, flow, p.planFunctionBody(function, flow)
 }
 
@@ -104,16 +104,16 @@ func (p *orchestrationPlanner) planFunctionBody(function *orchestrationFunction,
 		inner.assigned[s] = true
 		return s
 	}
-	function.Self = allocate(source.Record, source.signature())
+	function.Self = allocate(source.Record, *source.Record.runtimeType)
 	context.values[source.Record] = function.Self
 	for _, param := range source.Inputs {
-		function.Inputs = append(function.Inputs, allocate(param.Record, param.Type))
+		function.Inputs = append(function.Inputs, allocate(param, *param.runtimeType))
 	}
 	body, next, err := p.instructions(source.Body, inner)
 	if err != nil {
 		return err
 	}
-	if next.live && len(source.Outputs) > 0 {
+	if next.live && len(source.Record.runtimeType.Outputs) > 0 {
 		return lerrors.InvalidInput.Errorf("Function %s does not return on every continuing path", source.Record.ID)
 	}
 	function.Body.Body = body

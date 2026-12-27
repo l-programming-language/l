@@ -14,7 +14,7 @@ Backward compatibility is **not guaranteed before `v1.0.0`**. Read the release n
 
 ## Current-source word changes
 
-Call Functions by their verb forms. Invoke is private to the compiler and Delegate has been removed. [Consume every declared output](../spec/applicational-types.md#functions-properties-and-operations).
+Call Functions by verb or actor and [consume every output](../spec/applicational-types.md#functions-properties-and-operations). The [callable type](../spec/definitions.md#process-function-and-return) now supplies the call template. Core no longer declares Invoke or Delegate.
 
 Only `builtins/eng/core.l` remains as authored builtin source, and the root dictionary registry is empty. Storage, IO, Formatting, Runtime and prelude are removed without compatibility aliases. Core Print accepts Text and adds one newline. Runtime-dependent lifecycle and capture are unavailable pending reconstruction in L.
 

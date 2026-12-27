@@ -121,6 +121,8 @@ type definitionPart struct {
 // DefinitionTemplate retains the raw source prototype. Instantiation uses its
 // parsed private parts and never substitutes into or updates the prototype.
 type DefinitionTemplate struct {
+	call           *DefinitionTemplate
+	exit           string
 	scopedLabels   map[string]bool
 	scopedIndex    string
 	dynamicFrame   bool
@@ -137,16 +139,16 @@ type DefinitionTemplate struct {
 	bindingSlots   []string
 	patterns       []string // potential native bindings in a pattern or iteration
 	storedSlots    []string
-	storedValue    string   // exact value transfer, without native expression text
-	operand        string   // expression consumed by a named binding
-	branches       []string // body slots and inline patterns of a keyed selection
+	storedValue    string     // exact value transfer, without native expression text
+	operand        string     // expression consumed by a named binding
+	branches       [][]string // body slots and inline patterns of a keyed selection
 	dependencies   []DefinitionInstance
 }
 
 // ParseDefinitionTemplate accepts a raw source literal or definitionMarker-framed content.
 // Markerless content is accepted for the existing lexeme.Value representation.
 func ParseDefinitionTemplate(raw []byte, span SourceSpan) (*DefinitionTemplate, error) {
-	template := &DefinitionTemplate{Original: bytes.Clone(raw), Span: span, metadataSlots: make(map[string]bool), scopedLabels: make(map[string]bool)}
+	template := newDefinitionTemplate(raw, span)
 	body := strings.TrimSpace(string(raw))
 	frame, framed := splitDefinitionFrame(body)
 	if strings.HasPrefix(body, "`") {
@@ -164,11 +166,33 @@ func ParseDefinitionTemplate(raw []byte, span SourceSpan) (*DefinitionTemplate, 
 			return nil, template.failure(lerrors.Syntax.Errorf("nested %s markers", definitionMarker))
 		}
 	}
+	return template.parseBody(body)
+}
+
+func newDefinitionTemplate(raw []byte, span SourceSpan) *DefinitionTemplate {
+	return &DefinitionTemplate{Original: bytes.Clone(raw), Span: span, metadataSlots: make(map[string]bool), scopedLabels: make(map[string]bool)}
+}
+
+func (template *DefinitionTemplate) parseBody(body string) (*DefinitionTemplate, error) {
 	body = decodeDefinitionEscapes(body)
 	if strings.TrimSpace(body) == "" {
 		return nil, template.failure(lerrors.Syntax.Errorf("empty definition"))
 	}
 	var err error
+	if strings.HasPrefix(strings.TrimSpace(body), "{") {
+		var roles map[string]string
+		if err := uniqueIndexKeys(json.NewDecoder(strings.NewReader(body))); err != nil || json.Unmarshal([]byte(body), &roles) != nil ||
+			len(roles) != 3 || roles["declaration"] == "" || roles["call"] == "" || !validFamilySpelling(roles["exit"]) {
+			return nil, template.failure(lerrors.Syntax.Errorf("expected unique declaration, call and exit roles"))
+		}
+		body, template.exit = roles["declaration"], roles["exit"]
+		call := newDefinitionTemplate([]byte(roles["call"]), template.Span)
+		call.parts, err = call.parseParts(roles["call"])
+		if err != nil || len(call.Slots) != 2 || call.Slots[0].Type != "Callable" || call.Slots[1].Type != "Atoms" || !call.checkedCall() {
+			return nil, template.failure(lerrors.Syntax.Errorf("call requires a Callable key and terminal Atoms inputs"))
+		}
+		template.call = call
+	}
 	if raw, array := strings.CutPrefix(strings.TrimSpace(body), "["); array {
 		var words [][]string
 		if strings.HasPrefix(strings.TrimSpace(raw), "[") {
@@ -207,9 +231,18 @@ func ParseDefinitionTemplate(raw []byte, span SourceSpan) (*DefinitionTemplate, 
 			return nil, err
 		}
 	}
-	for index, slot := range template.Slots {
-		if slot.Type == "Callable" && (index != 0 || len(template.Slots) != 2 || template.Slots[1].Type != "Atoms" || !template.checkedCall()) {
-			return nil, template.failure(lerrors.Syntax.Errorf("Callable requires one Key slot followed by terminal Atoms in Inputs"))
+	if template.call != nil {
+		_, tail, _ := strings.Cut(template.shape, "|}^")
+		if !strings.HasPrefix(template.shape, "FW{|") || len(template.signatureSlots) != 3 || template.Slots[len(template.Slots)-1].Type != "" || strings.Count(tail, "<@") != 1 {
+			return nil, template.failure(lerrors.Syntax.Errorf("callable declaration requires a signature and one body"))
+		}
+		if _, err := template.signatureArguments(&constructionNode{}); err != nil {
+			return nil, template.failure(err)
+		}
+	}
+	for _, slot := range template.Slots {
+		if slot.Type == "Callable" {
+			return nil, template.failure(lerrors.Syntax.Errorf("Callable is restricted to the call role"))
 		}
 	}
 	return template, nil
@@ -238,6 +271,10 @@ func (t *DefinitionTemplate) signatureArguments(node *constructionNode) (map[str
 			return nil, lerrors.Unsupported.Errorf("unsupported function slot %s: %s", slot.Name, slot.Type)
 		}
 		bindings[slot.Name] = value
+		delete(values, t.signatureSlots[slot.Name])
+	}
+	if t.call != nil && len(values) != 0 {
+		return nil, lerrors.Syntax.Errorf("incomplete callable signature")
 	}
 	return bindings, nil
 }
@@ -355,14 +392,17 @@ func (t *DefinitionTemplate) bindingPattern(value string) {
 func (t *DefinitionTemplate) parseParts(source string) ([]definitionPart, error) {
 	// Classify the same glyphs that rendering sees. Keep original parts for
 	// source fidelity and defer malformed-expression errors to instantiation.
-	grouped, _, err := groupDefinition(source, false)
+	grouped, siblings, err := groupDefinition(source, false)
+	if t.call != nil && (err != nil || siblings) {
+		return nil, t.failure(lerrors.Syntax.Errorf("expected one callable declaration"))
+	}
 	if err != nil {
 		grouped = source
 	}
 	if t.words == nil {
 		t.shape = strings.TrimSpace(grouped)
 	}
-	var previous string
+	var storage bool
 	var keyed bool
 	for position := 0; position < len(grouped); {
 		prefix, _, found := strings.Cut(grouped[position:], "{|")
@@ -381,14 +421,20 @@ func (t *DefinitionTemplate) parseParts(source string) ([]definitionPart, error)
 		call := glyph == "KY" || glyph == "KYC"
 		// In a calculation binding, E supplies the stored expression. Its
 		// native contents are opaque, including whitespace and comments.
-		storage := form == "E" || strings.HasPrefix(form, "^") && (previous == "DOB" || previous == "DO")
-		previous = glyph
+		storage = glyph == "DOB" || glyph == "DO" || position == 0 && (form == "E" || strings.HasPrefix(ungroupPattern(grouped), "E{|")) ||
+			storage && strings.HasPrefix(form, "^") && (glyph == "GE" || glyph == "E")
 		t.dynamicFrame = t.dynamicFrame || strings.Contains(glyph, "<@") || strings.Contains(form, "/*|")
 		fields, local, err := splitDefinitionFunction(strings.TrimSpace(metadata))
 		signature := err == nil && fields != nil
 		if !signature {
-			fields = strings.Split(metadata, "~, ")
+			fields, _, err = definitionFields(metadata, '~')
+			if err != nil {
+				return nil, t.failure(err)
+			}
 		} else {
+			if t.call != nil && position == 0 && len(fields) != 3 {
+				return nil, t.failure(lerrors.Syntax.Errorf("invalid callable signature"))
+			}
 			fields = append(fields, local)
 			if !call && position == 0 && t.words == nil && form == glyph {
 				t.signatureSlots = make(map[string]string)
@@ -400,8 +446,8 @@ func (t *DefinitionTemplate) parseParts(source string) ([]definitionPart, error)
 		for i, field := range fields {
 			name, value, _ := strings.Cut(field, ":")
 			t.dynamicFrame = t.dynamicFrame || strings.Contains(name, "/*|")
-			// A comma in a marker comment cannot end a metadata field.
-			if i == 0 || signature || strings.HasPrefix(value, " ~") && !strings.ContainsAny(strings.TrimSpace(name), " ,{}\n~") {
+			// The field boundary uses the untrimmed key, as in AML.
+			if i == 0 || signature || strings.HasPrefix(value, " ~") && name != "" && !strings.ContainsAny(name, " ,{}\n~") {
 				key = strings.TrimSpace(name)
 				t.dynamicFrame = t.dynamicFrame || strings.Contains(key, "<@")
 				if call && key == "Key" {
@@ -418,8 +464,8 @@ func (t *DefinitionTemplate) parseParts(source string) ([]definitionPart, error)
 				}
 				if glyph == "GI" && key == "Key" {
 					keyed = true
-					if strings.HasPrefix(tail, "^(") && strings.HasSuffix(tail, ")") {
-						t.branches = append(t.branches, childSlots(tail[2:len(tail)-1])...)
+					if children, found := strings.CutPrefix(tail, "^("); found {
+						t.branches = append(t.branches, childSlots(children))
 					}
 				}
 				if (glyph == "X" || glyph == "CX" || glyph == "OG" || glyph == "DOG") && (key == "Key" || key == "Index" || key == "Keys") ||
@@ -439,7 +485,7 @@ func (t *DefinitionTemplate) parseParts(source string) ([]definitionPart, error)
 				case form == "OB" && key == "Value" && tail == "":
 					t.storedValue, _ = slotLabel(strings.Trim(value, " ~"))
 				case form == "E" && key == "Statement" && strings.HasPrefix(tail, "*"):
-					t.branches = childSlots(tail[1:])
+					t.branches = [][]string{childSlots(tail[1:])}
 				case form == "MOB" && key == "Key" && strings.HasPrefix(tail, "^"):
 					label := strings.Trim(strings.TrimSpace(value), "~")
 					if _, role := slotLabel(label); role != "Label" && (label == "_" || !validDefinitionNativeName(label)) {
@@ -523,7 +569,7 @@ func ungroupPattern(part string) string {
 
 // Only direct structural slots establish a binding or prove branch exits.
 func childSlots(tail string) []string {
-	names, err := splitDefinitionFields(tail, '*')
+	names, _, err := definitionFields(tail, '*')
 	if err != nil {
 		return nil
 	}
@@ -1218,7 +1264,7 @@ func definitionFields(source string, separator byte) ([]string, string, error) {
 	for i := 0; i < len(source); i++ {
 		b := source[i]
 		end, literal, err := definitionNativeLiteralEnd(source, i)
-		if separator != ',' && strings.HasPrefix(source[i:], "{|") {
+		if separator != ',' && separator != '~' && strings.HasPrefix(source[i:], "{|") {
 			end, err = definitionMetadataEnd(source, i)
 			end, literal = end+2, true
 		}
@@ -1241,10 +1287,14 @@ func definitionFields(source string, separator byte) ([]string, string, error) {
 			}
 			stack = stack[:len(stack)-1]
 		case separator:
-			if len(stack) == 0 {
-				parts = append(parts, source[start:i])
-				start = i + 1
+			if len(stack) != 0 || separator == '~' && !strings.HasPrefix(source[i:], "~, ") {
+				continue
 			}
+			parts = append(parts, source[start:i])
+			if separator == '~' {
+				i += 2
+			}
+			start = i + 1
 		}
 	}
 	if len(stack) != 0 {
@@ -1257,6 +1307,11 @@ func definitionFields(source string, separator byte) ([]string, string, error) {
 // particular, an apostrophe starts a character literal only when one scalar or
 // escape has a closing apostrophe; lifetime/label tokens are otherwise opaque.
 func definitionNativeLiteralEnd(source string, position int) (int, bool, error) {
+	if strings.HasPrefix(source[position:], "/*") {
+		if end := strings.Index(source[position+2:], "*/"); end >= 0 {
+			return position + end + 4, true, nil
+		}
+	}
 	if source[position] == 'r' {
 		quote := position + 1
 		for quote < len(source) && source[quote] == '#' {

@@ -40,7 +40,7 @@ func (c *Compilation) prepareSourceTopology(app *App, book *book) error {
 						}
 						mainService = service
 						main = definitionReferenceArgument(prefix + object.Module.Name + "::" + function.Name)
-						main.callable = &callableReference{entry: object}
+						main.callable = &callableReference{owner: function.Definition, entry: object}
 					}
 				}
 			} else if member.Class != nil {
@@ -133,18 +133,17 @@ func (c *Compilation) sourceTopologyRoot(name string, entryCall *DefinitionArgum
 	root := newRootObject(name)
 	content := &sentence{Name: name, Type: "Object", Words: []*w{{Type: "Word", Syllables: []*s{{Type: "Syllable", CompiledBytes: []byte("A")}}}}}
 	if entryCall != nil {
-		call, err := c.applyCallable(*entryCall, nil, make(map[*record]bool), nil)
+		call, err := c.applyCallable(*entryCall, nil)
 		if err != nil {
 			return nil, nil, err
 		}
-		body, err := c.instantiateBuiltin("Process", map[string]DefinitionArgument{"Definitions": {Kind: "Syllables", Syllables: []string{"BOM^" + call.Expression}}})
+		call.Expression = "BOM^" + call.Expression
+		body, err := c.process(call)
 		if err != nil {
 			return nil, nil, err
 		}
-		entry, err := c.instantiateBuiltin("Function", map[string]DefinitionArgument{
-			"Name": {Kind: "Text", Text: "main"}, "Inputs": {Kind: "Props"}, "Outputs": {Kind: "Texts"},
-			"Process": {Kind: "Definition", Definition: &body},
-		})
+		node := &constructionNode{Definition: entryCall.callable.owner, Name: "main", InputsDefined: true, OutputsDefined: true}
+		entry, err := c.instantiateFunctionConstructor(node, DefinitionArgument{Kind: "Definition", Definition: &body}, false, make(map[*record]bool))
 		if err != nil {
 			return nil, nil, err
 		}
