@@ -14,6 +14,13 @@ func canonicalTestOptions() Options {
 	return Options{Language: "eng", AssetRoot: "..", Resources: os.DirFS("..")}
 }
 
+func requireFrontendSuccess(t testing.TB, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func compileDefinitionSource(t *testing.T, source, name string) *Compilation {
 	t.Helper()
 	c := NewLygerService(canonicalTestOptions()).NewCompilation([]byte(source), name)

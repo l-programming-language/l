@@ -69,7 +69,6 @@ type instructionCondition struct {
 
 type instructionBuilder struct {
 	semanticResolver
-	ordered     map[*lStatement]scopedStatement
 	activeCalls map[*record]bool
 	captures    map[*record]*instruction
 }
@@ -368,7 +367,7 @@ func (r semanticResolver) unaryAction(clause *clauseGram) bool {
 	}
 	rec, err := r.reference(clause.verb)
 	word := rec.bindingWord()
-	if err != nil || word == nil || len(word.Actions) == 0 || r.semantics.Returns[rec] {
+	if err != nil || word == nil || len(word.Actions) == 0 || rec.isExit() {
 		return false
 	}
 	if len(word.Inputs) > 0 || clause.gram.constructorSignature == nil {
@@ -382,7 +381,7 @@ func (r semanticResolver) unaryAction(clause *clauseGram) bool {
 func (b *instructionBuilder) operation(clause *clauseGram, subject *subjectGram, ctx instructionContext) ([]*instruction, error) {
 	site := registrationSite{subject: clause.subject, predicate: clause.predicate, clause: clause}
 	declares := clause.subject != nil && clause.subject.noun != nil && clause.subject.noun.isDeclare()
-	if ctx.function != nil && (ctx.function.Native || b.staticOperation(clause)) {
+	if ctx.function != nil && (ctx.function.Native || b.staticOperation(clause, false)) {
 		var current *instruction
 		if declares {
 			rec := b.semantics.Subjects[clause.subject.noun]
@@ -448,7 +447,7 @@ func (b *instructionBuilder) operation(clause *clauseGram, subject *subjectGram,
 	if lex == nil {
 		return nil, lerrors.Internal.Errorf("instruction verb %q has no lexical value", clause.verb.rawBytes)
 	}
-	for _, declaration := range b.ordered[ctx.statement].declarationsBefore(clause.verb) {
+	for _, declaration := range b.scopes.byStatement[ctx.statement].declarationsBefore(clause.verb) {
 		rec, err := b.reference(declaration.Token)
 		if err != nil {
 			return nil, err
@@ -566,13 +565,16 @@ func (clause *clauseGram) consumesSubject() bool {
 
 // Process-backed operations have no outer orchestration effects. Keep their
 // original operands intact for typed composition inside the Function.
-func (b *instructionBuilder) staticOperation(clause *clauseGram) bool {
+func (b *instructionBuilder) staticOperation(clause *clauseGram, nested bool) bool {
 	if clause.verb == nil || clause.verb.binding == nil || clause.subject != nil {
 		return false
 	}
 	rec, err := canonicalRecord(clause.verb.binding.Record, b.semantics.Aliases)
-	if err != nil || rec == nil || rec.isFunction() || b.semantics.Returns[rec] {
+	if err != nil || rec == nil || b.activeCalls[rec] {
 		return false
+	}
+	if rec.isFunction() || rec.isExit() {
+		return nested // Keep a forwarding action's formals with its call or exit.
 	}
 	shape, err := b.semantics.selectedDefinition(rec)
 	if err != nil || shape.site == nil {
@@ -581,13 +583,10 @@ func (b *instructionBuilder) staticOperation(clause *clauseGram) bool {
 	if shape.template != nil {
 		return true
 	}
-	if b.activeCalls[rec] {
-		return false
-	}
 	b.activeCalls[rec] = true
 	defer delete(b.activeCalls, rec)
 	for _, action := range shape.site.actionClauses() {
-		if action.verb != nil && action.verb.binding != nil && (action.verb.binding.Record.isFunction() || b.staticOperation(action)) {
+		if b.staticOperation(action, true) {
 			return true
 		}
 	}
@@ -607,7 +606,7 @@ func (b *instructionBuilder) customCall(clause *clauseGram, callee *record, ctx 
 		return nil, lerrors.InvalidInput.Errorf("action %s has no directive clauses", callee.ID)
 	}
 	objects := clause.orderedObjects()
-	parameters := b.ordered[definition].Arguments
+	parameters := b.scopes.byStatement[definition].Arguments
 	b.activeCalls[callee] = true
 	defer delete(b.activeCalls, callee)
 	if len(objects) != len(parameters) {
@@ -807,22 +806,19 @@ func buildInstructions(statements []*lStatement, scopes *scopePlan, semantics *s
 	if scopes == nil {
 		return nil, lerrors.Internal.Errorf("instruction lowering requires source scope")
 	}
-	b := &instructionBuilder{semanticResolver: semanticResolver{scopes: scopes, semantics: semantics}, ordered: make(map[*lStatement]scopedStatement), activeCalls: make(map[*record]bool)}
+	b := &instructionBuilder{semanticResolver: semanticResolver{scopes: scopes, semantics: semantics}, activeCalls: make(map[*record]bool)}
 	selected := make(map[*lStatement]bool)
 	for _, statement := range statements {
 		if statement == nil || selected[statement] {
 			return nil, lerrors.Internal.Errorf("instruction source contains a nil or repeated statement")
 		}
+		if _, ok := b.scopes.byStatement[statement]; !ok {
+			return nil, lerrors.Internal.Errorf("instruction source contains a statement without scope")
+		}
 		selected[statement] = true
 	}
-	for _, ordered := range scopes.Ordered {
-		if !selected[ordered.Statement] {
-			return nil, lerrors.Internal.Errorf("instruction source does not contain every scoped statement")
-		}
-		b.ordered[ordered.Statement] = ordered
-	}
-	if len(b.ordered) != len(selected) {
-		return nil, lerrors.Internal.Errorf("instruction source contains a statement without scope")
+	if len(b.scopes.byStatement) != len(selected) {
+		return nil, lerrors.Internal.Errorf("instruction source does not contain every scoped statement")
 	}
 	semantics.AppBodies = make(map[*App][]*lStatement)
 	if err := b.prepareCaptures(); err != nil {

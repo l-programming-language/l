@@ -10,6 +10,41 @@ import (
 
 const alternateConstructor = "Define \"Alternate|-s|-ive|--ing\" as `<DEF>" + callableType + "<DEF>`.\n"
 
+func TestExitFollowsCaller(t *testing.T) {
+	alternate := strings.Replace(alternateConstructor, "Return", "End", 1) +
+		"Define any Alternate's \"End|-s|-ed|-ing|-er\" to `<DEF>BOD^E{|Statement: ~return -(<@Value@>);~|}<DEF>`.\n"
+	for _, unused := range []string{"", nativeFamilyFunction} {
+		for _, tc := range []struct{ action, body string }{
+			{"Function's Returning", "Finish 7.\nEnd 9."}, {"Function's Returning", "Finish 7."},
+			{"Processing a New Function's Returner of", "Finish 7."}, {"Function's Returning", "End 7."},
+		} {
+			for kind, declaration := range map[string]string{"generic": exerciseHeader + tc.body + "\n", "ordinary": functionSource("Exercise|-s|-d|--ing|-r", "", "Number", tc.body)} {
+				t.Run(kind+"/"+tc.action+"/"+tc.body, func(t *testing.T) {
+					source := alternate + "Create \"Finish|-es|-ed|-ing|-er\" for " + tc.action + " any Number.\n\n" + unused + strings.Replace(declaration, "Function", "Alternate", 1)
+					c := compileDefinitionSource(t, source, "exit.l")
+					if testExportedRecord(t, c, "Exercise").function.Body[0].Kind != instructionReturn {
+						t.Error("selected exit left a continuing path")
+					}
+					testNativeDefinitionLibrary(t, c, "Exercise", "exit", `#[path="src/exit.rs"]mod generated;fn main(){assert_eq!(generated::exercise(),-7.0);}`)
+				})
+			}
+		}
+	}
+}
+
+func TestConditionalExit(t *testing.T) {
+	for _, def := range []string{
+		"Use Function's Return as Alternate's \"Return|-s|-ed|-ing|-er\".",
+		"Define any Alternate's \"Return|-s|-ed|-ing|-er\" to `<DEF>BOD^E{|Statement: ~return <@Value@>;~|}<DEF>`.",
+	} {
+		source := alternateConstructor + "If false, " + def + "\nCreate \"Finish|-es|-ed|-ing|-er\" for Function's Returning any Number.\n\n" + strings.Replace(exerciseHeader, "Function", "Alternate", 1) + "Finish 7.\n"
+		c := compileMemberResolutionSource(t, memberResolutionSource{main: source})
+		if !errors.Is(c.Error, lerrors.InvalidInput) || !strings.Contains(c.Error.Error(), "not definitely assigned") {
+			t.Errorf("conditional exit %s: %v", def, c.Error)
+		}
+	}
+}
+
 func TestRecursiveReturnRejectsUnresolvedMember(t *testing.T) {
 	source := alternateConstructor +
 		"Create \"Repeat|-s|-ed|-ing|-er\" for Repeating any Number.\nCreate Alternate's \"Return|-s|-ed|-ing|-er\" for Repeating any Number.\n\n" +

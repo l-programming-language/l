@@ -29,9 +29,7 @@ func TestTypedFormalMemberSelection(t *testing.T) {
 				}
 				return
 			}
-			if c.Error != nil {
-				t.Fatal(c.Error)
-			}
+			requireFrontendSuccess(t, c.Error)
 			body, err := c.lowerAppBody(c.Semantics.Apps[0])
 			if err != nil || len(body) != 2 {
 				t.Fatalf("source expansion: %+v, %v", body, err)
@@ -57,9 +55,7 @@ func TestTypedFormalFunctionDependenciesReachAppObject(t *testing.T) {
 		"Create Catalog's \"Print|-s|-ed|-ing|-er\" for Processing a New Displayer of any Thing's Renderer.\n")
 	c := NewLygerService(Options{Resources: files}).NewCompilation([]byte("Use Catalog's Print from `catalog`.\nCreate \"Worker\" as a New Basic App.\nThe App Prints 2.\nThe App Prints 3.\n"), "member.l")
 	c.Make()
-	if c.Error != nil {
-		t.Fatal(c.Error)
-	}
+	requireFrontendSuccess(t, c.Error)
 	aml := string(c.Program.BackendBytes)
 	if strings.Count(aml, "FW{|Key: ~owned~") != 1 || strings.Count(aml, "KY{|Key: ~(owned)~") != 2 || strings.Count(aml, "println!(") != 2 {
 		t.Fatalf("App lost dependency identity or invocation cardinality: %s", aml)

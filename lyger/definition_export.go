@@ -35,23 +35,25 @@ func (c *Compilation) exportedRecord(name string) (*record, error) {
 // The unit owns the root. Each later name is resolved only on its owner.
 func (c *Compilation) localDefinition(root *lexicalScope, path []string) (*record, error) {
 	binding, _, err := root.lookupLocal([]byte(path[0]))
-	for _, member := range path[1:] {
-		if err != nil || binding == nil {
-			return nil, err
+	for err == nil && binding != nil {
+		resolved, resolveErr := c.visibleDefinition(binding.Record)
+		if resolveErr != nil || len(path) == 1 {
+			return resolved, resolveErr
 		}
-		binding, _, err = c.resolver().lookupMember(binding.Record, []byte(member))
+		path = path[1:]
+		binding, _, err = c.resolver().lookupMember(resolved, []byte(path[0]))
 	}
-	if err != nil || binding == nil {
+	return nil, err
+}
+
+func (c *Compilation) visibleDefinition(rec *record) (*record, error) {
+	if err := c.checkAssigned(rec, nil); err != nil {
 		return nil, err
 	}
-	return canonicalRecord(binding.Record, c.Semantics.Aliases)
+	return canonicalRecord(rec, c.Semantics.Aliases)
 }
 
 func (c *Compilation) composeExport(rec *record) (DefinitionInstance, error) {
-	rec, err := canonicalRecord(rec, c.Semantics.Aliases)
-	if err != nil {
-		return DefinitionInstance{}, err
-	}
 	if function := rec.function; function != nil {
 		return c.functionDefinition(function, make(map[*record]bool), nil)
 	}
@@ -137,12 +139,16 @@ func (c *Compilation) publicExports(owner *record, active map[*record]bool) ([]*
 			if ordered.Statement.sGram.visibility[token] != visibilityPublic {
 				continue
 			}
+			resolved, err := c.visibleDefinition(member)
+			if err != nil {
+				return nil, err
+			}
 			kind, err := instructionType(member)
 			if err != nil {
 				return nil, err
 			}
 			if kind != valueDictionary {
-				result = append(result, member)
+				result = append(result, resolved)
 			}
 			children, err := c.publicExports(member, active)
 			if err != nil {

@@ -6,22 +6,6 @@ import (
 	"github.com/l-programming-language/l/lerrors"
 )
 
-// Retain signature/body labels before grammar classification without reserving
-// them in the enclosing scope. Publication assigns their actual lexical owner.
-func reserveSignatureDeclarations(stmt *lStatement, declarations []scopeDeclaration) []scopeDeclaration {
-	seen := make(map[*token]bool)
-	for _, declaration := range declarations {
-		seen[declaration.Token] = true
-	}
-	for index, tok := range stmt.tokens {
-		if tok.isDeclare() && !seen[tok] {
-			declarations = append(declarations, scopeDeclaration{SubjectID: tok.declarationRoot(), Token: tok, TokenIndex: index, provisional: true})
-			seen[tok] = true
-		}
-	}
-	return declarations
-}
-
 // A Process is a source-defined W sequence, not a callable or a native closure.
 // Aliases resolve before inspecting this existing structural definition.
 func (c *Compilation) processTemplate(object *objectGram) (bool, error) {
@@ -97,7 +81,7 @@ func (c *Compilation) bindProcessInputs(stmt *lStatement, object *objectGram, pr
 			return lerrors.Unsupported.Errorf("Process input requires an explicit native type or selected native declaration")
 		}
 		tok := input.noun
-		rec, err := nativeReferenceRecord(stmt, tok, "")
+		rec, err := nativeReferenceRecord(stmt, tok, "", nativeType == "&str")
 		if err != nil {
 			return err
 		}
@@ -162,11 +146,11 @@ func (prepared *statementRegistration) processToken(c *Compilation, tok *token, 
 		reservation = &copy
 		prepared.processBindings[tok] = reservation
 	}
-	moveProcessReservation(reservation, scope)
+	moveReservation(reservation, scope)
 	return reservation, nil
 }
 
-func moveProcessReservation(reservation *scopeDeclaration, scope *lexicalScope) {
+func moveReservation(reservation *scopeDeclaration, scope *lexicalScope) {
 	previous := reservation.Scope
 	for index, entry := range previous.declarations {
 		if entry == reservation {
@@ -176,7 +160,6 @@ func moveProcessReservation(reservation *scopeDeclaration, scope *lexicalScope) 
 		}
 	}
 	reservation.Scope = scope
-	reservation.provisional = false
 	scope.declarations = append(scope.declarations, reservation)
 }
 

@@ -111,7 +111,7 @@ func sourceTypeFromObject(object *objectGram) (runtimeTypeRef, error) {
 	}
 	if object.noun.binding != nil {
 		rec := object.noun.binding.Record
-		if word := rec.bindingWord(); word != nil && word.callable {
+		if word := rec.bindingWord(); word != nil && word.exit != "" {
 			return runtimeTypeRef{Kind: valueFunction, Definition: rec}, nil
 		}
 		if rec != nil && rec.runtimeType != nil && rec.runtimeType.Kind == valueFunction {

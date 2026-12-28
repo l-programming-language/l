@@ -13,9 +13,7 @@ func TestParagraphSourceInlineCommentSeparators(t *testing.T) {
 			first := "Show `first`" + separator
 			source := first + "Show `second`.\r\n"
 			prepared, err := PrepareSource("comments.l", []byte(source))
-			if err != nil {
-				t.Fatal(err)
-			}
+			requireFrontendSuccess(t, err)
 			if len(prepared.Statements) != 2 {
 				t.Fatalf("inline comment-separated statements = %d; want 2", len(prepared.Statements))
 			}
@@ -47,9 +45,7 @@ func TestParagraphSourceInlineCommentSeparators(t *testing.T) {
 func TestParagraphSourceNoImplicitLineTerminator(t *testing.T) {
 	const source = "    Show `first`\n\nShow `second`.\n"
 	prepared, err := PrepareSource("explicit-period.l", []byte(source))
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	if len(prepared.Statements) != 1 || len(newParser([]byte(source)).parseStatements()) != 1 {
 		t.Fatal("a blank line became an implicit sentence terminator")
 	}
@@ -69,9 +65,7 @@ func TestParagraphSourceInlineImportsPreserveCallsite(t *testing.T) {
 	const source = "    Use `empty.l`. " + imported + "Show Alias.\n"
 	main := writeSourceFile(t, root, "main.l", source)
 	built, err := buildTemporarySource(t, main)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	statements := testPhysicalStatements(root, built.SourceStatements)
 	if !reflect.DeepEqual(testProgramPaths(built.SourcePaths, root), []string{main, empty, library}) {
 		t.Fatalf("inline import inventory = %v", built.SourcePaths)
@@ -135,9 +129,7 @@ func TestParagraphSourceLayoutUsesFirstCodeLine(t *testing.T) {
 				want = append(want, paragraphLayout{Number: tc.paragraphs[i], FirstCode: SourcePosition{Offset: offset, Line: tc.lines[i], Column: tc.columns[i]}, Encapsulated: tc.encapsulated[i]})
 			}
 			prepared, err := PrepareSource("layout.l", []byte(tc.source))
-			if err != nil {
-				t.Fatal(err)
-			}
+			requireFrontendSuccess(t, err)
 			if !reflect.DeepEqual(prepared.paragraphs, want) {
 				t.Fatalf("first-code layout = %+v; want %+v", prepared.paragraphs, want)
 			}
@@ -163,9 +155,7 @@ func TestParagraphSourceImportOccurrenceAncestry(t *testing.T) {
 		"    Use Tools's Render from `nested/middle.l` as \"Second\".\n"
 	main := writeSourceFile(t, root, "main.l", source)
 	built, err := buildTemporarySource(t, main)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	occurrences := testPhysicalOccurrences(root, built.occurrences)
 	statements := testPhysicalStatements(root, built.SourceStatements)
 	wantPaths := []string{main, empty, middle, leaf, middle, leaf}
@@ -244,9 +234,7 @@ func TestParagraphSourceImportOccurrenceAncestry(t *testing.T) {
 	otherRoot := t.TempDir()
 	otherMain := writeSourceFile(t, otherRoot, "main.l", "")
 	other, err := buildTemporarySource(t, otherMain)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	otherOccurrences := testPhysicalOccurrences(otherRoot, other.occurrences)
 	if len(otherOccurrences) != 1 || otherOccurrences[0].Path != otherMain || len(testPhysicalStatements(otherRoot, other.SourceStatements)) != 0 || !reflect.DeepEqual(testProgramPaths(other.SourcePaths, otherRoot), []string{otherMain}) {
 		t.Fatal("independent source inventory changed")

@@ -11,6 +11,7 @@ import (
 )
 
 func TestComposedFunctionMembers(t *testing.T) {
+	const original = "Define any Function's \"Return|-s|-ed|-ing|-er\" to `<DEF>BOD^E{|Statement: ~return <@Statement@>;~|}<DEF>`."
 	const returned = "Define \"Finish|-es|-ed|-ing|-er\" to `<DEF>BOD^E{|Statement: ~return /* composed_return */ <@Statement@>;~|}<DEF>`.\nCreate Function's \"Return|-s|-ed|-ing|-er\" for Processing a New Finisher."
 	const program = "Create \"Invoke|-s|-d|--ing|--er\" for Printing any Text.\nCreate \"Words\" as a Dictionary.\n\n" +
 		"    Publicly create Words's \"Mark|-s|-ed|-ing|-er\" as a Generic `mark` Function with No Inputs and No Outputs.\nPrint `called`.\n\n" +
@@ -21,6 +22,11 @@ func TestComposedFunctionMembers(t *testing.T) {
 		{"composed_", "changed_", ""},
 		{"Target|Callable", "Callee|Callable", ""},
 		{`Define "Finish`, `Define "Conclude`, "no Return definition"},
+		{`"exit":"Return"`, `"exit":"Missing"`, "no Missing definition"},
+		{returned, "", "no Return definition"},
+		{returned, `Use Print as Function's "Return|-s|-ed|-ing|-er".`, "exit alias"},
+		{returned, strings.Replace(original, `Return|-s|-ed|-ing|-er" to`, `Return|-s|-like|-ing" as`, 1), "no Return definition"},
+		{"(<@Process@>)", "(W^BOD^E{|Statement: ~return;~|}*<@Process@>)", "callable"},
 		{`"call"`, `"unknown"`, "role"},
 		{", Inputs: ~&[<@Arguments|Atoms@>]&~", "", "Callable"},
 		{"Target|Callable", "Target", "Callable"},
@@ -34,23 +40,25 @@ func TestComposedFunctionMembers(t *testing.T) {
 		t.Run(tc.old, func(t *testing.T) {
 			files := dictionaryIndexFilesystem(t)
 			core := files["builtins/eng/core.l"]
-			source := strings.Replace(string(core.Data), "<@Target|", "/* composed_call */ <@Target|", 1)
-			for _, line := range strings.Split(source, "\n") {
-				if strings.HasPrefix(line, `Define any Function's "Return`) {
-					source = strings.Replace(source, line, returned, 1)
-				}
-			}
+			source := strings.NewReplacer("<@Target|", "/* composed_call */ <@Target|", original, returned).Replace(string(core.Data))
 			source = strings.ReplaceAll(source, tc.old, tc.replacement)
 			core.Data = []byte(strings.Replace(source, "Arguments|Atoms", "Values|Atoms", 1))
 			before := bytes.Clone(core.Data)
-			c := NewLygerService(Options{Resources: files}).NewCompilation([]byte(program), "members.l")
-			c.Make()
+			service := NewLygerService(Options{Resources: files})
 			if tc.want != "" {
-				if c.Error == nil || !strings.Contains(c.Error.Error(), tc.want) {
-					t.Fatalf("expected %s, got %v", tc.want, c.Error)
+				appWant := tc.want
+				if tc.old == `Define "Finish` {
+					appWant = "unresolved references" // The delegate must bind before lowering Main.
+				}
+				for body, want := range map[string]string{program: tc.want, "Create \"Child\" as a New Basic App.\nThe App Prints `hello`.\n": appWant} {
+					if _, err := service.Compile([]byte(body), "members.l"); err == nil || !strings.Contains(err.Error(), want) {
+						t.Errorf("expected %s, got %v", want, err)
+					}
 				}
 				return
 			}
+			c := service.NewCompilation([]byte(program), "members.l")
+			c.Make()
 			aml, bundle := generateTestLibrary(t, c, "Words", "members")
 			for _, marker := range []string{"composed_return", "composed_call"} {
 				marker = strings.ReplaceAll(marker, tc.old, tc.replacement)
@@ -143,24 +151,30 @@ func TestCheckedFunctionTarget(t *testing.T) {
 	for _, label := range []string{"<@Label|Type@>", "job @ <@Label|Type@>"} {
 		reject(label, holder(label)+fixed("job")+exerciseHeader+"Hold `job` and Task.\n"+body)
 	}
+	const hit = `#[path="src/target.rs"]mod generated;fn main(){assert_eq!(generated::exercise(Some(||7.0)),17.0);assert_eq!(generated::exercise(None),9.0);}`
+	const miss = `#[path="src/target.rs"]mod generated;fn main(){assert_eq!(generated::exercise(Some(||7.0)),9.0);assert_eq!(generated::exercise(None),17.0);}`
+	const callCases = "Dispatch Value, a New Payloadcase using a New Process for Returning a New Relayer, and a New Vacancy using a New Process for Returning 9.\n"
 	const seed = "Supply as \"Seed\".\n"
 	option := strings.Replace(exerciseHeader, "No Inputs", "Inputs of \"value\" as `Option<fn()->f64>`", 1)
 	for _, key := range []string{"Some(job)", "job", "job @ Some(_)"} {
 		pattern := strings.Replace(processPatternSource, "Some(<@Payload|Label@>)", key, 1)
-		reject(key, fixed("job")+pattern+"\n"+option+
-			"Dispatch Value, a New Payloadcase using a New Process for Returning a New Relayer, and a New Vacancy using a New Process for Returning 9.\n")
+		reject(key, fixed("job")+pattern+"\n"+option+callCases)
 	}
 	const choice = "E{|Statement: ~Some(job)~|}"
+	const grouped = "GE^(E{|Statement: ~Some~|}*E{|Statement: ~(job)~|})"
 	const match = "BOG^GI{|Key: ~<@Value@>~|}^(" + choice + "*<@Hit@>*E{|Statement: ~None~|}*<@Miss@>)"
-	detached := strings.Replace(match, choice, "<@Choice@>", 1)
+	withPattern := func(pattern string) string { return strings.Replace(match, choice, pattern, 1) }
+	detached := withPattern("<@Choice@>")
 	const loopMatch = "BOP^X{|Iterable: ~<@Value@>~, Key: ~item~, RangeArity: ~1~|}^W^BOG^GI{|Key: ~item~|}^(" + choice + "*<@Hit@>*E{|Statement: ~None~|}*<@Miss@>)"
 	for _, guard := range []string{
-		match, strings.Replace(match, "^(E", "^(GE^E", 1), strings.Replace(match, "^(E", "^(GE{|Key: ~Evaluate~|}^E", 1),
+		match, withPattern("GE^" + choice), withPattern("GE{|Key: ~Evaluate~|}^" + choice),
+		withPattern(grouped), withPattern("GE^(E{|Statement: ~/* marker */~|}*" + grouped + ")"),
 		detached, strings.Replace(detached, "None", "/*(*/None", 1), `["` + detached + `"]`, loopMatch,
 		detached + "*OB{|Key: ~_~, Value: ~0_u8~|}",
 		detached + "*BOG^GI{|Key: ~true~|}^(E{|Statement: ~true~|}*W^OB{|Key: ~observed~, Value: ~1~|}*E{|Statement: ~false~|}*W^OB{|Key: ~alternate~, Value: ~2~|})",
-		strings.Replace(match, choice, "GE^<@Choice@>", 1),
-		strings.Replace(match, choice, "GE{|Key: ~Evaluate~|}^<@Choice@>", 1),
+		withPattern("GE^<@Choice@>"),
+		withPattern("GE{|Key: ~Evaluate~|}^<@Choice@>"),
+		withPattern("GE^(<@Choice@>*E{|Statement: ~/* marker */~|})"),
 		"BOP^X^(OG{|Key: ~Some(job)~, Value: ~<@Value@>~|}*<@Hit@>)",
 		"BOP^X^(DOG{|Key: ~Some(job)~|}^E{|Statement: ~<@Value@>~|}*<@Hit@>)",
 	} {
@@ -187,11 +201,26 @@ func TestCheckedFunctionTarget(t *testing.T) {
 			testNativeDefinitionLibrary(t, compileDefinitionSource(t, example, "loop.l"), "Exercise", "target", `#[path="src/target.rs"]mod generated;fn main(){assert_eq!(generated::exercise(vec![Some(||7.0)]),17.0);assert_eq!(generated::exercise(vec![]),9.0);}`)
 			continue
 		}
-		testNativeDefinitionLibrary(t, compileDefinitionSource(t, job+fixed("self::job")+source, "match.l"), "Exercise", "target", `#[path="src/target.rs"]mod generated;fn main(){assert_eq!(generated::exercise(Some(||7.0)),17.0);assert_eq!(generated::exercise(None),9.0);}`)
+		testNativeDefinitionLibrary(t, compileDefinitionSource(t, job+fixed("self::job")+source, "match.l"), "Exercise", "target", hit)
 		if hasMiss {
 			sibling := strings.Replace(source, "a New Relayer and a New Process for Returning 9", "9 and a New Process for Returning a New Relayer", 1)
-			testNativeDefinitionLibrary(t, compileDefinitionSource(t, job+fixed("job")+sibling, "sibling.l"), "Exercise", "target", `#[path="src/target.rs"]mod generated;fn main(){assert_eq!(generated::exercise(Some(||7.0)),9.0);assert_eq!(generated::exercise(None),17.0);}`)
+			testNativeDefinitionLibrary(t, compileDefinitionSource(t, job+fixed("job")+sibling, "sibling.l"), "Exercise", "target", miss)
 		}
+	}
+	for _, pattern := range []string{choice, grouped} {
+		cases := strings.Replace(processPatternSource, "E{|Statement: ~Some(<@Payload|Label@>)~|}", pattern, 1) + option + seed + callCases
+		reject(pattern, job+fixed("job")+cases)
+		testNativeDefinitionLibrary(t, compileDefinitionSource(t, job+fixed("self::job")+cases, "grouped.l"), "Exercise", "target", hit)
+		const inline = "W^MOB{|Key: ~_~|}^KY{|Key: ~job~|}"
+		mixed := strings.Replace(processPatternSource, "<@Payloadcase@>", pattern+"*<@Hit@>", 1) + option + seed +
+			"Dispatch Value, a New Process for Returning 9, and a New Vacancy using a New Process for Returning a New Relayer.\n"
+		testNativeDefinitionLibrary(t, compileDefinitionSource(t, job+fixed("job")+mixed, "mixed.l"), "Exercise", "target", miss)
+		program := func(arm string) string {
+			return job + "Define \"Dispatch|-es|-ed|-ing|-er\" to `<DEF>" + strings.Replace(withPattern(pattern), arm, inline, 1) + "<DEF>`.\n" + option + seed +
+				"Dispatch Value and a New Process for Returning 9.\nReturn 7.\n"
+		}
+		reject(pattern, program("<@Hit@>"))
+		testNativeDefinitionLibrary(t, compileDefinitionSource(t, program("<@Miss@>"), "inline.l"), "Exercise", "target", `#[path="src/target.rs"]mod generated;fn main(){assert_eq!(generated::exercise(Some(||7.0)),9.0);assert_eq!(generated::exercise(None),7.0);}`)
 	}
 	const pair = "X{|Iterable: ~<@Rows@>~, Key: ~job~, Index: ~i~, RangeArity: ~2~|}"
 	traverse := func(loop string) string {

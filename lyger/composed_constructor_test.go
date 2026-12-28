@@ -6,7 +6,8 @@ import (
 )
 
 const callTemplate = `KY{|Key: ~(<@Callee|Callable@>)~, Inputs: ~&[<@Values|Atoms@>]&~|}`
-const callableType = `{"declaration":"FW{|Func{Key: <@Name|Text@>, Inputs: <@Inputs|Props@>, Outputs: <@Outputs|Texts@>}Func|}^(<@Process@>)","call":"` + callTemplate + `","exit":"Return"}`
+const functionDeclaration = `FW{|Func{Key: <@Name|Text@>, Inputs: <@Inputs|Props@>, Outputs: <@Outputs|Texts@>}Func|}^(<@Process@>)`
+const callableType = `{"declaration":"` + functionDeclaration + `","call":"` + callTemplate + `","exit":"Return"}`
 
 func TestCallableRoles(t *testing.T) {
 	for _, body := range []string{
@@ -34,6 +35,10 @@ func TestCallableRoles(t *testing.T) {
 		strings.Replace(alternateConstructor, "Outputs|Texts", "Outputs|Number", 1),
 		strings.Replace(alternateConstructor, "^(<@Process@>)", "", 1),
 		strings.Replace(alternateConstructor, "<@Process@>", "<@Process@>*<@Process@>", 1),
+		strings.Replace(alternateConstructor, "<@Process@>", "W^BOD^E{|Statement: ~return 11_f64;~|}*<@Process@>", 1),
+		strings.Replace(alternateConstructor, "<@Process@>", "<@Process@>*A", 1),
+		strings.Replace(alternateConstructor, "<@Process@>", "W^<@Process@>", 1),
+		strings.Replace(alternateConstructor, "<@Process@>", "W^BOD^E{|Statement: ~/*<@Process@>*/ return 11_f64;~|}", 1),
 	} {
 		if c := compileMemberResolutionSource(t, memberResolutionSource{main: source}); c.Error == nil {
 			t.Errorf("accepted invalid callable role: %s", source)
@@ -41,6 +46,38 @@ func TestCallableRoles(t *testing.T) {
 	}
 	if typ := parseTestDefinition(t, callableType); !typ.IsFunction() || len(typ.Slots) != 4 {
 		t.Fatalf("declaration includes call operands: %v", typ.Slots)
+	}
+}
+
+func TestCallableDescriptorPreservesSignature(t *testing.T) {
+	read := strings.Replace(nativeFamilyFunction, "`read` Function with No Inputs", "Adapted Function with Inputs of \"unused\" as `f64`", 1)
+	for _, tc := range []struct{ slot, replacement string }{
+		{"<@Name|Text@>", `"renamed"`}, {"<@Inputs|Props@>", "&[]&"}, {"<@Outputs|Texts@>", `["f64"]`},
+		{"Key:", "Receiver: ignored, Key:"}, {"<@Process@>", "W^BOD^E{|Statement: ~return 11_f64;~|}*<@Process@>"},
+		{functionDeclaration, "FW{|Func{Key: renamed}Func|}^(<@Function@>)"},
+		{functionDeclaration, "<@Function@>*<@Function@>"},
+		{functionDeclaration, "<@Handle@>"}, {"<@Process@>", "<@Body@>"},
+		{functionDeclaration, "<@Function@>"}, {"", ""},
+	} {
+		t.Run(tc.slot, func(t *testing.T) {
+			callee := read
+			if tc.slot == "<@Outputs|Texts@>" {
+				callee = strings.Replace(read, "Outputs of `f64`", "Outputs of `bool`", 1)
+			}
+			descriptor := "\"Adapted\" describes any Function as `<DEF>" + strings.Replace(functionDeclaration, tc.slot, tc.replacement, 1) + "<DEF>`.\n\n"
+			if tc.replacement == "<@Body@>" {
+				descriptor = identityFunction + "If false, Use Echo as \"Body|-s|-ed|-ing|-er\".\n" + descriptor
+			}
+			if tc.replacement == "<@Handle@>" {
+				descriptor = "If false, Use Function as \"Handle|-s|-like|--ing\".\n" + descriptor
+			}
+			c := compileDefinitionSource(t, descriptor+callee+exerciseHeader+"Return a New Reader of 5.\n", "adapted.l")
+			if tc.slot == "" || tc.replacement == "<@Function@>" || tc.replacement == "<@Body@>" {
+				testNativeDefinitionLibrary(t, c, "Exercise", "adapted", `#[path="src/adapted.rs"]mod generated;fn main(){assert_eq!(generated::exercise(),7.0);}`)
+			} else if _, err := c.ComposeLibrary("Exercise", "adapted"); err == nil || !(strings.Contains(err.Error(), "callable") || tc.replacement == "<@Handle@>" && strings.Contains(err.Error(), "not definitely assigned")) {
+				t.Fatalf("invalid callable descriptor: %v", err)
+			}
+		})
 	}
 }
 

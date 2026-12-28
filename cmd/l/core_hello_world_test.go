@@ -45,9 +45,11 @@ Create "Second" as Value.
 "Third" is Value.
 Use Value as "Alias".
 Print Value and First and Second and Third and Alias.
+Define "Nested" as a New Text of a New Fetcher.
+Use Nested as "Alpha" and then Use Alpha as "Beta" and then Print Beta.
 ` + "Print `after`.\n\nCreate \"Demo\" as a New Basic App.\nDemo Wraps.\n"
 
-const copied = "once\nfetched\nfetched\nfetched\nfetched\nfetched\nafter\n"
+const copied = "once\nfetched\nfetched\nfetched\nfetched\nfetched\nonce\nfetched\nafter\n"
 
 func TestCoreHelloWorld(t *testing.T) {
 	greet, err := os.ReadFile("../../demo/greet/main.l")
@@ -65,6 +67,17 @@ Demo Prints a New Echoer using a New Fetcher.
 `, "once\nfetched\nonce\nfetched\n"},
 		{"coordinated", "Create \"Wrap|-s|-ped|-ping|-per\" for Printing `a` and `b`.\nCreate \"Demo\" as a New Basic App.\nDemo Wraps.\n", "a\nb\n"},
 		{"natural", string(greet), "Ada\nBea\n"},
+		{"app-alias", echo + `    Publicly create "Relay|-s|-ed|-ing|-er" as a New Function with Inputs of "Value" as Text and Outputs of Text.
+Return ` + "`global`" + `.
+
+Create "Demo" as a New Basic App.
+The App Prints a New Relayer of ` + "`forward`" + `.
+Demo Uses Echo as "Relay|-s|-ed|-ing|-er" and then Uses Relay as "Assist|-s|-ed|-ing|-er" and then Assists ` + "`local`" + ` as "Reply" and then Prints Reply.
+Use Demo as "Other".
+Other Relays ` + "`verb`" + ` as "Returned" and then Prints Returned.
+
+    Other Prints a New Assister of ` + "`again`" + `.
+` + ordinaryWrap + "Print a New Relayer of `outer`.\n\nDemo Wraps.\n", "forward\nlocal\nverb\nagain\nglobal\n"},
 		{"shadow", greeting + `    Publicly create "Announce|-s|-d|--ing|--er" as a New Function with Inputs of "Message" as Text and No Outputs.
 Print ` + "`WRONG`" + `.
 
@@ -210,21 +223,26 @@ Demo Prints Left and then Prints Right.
 			if stdout.String() != executable+"\n" || stderr.Len() != 0 {
 				t.Fatalf("CLI output: stdout=%q stderr=%q", stdout.String(), stderr.String())
 			}
-			nativetest.AssertNativeArtifact(t, executable)
-			var manifest generationManifest
-			generation := nativetest.ReadPublishedGeneration(t, executable, &manifest)
-			if len(manifest.Apps) != 1 {
-				t.Fatalf("published App inventory: %+v", manifest.Apps)
-			}
-			app := manifest.Apps[0]
-			if app.SHA256 != nativetest.NativeArtifactHash(t, executable) || app.SHA256 != nativetest.NativeArtifactHash(t, filepath.Join(filepath.Dir(generation), app.Executable)) {
-				t.Fatal("published entry is not the compiled App artifact")
-			}
-			actual, diagnostics, err := nativetest.RuntimeExecution.Run(t, executable, directory, nil)
-			if err != nil || string(actual) != test.output || len(diagnostics) != 0 {
-				t.Fatalf("App execution: %v stdout=%q stderr=%q; want %q", err, actual, diagnostics, test.output)
-			}
+			checkPublishedApp(t, executable, test.output)
 		})
+	}
+}
+
+func checkPublishedApp(t *testing.T, executable, expected string) {
+	t.Helper()
+	nativetest.AssertNativeArtifact(t, executable)
+	var manifest generationManifest
+	generation := nativetest.ReadPublishedGeneration(t, executable, &manifest)
+	if len(manifest.Apps) != 1 {
+		t.Fatalf("published App inventory: %+v", manifest.Apps)
+	}
+	app := manifest.Apps[0]
+	if app.SHA256 != nativetest.NativeArtifactHash(t, executable) || app.SHA256 != nativetest.NativeArtifactHash(t, filepath.Join(filepath.Dir(generation), app.Executable)) {
+		t.Fatal("published entry is not the compiled App artifact")
+	}
+	actual, diagnostics, err := nativetest.RuntimeExecution.Run(t, executable, filepath.Dir(executable), nil)
+	if err != nil || string(actual) != expected || len(diagnostics) != 0 {
+		t.Fatalf("App execution: %v stdout=%q stderr=%q; want %q", err, actual, diagnostics, expected)
 	}
 }
 

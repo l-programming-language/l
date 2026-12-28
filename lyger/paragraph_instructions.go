@@ -61,7 +61,7 @@ func (p *paragraphPlanner) scoped(scope *lexicalScope, instructions []*instructi
 		return block
 	}
 	for _, current := range instructions {
-		scope := p.builder.ordered[current.Statement].Scope
+		scope := p.builder.scopes.byStatement[current.Statement].Scope
 		if scope == nil {
 			return nil, lerrors.Internal.Errorf("instruction has no lexical scope")
 		}
@@ -105,7 +105,7 @@ func (p *paragraphPlanner) valueOwner(value *instructionValue) (*App, error) {
 }
 
 func (p *paragraphPlanner) contextOwner(current *instruction, scope *lexicalScope) (*App, error) {
-	ordered := p.builder.ordered[current.Statement]
+	ordered := p.builder.scopes.byStatement[current.Statement]
 	if tok := ordered.subjectBefore(current.SourceToken); tok != nil && ordered.Scope == scope {
 		rec, err := p.builder.reference(tok)
 		if err != nil {
@@ -181,7 +181,7 @@ func (p *paragraphPlanner) owner(current *instruction) (*App, error) {
 			return app, err
 		}
 	}
-	return p.contextOwner(current, p.builder.ordered[current.Statement].Scope)
+	return p.contextOwner(current, p.builder.scopes.byStatement[current.Statement].Scope)
 }
 
 func (p *paragraphPlanner) markAssignments(instructions []*instruction, owner *App) {

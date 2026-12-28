@@ -198,10 +198,31 @@ func (c *Compilation) instantiateSourceCall(rec *record, construction *objectGra
 	if dynamic[rec] || rec.Value != nil && rec.Value.Runtime != nil {
 		return DefinitionInstance{}, lerrors.Unsupported.Errorf("runtime value %s cannot be captured by an App body", rec.ID)
 	}
-	if c.Semantics.Returns[rec] {
+	if rec.isExit() {
 		context := c.definitionReturn
+		if construction != nil {
+			rec, _, err = sourceReturnBinding(c.Semantics, construction.noun, context)
+			if err != nil {
+				return DefinitionInstance{}, err
+			}
+		}
+		if fn := context.function; fn != nil && context.implementation == nil {
+			if len(args) != len(fn.Constructor.Outputs) {
+				return DefinitionInstance{}, lerrors.TypeMismatch.Errorf("Return requires %d values, got %d", len(fn.Constructor.Outputs), len(args))
+			}
+			if !fn.Native {
+				if err := checkArguments("Return value", fn.Constructor.signature.Outputs, args); err != nil {
+					return DefinitionInstance{}, err
+				}
+			}
+		}
+		if len(args) != 1 {
+			args = []DefinitionArgument{definitionAtomListArgument(args...)}
+			args[0].tuple = true
+		}
 		context.implementation = rec
 		defer c.withDefinitionReturn(context)()
+		defer func() { result.returns = true }()
 	}
 	if active[rec] {
 		return DefinitionInstance{}, lerrors.Cycle.Errorf("recursive definition invocation: %s", rec.ID)
@@ -300,28 +321,11 @@ func (c *Compilation) instantiateSourceAction(action *clauseGram, inherited []De
 	ledger := operandBindings(arguments)
 	if !returned {
 		selected = action.verb.binding.Record
-	} else {
-		if fn := c.definitionReturn.function; fn != nil && c.definitionReturn.implementation == nil {
-			if len(arguments) != len(fn.Constructor.Outputs) {
-				return DefinitionInstance{}, false, lerrors.TypeMismatch.Errorf("Return requires %d values, got %d", len(fn.Constructor.Outputs), len(arguments))
-			}
-			if !fn.Native {
-				if err := checkArguments("Return value", fn.Constructor.signature.Outputs, arguments); err != nil {
-					return DefinitionInstance{}, false, err
-				}
-			}
-		}
-		if len(arguments) != 1 {
-			result := definitionAtomListArgument(arguments...)
-			result.tuple = true
-			arguments = []DefinitionArgument{result}
-		}
 	}
 	instance, err := c.instantiateSourceCall(selected, nil, arguments, nil, nil, active, dynamic)
 	if err != nil {
 		return DefinitionInstance{}, false, err
 	}
-	instance.returns = instance.returns || returned
 	instance.Bindings = append(ledger, instance.Bindings...)
 	if labels := action.resultLabels(); len(labels) > 0 {
 		instance, err = c.bindCallResults(instance, labels)
@@ -573,7 +577,8 @@ func (c *Compilation) instantiateStaticConstruction(original *constructionNode, 
 	ledger := operandBindings(arguments)
 	var bindings map[string]DefinitionArgument
 	var used map[string]bool
-	if template != nil {
+	// An exit actor binds its operands to the active callable's exit.
+	if template != nil && (node.Definition == nil || !node.Definition.isExit()) {
 		if header.implicitName != nil && node.Name != "" {
 			argument := definitionReferenceArgument(node.Name)
 			if node.Source != nil && node.Source.name != nil {
@@ -703,22 +708,15 @@ func (c *Compilation) instantiateFunctionConstructor(node *constructionNode, bod
 	if node.Definition == nil {
 		return DefinitionInstance{}, lerrors.InvalidInput.Errorf("function %s has no definition", node.Name)
 	}
-	template, err := c.callableTemplate(node.Definition, make(map[*record]bool))
+	template, wrappers, selected, err := c.callableTemplate(node, make(map[*record]bool))
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
-	callable := template != nil && template.call != nil
-	wrappers, selected, err := c.constructionTemplates(node)
-	if err != nil {
-		return DefinitionInstance{}, err
-	}
-	if selected >= 0 {
-		template = wrappers[selected]
-	} else {
-		selected = len(wrappers)
-	}
-	if !callable || template == nil || !template.IsFunction() {
+	if template == nil || !template.IsFunction() {
 		return DefinitionInstance{}, lerrors.TypeMismatch.Errorf("%s does not define a function structure", node.Nominal)
+	}
+	if _, _, err := c.functionExit(node.Definition); err != nil {
+		return DefinitionInstance{}, err
 	}
 	if node.Name == "" || !node.InputsDefined || !node.OutputsDefined {
 		return DefinitionInstance{}, lerrors.InvalidInput.Errorf("function constructor requires name and explicit signature")
@@ -727,47 +725,39 @@ func (c *Compilation) instantiateFunctionConstructor(node *constructionNode, bod
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
-	remaining, supplied := 0, 0
+	arguments := node.Arguments
 	for _, slot := range template.Slots {
-		if _, signature := bindings[slot.Name]; signature {
+		if slot.Type != "Type" {
 			continue
 		}
-		if slot.Type != "" {
-			if slot.Type != "Type" || supplied >= len(node.Arguments) {
-				return DefinitionInstance{}, lerrors.Unsupported.Errorf("unsupported or unbound function slot %s: %s", slot.Name, slot.Type)
-			}
-			argument, _, err := c.staticObjectArgument(node.Arguments[supplied], nil, active, nil)
-			if err != nil {
-				return DefinitionInstance{}, err
-			}
-			bindings[slot.Name] = argument
-			supplied++
-			continue
+		if len(arguments) == 0 {
+			return DefinitionInstance{}, lerrors.Unsupported.Errorf("unsupported or unbound function slot %s: %s", slot.Name, slot.Type)
 		}
-		if declared {
-			if len(node.Parameters) == 0 || node.Parameters[0].noun.binding == nil {
-				return DefinitionInstance{}, lerrors.InvalidInput.Errorf("function slot %s has no declared constructor parameter", slot.Name)
-			}
-			for supplied < len(node.Arguments) && slices.Contains(node.Parameters, node.Arguments[supplied]) {
-				supplied++
-			}
-		} else if supplied < len(node.Arguments) {
-			argument, _, err := c.staticObjectArgument(node.Arguments[supplied], []DefinitionArgument{body}, active, nil)
-			if err != nil {
-				return DefinitionInstance{}, err
-			}
-			body = argument
-			supplied++
+		bindings[slot.Name], _, err = c.staticObjectArgument(arguments[0], nil, active, nil)
+		if err != nil {
+			return DefinitionInstance{}, err
 		}
-		bindings[slot.Name] = body
-		remaining++
+		arguments = arguments[1:]
 	}
-	if supplied != len(node.Arguments) {
-		return DefinitionInstance{}, lerrors.InvalidInput.Errorf("Function constructor received %d unused arguments", len(node.Arguments)-supplied)
+	process := template.Slots[len(template.Slots)-1].Name
+	if declared {
+		if len(node.Parameters) == 0 || node.Parameters[0].noun.binding == nil {
+			return DefinitionInstance{}, lerrors.InvalidInput.Errorf("function slot %s has no declared constructor parameter", process)
+		}
+		for len(arguments) > 0 && slices.Contains(node.Parameters, arguments[0]) {
+			arguments = arguments[1:]
+		}
+	} else if len(arguments) > 0 {
+		body, _, err = c.staticObjectArgument(arguments[0], []DefinitionArgument{body}, active, nil)
+		if err != nil {
+			return DefinitionInstance{}, err
+		}
+		arguments = arguments[1:]
 	}
-	if remaining != 1 {
-		return DefinitionInstance{}, lerrors.InvalidInput.Errorf("Function constructor must own one body composition")
+	if len(arguments) != 0 {
+		return DefinitionInstance{}, lerrors.InvalidInput.Errorf("Function constructor received %d unused arguments", len(arguments))
 	}
+	bindings[process] = body
 	instance, err := c.instantiateConstruction(node, templateHeader(template, true, true), wrappers, selected, nil, bindings, make(map[string]bool), active, nil)
 	if err != nil {
 		return DefinitionInstance{}, err

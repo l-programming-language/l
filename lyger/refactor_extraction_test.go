@@ -9,9 +9,7 @@ func extractionTestStatement(t *testing.T, source string) *lStatement {
 	t.Helper()
 	stmt := grammarTestStatement(t, source, scopeTestGrammar(t))
 	stmt.determineType()
-	if err := stmt.loadGram(); err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, stmt.loadGram())
 	return stmt
 }
 
@@ -29,16 +27,12 @@ func TestRefactorSourceDeclarationExtraction(t *testing.T) {
 		t.Run(tc.id, func(t *testing.T) {
 			stmt := extractionTestStatement(t, tc.source)
 			records, err := stmt.sGram.getDeclarations()
-			if err != nil {
-				t.Fatal(err)
-			}
+			requireFrontendSuccess(t, err)
 			if len(records) != 1 || records[0].Record.ID != tc.id || records[0].Record.Type != tc.path {
 				t.Fatalf("declarations = %+v, want %s/%s", records, tc.id, tc.path)
 			}
 			value, err := records[0].Record.Value.value()
-			if err != nil {
-				t.Fatal(err)
-			}
+			requireFrontendSuccess(t, err)
 			if value.Type.String() != tc.kind || (tc.want != nil && !reflect.DeepEqual(value.Data, tc.want)) {
 				t.Fatalf("value = %+v; want %s / %#v", value, tc.kind, tc.want)
 			}
@@ -60,17 +54,11 @@ func TestRefactorBoundExtractionRetainsStorageIdentity(t *testing.T) {
 		noun := &token{rawBytes: []byte("existing"), mem: original, defined: true}
 		object := &objectGram{nominalGram: nominalGram{cType: "definitive", noun: noun}}
 		value, path, err := object.getValue(false)
-		if err != nil {
-			t.Fatal(err)
-		}
+		requireFrontendSuccess(t, err)
 		stored, err := value.value()
-		if err != nil {
-			t.Fatal(err)
-		}
+		requireFrontendSuccess(t, err)
 		prior, err := original.value()
-		if err != nil {
-			t.Fatal(err)
-		}
+		requireFrontendSuccess(t, err)
 		if value == nil || value == original || stored.Data != prior.Data {
 			t.Fatal("bound extraction must copy the wrapper and preserve the stored instance")
 		}

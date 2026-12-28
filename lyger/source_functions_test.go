@@ -169,9 +169,16 @@ fn main(){generated::exercise(); assert_eq!(&*EVENTS.lock().unwrap(), &[1,2]);}`
 }
 
 func TestNaturalNativeResult(t *testing.T) {
+	const grouped = "GE^(E{|Statement: ~<@V@>~|}*E{|Statement: ~/* marker */~|})"
+	const tail = "GE^(E{|Statement: ~<@V@>~|}*<@Tail@>)"
+	const marker = "Define \"Marker|-s|-like|-ing\" as `<DEF>E{|Statement: ~/* marker */~|}<DEF>`.\n\n"
 	const wrappers = "Define \"Bind|-s|----ound|-ing|-er\" to `<DEF>MOB{|Key: ~<@Name|Label@>~|}^(<@Body|Syllable@>)<DEF>`.\n" +
 		"Define \"Pass|-es|-ed|-ing|-er\" to `<DEF>(MOB){|Key: ~_~|}^<@Body@><DEF>`.\n\n"
 	for _, form := range []string{
+		tail, "DOB{|Key: ~_~|}^" + tail, "GE^(E{|Statement: ~<@V@>~|}*GE^<@Tail@>)",
+		"GE^(E{|Statement: ~<@V@>~|}*<@Tail@>*E{|Statement: ~/* after */~|})",
+		grouped, "DOB{|Key: ~_~|}^GE^(E{|Statement: ~/* marker */~|}*E{|Statement: ~<@V@>~|})",
+		"GE{|Key: ~Evaluate~|}^(E{|Statement: ~/* ( * ^ ) */~|}*" + grouped + ")",
 		"O{|Key: ~_~, Value: ~<@V@>~|}", "DOB{|Key: ~_~|}^E{|Statement: ~<@V@>~|}",
 		"DOB{|Key: ~_~|}^E{|Statement: ~\t<@V@>\t~|}", "DOB{|Key: ~_~|}^E{|Statement: ~/* marker */ <@V@>~|}",
 		`OB{|Key: ~_~, Val/*|a b|*\ue: ~<@V@>~|}`, `OB{|Key: ~_~, Val/*|a:b|*\ue: ~<@V@>~|}`,
@@ -179,7 +186,15 @@ func TestNaturalNativeResult(t *testing.T) {
 		"OB{|Key: ~_~, Value: ~<@V@>~|}", "(OB){|Key: ~_~, Values: ~&[<@V@>]&~|}",
 		"OB{|Keys: ~&[_]&~, Values: ~&[<@V|Atoms@>]&~|}", `["OB{|Key: ~_~, Value: ~<@V@>~|}"]`,
 	} {
-		source := nativeFamilyFunction + "Define \"Pass|-es|-ed|-ing|-er\" to `<DEF>" + form + "<DEF>`.\n\n" + exerciseHeader + "Pass a New Reader.\nReturn 9.\n"
+		source := nativeFamilyFunction + "Define \"Pass|-es|-ed|-ing|-er\" to `<DEF>" + form + "<DEF>`.\n\n" + exerciseHeader
+		args := "a New Reader"
+		if strings.Contains(form, "<@Tail@>") {
+			source, args = marker+source, args+" and a New Marker"
+		}
+		if form == tail {
+			testExercise(t, compileDefinitionSource(t, source+"Return a New Passer of "+args+".\n", "tail.l"))
+		}
+		source += "Pass " + args + ".\nReturn 9.\n"
 		want := "requires 1 result"
 		if strings.Contains(form, "/*|") {
 			want = "fixed glyph and field names"
@@ -189,6 +204,10 @@ func TestNaturalNativeResult(t *testing.T) {
 		}
 	}
 	typed := functionSource("Read|-s|-|-ing|-er", "", "Number", "Return 7.")
+	const pass = "Define \"Pass|-es|-ed|-ing|-er\" to `<DEF>" + grouped + "<DEF>`.\n\n"
+	testExercise(t, compileDefinitionSource(t, nativeFamilyFunction+pass+exerciseHeader+"Return a New Passer of a New Reader.\n", "grouped.l"))
+	const nested = "Define \"Wrap|-s|-ped|-ping|-per\" to `<DEF>GE^(E{|Statement: ~/* before */~|}*<@Body@>)<DEF>`.\n\n"
+	testExercise(t, compileDefinitionSource(t, nativeFamilyFunction+pass+nested+exerciseHeader+"Return a New Wrapper of a New Passer of a New Reader.\n", "nested.l"))
 	testExercise(t, compileDefinitionSource(t, typed+wrappers+exerciseHeader+"Create \"Packed\" as a New Binder of a New Reader.\nReturn Packed.\n", "typed-binder.l"))
 	const pair = "    Publicly create \"Pair|-s|-ed|-ing|-er\" as a Generic `pair` Function with No Inputs and Outputs of `f64` and `f64`.\nReturn 7 and 8.\n\n"
 	const write = "    Publicly create \"Write|-s|--ten|--ing|--er\" as a Generic `write` Function with No Inputs and No Outputs.\nPrint `ok`.\n\n"
@@ -274,10 +293,32 @@ func TestActorBindings(t *testing.T) {
 	exercise := func(t *testing.T, program string) {
 		t.Helper()
 		testNativeDefinitionLibrary(t, compileDefinitionSource(t, program, "callback.l"), "Exercise", "callback", `#[path="src/callback.rs"] mod generated;
-fn main(){let input=String::from("ok");assert_eq!(generated::exercise(&input).as_ptr(),input.as_ptr());}`)
+fn main(){let input=String::from("ok");let output=generated::exercise(&input);assert_eq!(output,input);assert_eq!(output.as_ptr(),input.as_ptr());}`)
 	}
 	const native = "    Publicly create \"Exercise|-s|-d|--ing|-r\" as a Generic `exercise` Function with Inputs of \"Message\" as `&str` and Outputs of `&str`.\n"
+	borrow := functionSource("Borrow|-s|-ed|-ing|-er", "\"Value\" as `&str`", "`&str`", "Return Value.")
+	for _, body := range []string{
+		"Return a New Text of a Borrower of Message.",
+		"Use Borrow as \"Lend|-s|--nt|-ing|-er\".\nReturn a New Text of a Lender of Message.",
+		"Define \"Saved\" as a Borrower of Message.\nDefine \"Copy\" as a New Text of Saved.\nReturn Copy.",
+		"Borrow Message as \"Prior\".\nDefine \"Saved\" as a New Text of Prior.\nReturn Saved.",
+		"Define \"Saved\" as a New Text of a New Borrower of Message.\nReturn Saved.",
+	} {
+		t.Run(body, func(t *testing.T) { exercise(t, borrow+native+body) })
+	}
 	const relay = "\nReturn a New Relayer of Message.\n"
+	for _, body := range []string{
+		"Use Message as \"Alpha\" and then Use Alpha as \"Beta\" and then Return Beta.",
+		"Use Message as \"Alpha\".\nUse Alpha as \"Beta\".\nReturn Beta.",
+		"Define \"Saved\" as a New Text of Message.\nDefine \"Copy\" as a New Text of Saved.\nReturn Copy.",
+		"Define \"Saved\" as Message.\nUse Saved as \"Alias\".\nDefine \"Copy\" as a New Text of Alias.\nReturn Copy.",
+		"Define \"Nested\" as a New Text of a New Echoer of Message.\nReturn Nested.",
+	} {
+		t.Run(body, func(t *testing.T) {
+			exercise(t, identityFunction+native+body)
+			exercise(t, identityFunction+functionSource("Exercise|-s|-d|--ing|-r", "\"Message\" as Text", "Text", body))
+		})
+	}
 	for _, body := range []string{
 		`Define "Relay|-s|-ed|-ing|-er" as Echo.` + relay,
 		"Define \"Prior\" as `ok`.\nDefine \"Copy\" as it.\nEcho Copy as \"Check\".\nReturn Message.\n",

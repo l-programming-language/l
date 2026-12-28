@@ -12,9 +12,7 @@ import (
 func actionDefinitionSnapshot(t *testing.T, value *lexeme) string {
 	t.Helper()
 	data, err := json.Marshal(value)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	return string(data)
 }
 
@@ -27,12 +25,8 @@ func TestActionArgumentsPreservePositionalSignatureAndTemplate(t *testing.T) {
 		}
 		use := definition.cloneUse()
 		for attempt := 0; attempt < 2; attempt++ {
-			if err := use.bindArguments(arguments); err != nil {
-				t.Fatal(err)
-			}
-			if err := use.construct(); err != nil {
-				t.Fatal(err)
-			}
+			requireFrontendSuccess(t, use.bindArguments(arguments))
+			requireFrontendSuccess(t, use.construct())
 			if !reflect.DeepEqual(use.Inputs, formals) || !reflect.DeepEqual(use.Arguments, arguments) || use.Value != definition.Value {
 				t.Fatalf("positional declaration/use changed: %+v", use)
 			}
@@ -49,9 +43,7 @@ func TestActionArgumentsPreservePositionalSignatureAndTemplate(t *testing.T) {
 func TestActionArgumentValidationRetainsInvalidUseForDiagnosis(t *testing.T) {
 	for _, arguments := range [][]string{{}, {"first"}, {"first", "second", "third"}} {
 		use := &lexeme{Root: "pair", Inputs: []string{"Text", "Text"}, Value: "PAIR(inputs[0], inputs[1])"}
-		if err := use.bindArguments(arguments); err != nil {
-			t.Fatal(err)
-		}
+		requireFrontendSuccess(t, use.bindArguments(arguments))
 		before := actionDefinitionSnapshot(t, use)
 		if err := use.construct(); err == nil || !strings.Contains(err.Error(), "requires 2 arguments") {
 			t.Fatalf("wrong arity returned %v", err)
@@ -65,15 +57,11 @@ func TestActionArgumentValidationRetainsInvalidUseForDiagnosis(t *testing.T) {
 		t.Fatalf("unbound prototype rejected: %v", err)
 	}
 	zero := &lexeme{Root: "empty", Value: "EMPTY()"}
-	if err := zero.bindArguments(nil); err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, zero.bindArguments(nil))
 	if zero.cloneUse().Arguments == nil {
 		t.Fatal("clone lost explicit zero-argument invocation")
 	}
-	if err := zero.construct(); err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, zero.construct())
 	for _, inputs := range [][]string{{""}, {"valid", "\t"}} {
 		prior := actionDefinitionSnapshot(t, zero)
 		if err := zero.bindArguments(inputs); err == nil {
@@ -98,9 +86,7 @@ func TestActionSequencesStayFlatOrderedAndIsolated(t *testing.T) {
 		sequence := []*lexeme{first, second}
 		definition := &lexeme{Root: "dispatch"}
 		for attempt := 0; attempt < 2; attempt++ {
-			if err := definition.loadActions(sequence); err != nil {
-				t.Fatal(err)
-			}
+			requireFrontendSuccess(t, definition.loadActions(sequence))
 			if len(definition.Actions) != 2 || definition.Actions[0].Root != first.Root || definition.Actions[1].Root != second.Root || definition.Synchronous != synchronous {
 				t.Fatalf("sequence order/policy changed: %+v", definition)
 			}
@@ -167,9 +153,7 @@ func TestActionRejectsSurplusConstructionClauses(t *testing.T) {
 func TestActionConstructionDoesNotResolveScopedReferences(t *testing.T) {
 	child := &lexeme{Root: "apply", Inputs: []string{"it"}, Arguments: []string{"it"}, Value: "original child template"}
 	definition := &lexeme{Root: "compose", Inputs: []string{"Resource"}, Arguments: []string{"different"}, Actions: []*lexeme{child}}
-	if err := definition.construct(); err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, definition.construct())
 	if child.Inputs[0] != "it" || child.Arguments[0] != "it" || child.Value != "original child template" || definition.Value != "" {
 		t.Fatal("grammar-only construction guessed a pronoun target or rewrote source")
 	}

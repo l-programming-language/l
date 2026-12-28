@@ -216,23 +216,33 @@ func bindingContextPOS(tokens []*token, index int) partOfSpeech {
 // the owner's namespace. The tokens retain their separate grammatical roles.
 func (r semanticResolver) bindStatementMembers(statement *lStatement) (bool, error) {
 	ready := true
+	var subject, action *token
 	for i, member := range statement.tokens {
-		contextual := r
-		contextual.expectedPOS = bindingContextPOS(statement.tokens, i)
-		if r.scopes != nil {
-			if binding, ok := r.scopes.Pronouns[member]; ok && binding.Kind == scopeParagraph {
-				if rec := r.semantics.Subjects[binding.TargetToken]; rec != nil {
-					member.binding = &tokenBinding{Record: rec, Root: rec.ID, Form: "root"}
-				} else {
-					ready = false
-				}
-			}
-		}
 		var owner *token
 		possessed := false
 		if i > 0 {
 			owner = statement.tokens[i-1]
 			_, possessed = possessiveOwner(string(owner.rawBytes))
+			if subject == nil && !possessed && owner.getPOS(true) != "article" && owner.getPOS(true) != "adjective" {
+				subject, action = owner, member
+				if ready && r.scopes != nil && !r.bindAppScope(statement, subject, statement.tokens[i:]) {
+					return false, nil
+				}
+			}
+		}
+		contextual := r
+		contextual.expectedPOS = bindingContextPOS(statement.tokens, i)
+		if r.scopes != nil {
+			if binding, ok := r.scopes.Pronouns[member]; ok && binding.Kind == scopeParagraph {
+				if rec := r.semantics.Subjects[binding.TargetToken]; rec != nil {
+					if scope := rec.storageScope; ready && scope != nil && scope.kind == lexicalApp && scope != member.scope {
+						return false, lerrors.UnresolvedReference.Errorf("App-local binding %s is not visible here", rec.ID)
+					}
+					member.binding = &tokenBinding{Record: rec, Root: rec.ID, Form: "root"}
+				} else {
+					ready = false
+				}
+			}
 		}
 		if !possessed {
 			// Any inherited environment must reconsider local reservations, including
@@ -286,17 +296,7 @@ func (r semanticResolver) bindStatementMembers(statement *lStatement) (bool, err
 	}
 	// A grammatical subject selects its action namespace just as a possessive
 	// selects a member. Keep the subject; it is not an invented argument.
-	for index, subject := range statement.tokens {
-		if subject.getPOS(true) == "article" || subject.getPOS(true) == "adjective" {
-			continue
-		}
-		if subject.isDeclare() || subject.binding == nil || subject.getPOS(true) == "verb" || index+1 >= len(statement.tokens) {
-			break
-		}
-		action := statement.tokens[index+1]
-		if action.getPOS(true) == "preposition" {
-			break
-		}
+	if subject != nil && !subject.isDeclare() && subject.binding != nil && subject.getPOS(true) != "verb" && action.getPOS(true) != "preposition" {
 		if err := validateAuthoredName(action.rawBytes); err != nil {
 			return false, err
 		}
@@ -309,9 +309,34 @@ func (r semanticResolver) bindStatementMembers(statement *lStatement) (bool, err
 			action.mem = &entry{}
 			action.mem.bindFrom(member.Record.Value)
 		}
-		break
 	}
 	return ready, nil
+}
+
+// Resolve the subject before binding any clauses. App aliases share their
+// underlying App, while the surrounding lexical scope still owns the subject.
+func (r semanticResolver) bindAppScope(stmt *lStatement, subject *token, body []*token) bool {
+	var owner *record
+	if subject.binding != nil {
+		owner = subject.binding.Record
+	} else if ordered := r.scopes.byStatement[stmt]; ordered != nil && subject.tType == "type.applicative.app" {
+		incoming := ordered.IncomingSubjectToken
+		owner = r.semantics.Subjects[incoming]
+		if incoming != nil && owner == nil {
+			return false
+		}
+	}
+	if owner == nil || owner.Value == nil || owner.Value.Applicative == nil || owner.Value.Applicative.App == nil {
+		return true
+	}
+	local := subject.scope.appBody(owner.Value.Applicative.App)
+	for _, tok := range body {
+		tok.scope = local
+		if d := r.scopes.declarations[tok]; d != nil && d.Scope != local {
+			moveReservation(d, local)
+		}
+	}
+	return true
 }
 
 // Expose only the earlier label's grammar. Registration must supply the

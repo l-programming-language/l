@@ -51,9 +51,7 @@ func TestFunctionModuleHeaderHasNoInitializationEffects(t *testing.T) {
 			if callErr != nil {
 				t.Fatal(callErr)
 			}
-			if err := result.ValidateStandaloneApp(); err != nil {
-				t.Fatal(err)
-			}
+			requireFrontendSuccess(t, result.ValidateStandaloneApp())
 			if err != nil {
 				t.Fatalf("inert Function declaration: %v", err)
 			}
@@ -68,9 +66,7 @@ const functionHeaderCaptureSource = "Define \"Enclose\" as a New Pointer of `fir
 func TestFunctionLocalAppCannotBeEntry(t *testing.T) {
 	source := functionSource("Wrap|-s|-ped|-ping|-per", "", "", "Create \"Child\" as a New Basic App.\nThe App Prints `escape`.\nReturn.")
 	r, err := NewLygerService(canonicalTestOptions()).Compile([]byte(source), "child.l")
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	if err := r.ValidateStandaloneApp(); err == nil || !strings.Contains(err.Error(), "standalone") {
 		t.Fatalf("Function-local App became the entry: %v", err)
 	}

@@ -1,7 +1,6 @@
 package Lyger
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/l-programming-language/l/lerrors"
@@ -29,6 +28,29 @@ func (tok *token) checkCallRole() error {
 	return nil
 }
 
+// Exit identity belongs to the declaring type, even when no Function of that
+// type has been constructed. Callers resolve aliases before testing the target.
+func (r *record) isExit() bool {
+	owner := r.declarationOwner.bindingWord()
+	return owner != nil && owner.exit != "" && r.function == nil && r.hasInvocationFamily() && strings.EqualFold(owner.exit, r.bindingWord().Root)
+}
+
+func (c *Compilation) functionExit(owner *record) (*record, *record, error) {
+	exit := owner.bindingWord().exit
+	binding, _, err := c.resolver().lookupMember(owner, []byte(exit))
+	if err != nil {
+		return nil, nil, err
+	}
+	if binding == nil || binding.Form != "root" || !binding.Record.isExit() {
+		return nil, nil, lerrors.UnresolvedReference.Errorf("Function constructor has no %s definition", exit)
+	}
+	target, err := c.visibleDefinition(binding.Record)
+	if err == nil && !target.isExit() {
+		err = lerrors.TypeMismatch.Errorf("exit alias must select a callable type's exit")
+	}
+	return binding.Record, target, err
+}
+
 func sourceReturnBinding(semantics *semanticProgram, tok *token, context sourceReturnContext) (*record, bool, error) {
 	if tok == nil || tok.binding == nil {
 		return nil, false, lerrors.UnresolvedReference.Errorf("source operation has no definition")
@@ -40,7 +62,7 @@ func sourceReturnBinding(semantics *semanticProgram, tok *token, context sourceR
 	if err != nil {
 		return nil, false, err
 	}
-	if !semantics.Returns[bound] {
+	if !bound.isExit() {
 		return bound, false, nil
 	}
 	fn := context.function
@@ -62,19 +84,13 @@ func (b *instructionBuilder) sourceActionReturns(action *clauseGram, context sou
 		site := registrationSite{subject: action.subject, predicate: action.predicate, clause: action}
 		return b.sourceObjectReturns(site.valueObject(), context, active)
 	}
-	selected, _, err := sourceReturnBinding(b.semantics, action.verb, context)
-	if err != nil {
-		return false, err
-	}
-	return b.sourceDefinitionReturns(selected, action.orderedObjects(), nil, context, active)
+	return b.sourceDefinitionReturns(action.verb, action.orderedObjects(), nil, context, active)
 }
 
-func (b *instructionBuilder) sourceDefinitionReturns(selected *record, objects []*objectGram, body []*clauseGram, context sourceReturnContext, active map[*record]bool) (bool, error) {
-	if selected.function != nil || active[selected] {
-		return false, nil
-	}
-	if b.semantics.Returns[selected] {
-		return true, nil
+func (b *instructionBuilder) sourceDefinitionReturns(tok *token, objects []*objectGram, body []*clauseGram, context sourceReturnContext, active map[*record]bool) (bool, error) {
+	selected, exit, err := sourceReturnBinding(b.semantics, tok, context)
+	if err != nil || exit || selected.function != nil || active[selected] {
+		return exit, err
 	}
 	shape, err := b.semantics.selectedDefinition(selected)
 	if err != nil || shape.site == nil {
@@ -116,30 +132,9 @@ func (b *instructionBuilder) sourceObjectReturns(object *objectGram, context sou
 			return false, nil
 		}
 	}
-	selected, err := canonicalRecord(object.noun.binding.Record, b.semantics.Aliases)
-	if err != nil {
-		return false, err
-	}
 	var body []*clauseGram
 	if phrase := object.directivePhrase(); phrase != nil {
 		body = phrase.clauses
 	}
-	return b.sourceDefinitionReturns(selected, constructorOperands(object), body, context, active)
-}
-
-// Follow transparent sequences and the complete set of bodies in a keyed
-// native selection. Merely supplying a returning Process never proves exit.
-func (t *DefinitionTemplate) returns(bindings map[string]DefinitionArgument, sequence []DefinitionInstance, bodies []string) bool {
-	if sequence != nil {
-		return slices.ContainsFunc(sequence, func(step DefinitionInstance) bool { return step.returns })
-	}
-	if slot := t.identitySlot(); slot != nil {
-		bodies = []string{slot.Name}
-	} else if !strings.HasPrefix(t.shape, "BOG^GI{|") && !strings.HasPrefix(t.shape, "E{|") {
-		return false
-	}
-	return len(bodies) > 0 && !slices.ContainsFunc(bodies, func(name string) bool {
-		d := bindings[name].Definition
-		return d == nil || !d.returns
-	})
+	return b.sourceDefinitionReturns(object.noun, constructorOperands(object), body, context, active)
 }

@@ -8,17 +8,6 @@ import (
 	"github.com/l-programming-language/l/lerrors"
 )
 
-func (v declarationVisibility) destination(local, root *lexicalScope) (*lexicalScope, error) {
-	switch v {
-	case visibilityDefault:
-		return local, nil
-	case visibilityPublic:
-		return root, nil
-	default:
-		return nil, lerrors.Internal.Errorf("invalid declaration visibility %d", v)
-	}
-}
-
 type declarationPublication struct {
 	declaration extractedDeclaration
 	staged      record
@@ -57,13 +46,18 @@ func (c *Compilation) publishRegistration(stmt *lStatement, prepared statementRe
 		if err != nil {
 			return err
 		}
-		id, err := c.resolver().declarationID(stmt, reservation.TokenIndex)
+		label, err := parseDeclarationLabel(string(tok.rawBytes))
 		if err != nil {
 			return err
 		}
-		destination, err := declaration.Visibility.destination(tok.scope, tok.scope.unitRoot())
-		if err != nil {
-			return err
+		id, destination := label.Root, tok.scope
+		if tok.scope.kind == lexicalApp && (reservation.Owner != nil || declaration.Visibility == visibilityPublic) {
+			return lerrors.Unsupported.Errorf("an App body cannot publish %s outside the App", id)
+		}
+		if declaration.Visibility == visibilityPublic {
+			destination = tok.scope.unitRoot()
+		} else if declaration.Visibility != visibilityDefault {
+			return lerrors.Internal.Errorf("invalid declaration visibility %d", declaration.Visibility)
 		}
 		var owner *record
 		var namespace *dictionary
@@ -75,7 +69,7 @@ func (c *Compilation) publishRegistration(stmt *lStatement, prepared statementRe
 			if !ready {
 				return lerrors.UnresolvedReference.Errorf("member declaration owner is unresolved")
 			}
-			owner = resolved.Record
+			owner, id = resolved.Record, resolved.Namespace+"."+id
 			if owner != nil && owner.storageScope != nil && owner.storageScope.unit != nil && owner.storageScope.unit.Kind == SourceDictionary && owner.storageScope.unit != reservation.Scope.unit {
 				return lerrors.Unsupported.Errorf("cannot modify dictionary %s member %s from another source unit", owner.storageScope.unit.Origin.Name, id)
 			}
@@ -95,7 +89,7 @@ func (c *Compilation) publishRegistration(stmt *lStatement, prepared statementRe
 		if destination == nil {
 			destination = c.Scope.Root
 		}
-		rejectDuplicate := stmt.source.imported == nil && (destination.isParagraph() || destination.kind == lexicalProcess || destination.kind == lexicalDictionary || declaration.Visibility == visibilityPublic)
+		rejectDuplicate := stmt.source.imported == nil && (destination.kind != lexicalProgram && destination.kind != lexicalBuiltin || declaration.Visibility == visibilityPublic)
 		var prior *record
 		for _, candidate := range pending {
 			if rejectDuplicate && candidate.destination == destination && strings.EqualFold(candidate.staged.ID, id) {
@@ -194,7 +188,7 @@ func (c *Compilation) publishRegistration(stmt *lStatement, prepared statementRe
 	}
 	for tok, reservation := range prepared.processBindings {
 		scope, original := reservation.Scope, c.Scope.declarations[tok]
-		moveProcessReservation(original, scope)
+		moveReservation(original, scope)
 		for index, binding := range scope.declarations {
 			if binding == reservation {
 				scope.declarations[index] = original
@@ -217,7 +211,6 @@ func (c *Compilation) publishRegistration(stmt *lStatement, prepared statementRe
 	}
 	for _, function := range prepared.functions {
 		function.Record.function = function
-		c.Semantics.Returns[function.returnTarget] = true
 		if !function.Native {
 			c.Semantics.Functions[function.Record] = function
 		}

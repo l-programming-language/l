@@ -127,9 +127,7 @@ func TestQualifiedMemberNestedOwnerBoundaries(t *testing.T) {
 			}
 			tok := &token{rawBytes: []byte("Tools.Inner.Value"), scope: local}
 			binding, state, err := (semanticResolver{semantics: semantics}).lookup(tok)
-			if err != nil {
-				t.Fatal(err)
-			}
+			requireFrontendSuccess(t, err)
 			if tc.leaf {
 				if state != lookupFound || binding == nil || binding.Record != leaf {
 					t.Fatalf("nested member = %v, %s; want canonical local leaf", binding, state)
@@ -234,9 +232,7 @@ func TestQualifiedMemberMorphologyAndAmbiguity(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			lex := newLexeme("verb")
-			if err := lex.reLabel(`"Write|-s|--ten|--ing|-r"`); err != nil {
-				t.Fatal(err)
-			}
+			requireFrontendSuccess(t, lex.reLabel(`"Write|-s|--ten|--ing|-r"`))
 			lex.Inputs = []string{"original"}
 			member := &record{ID: "Library.Write", Value: &entry{Type: storageLexeme, Lexeme: lex}}
 			owner := qualifiedDictionaryRecord("Library")

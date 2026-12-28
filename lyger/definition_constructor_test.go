@@ -95,27 +95,21 @@ func TestSourceWrapperOwnership(t *testing.T) {
 func testExportedRecord(t *testing.T, c *Compilation, name string) *record {
 	t.Helper()
 	rec, err := c.exportedRecord(name)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	return rec
 }
 
 func composeTestDefinition(t *testing.T, c *Compilation, name string) DefinitionInstance {
 	t.Helper()
 	instance, err := c.ComposeDefinition(name)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	return instance
 }
 
 func generateTestLibrary(t *testing.T, c *Compilation, name, filename string) ([]byte, Logiceme.Executable) {
 	t.Helper()
 	aml, err := c.ComposeLibrary(name, filename)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	bundle, err := Logiceme.NewLogicemeService(c.Gram.resources).Evaluate(aml)
 	if err != nil {
 		t.Fatalf("%v\nAML: %s", err, aml)
@@ -152,9 +146,7 @@ func TestSourceWrapperIdentity(t *testing.T) {
 				}
 				return
 			}
-			if c.Error != nil {
-				t.Fatal(c.Error)
-			}
+			requireFrontendSuccess(t, c.Error)
 			testNativeDefinitionLibrary(t, c, "Exercise", "wrapper_identity", `pub fn finish(original:f64,value:f64)->f64 { assert_eq!(original,value); value } #[path="src/wrapper_identity.rs"] mod generated; fn main(){assert_eq!(generated::exercise(7.0),7.0);}`)
 		})
 	}
@@ -178,9 +170,7 @@ func TestConstructorGrammarDiscardsFailedAlternative(t *testing.T) {
 		return grammarArity{Count: 1, Fixed: true}, nil
 	}
 	statement := &lStatement{gram: gram, sType: "verbs.declarative.root", tokens: tokens}
-	if err := statement.loadGram(); err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, statement.loadGram())
 	if attempts < 2 || statement.sGram.subject.cType != "z_selected" {
 		t.Fatalf("valid constructor alternative was not selected: %d attempts", attempts)
 	}
@@ -190,7 +180,7 @@ func TestSourceFunctionReplacementRejects(t *testing.T) {
 	source := "Define \"Changed\" as a New Adjective describing any Function.\nIt describes any Function as a New Function of any Process.\nDefine \"Wrapped|-s|-like|----ing\" as a New Changed Function.\n\n" +
 		"    Publicly create \"Exercise|-s|-d|--ing|-r\" as a Generic Changed Function with No Inputs and Outputs of `f64`.\nReturn 7.\n"
 	c := compileDefinitionSource(t, source, "source-function.l")
-	if template, err := c.callableTemplate(c.Memory["Wrapped"], make(map[*record]bool)); err != nil || template != nil {
+	if template, _, _, err := c.callableTemplate(&constructionNode{Definition: c.Memory["Wrapped"]}, make(map[*record]bool)); err != nil || template != nil {
 		t.Fatalf("source replacement cannot supply a native Function signature: %v", err)
 	}
 	if _, err := c.ComposeLibrary("Exercise", "source_function"); !errors.Is(err, lerrors.TypeMismatch) {
@@ -265,9 +255,7 @@ func TestReferenceOnlyActionRejects(t *testing.T) {
 
 func TestIdentityRetainsPrerequisites(t *testing.T) {
 	template, err := ParseDefinitionTemplate([]byte("<DEF><@Body@><DEF>"), SourceSpan{Path: "identity.l"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	prior := DefinitionInstance{Expression: "MOB{|Key: ~value~|}^KY{|Key: ~crate::acquire~|}", Span: SourceSpan{Path: "operand.l"}}
 	body := DefinitionInstance{Expression: "BOD^E{|Statement: ~crate::consume(value);~|}", before: []DefinitionInstance{prior}, Span: SourceSpan{Path: "body.l"}}
 	instance := bindTestDefinition(t, template, map[string]DefinitionArgument{"Body": {Kind: "Definition", Definition: &body}})
@@ -343,9 +331,7 @@ func TestNamedSourceWrapperEvaluatesForwardedInputOnce(t *testing.T) {
 		"context": {Kind: definitionArgDefinition.String(), Definition: &acquire},
 		"value":   definitionReferenceArgument("value"),
 	}, make(map[string]bool), make(map[*record]bool), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	var expression strings.Builder
 	for _, step := range definitionSteps(instance) {
 		expression.WriteString(step.Expression)

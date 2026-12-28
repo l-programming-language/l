@@ -8,12 +8,7 @@ import (
 
 func paragraphGrammarStatement(t *testing.T, source string, memory map[string]*record) (*lStatement, error) {
 	t.Helper()
-	config := canonicalTestOptions()
-	gram, err := loadGrammar(config)
-	if err != nil {
-		return nil, err
-	}
-	stmt, err := newLStatement([]byte(source), gram)
+	stmt, err := newLStatement([]byte(source), scopeTestGrammar(t))
 	if err != nil {
 		return nil, err
 	}
@@ -50,13 +45,9 @@ func TestParagraphGrammarVisibilityTargets(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			stmt, err := paragraphGrammarStatement(t, tc.source, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
+			requireFrontendSuccess(t, err)
 			records, err := stmt.sGram.getDeclarations()
-			if err != nil {
-				t.Fatal(err)
-			}
+			requireFrontendSuccess(t, err)
 			var got []declarationVisibility
 			for _, record := range records {
 				got = append(got, record.Visibility)
@@ -93,9 +84,7 @@ func TestParagraphGrammarEarlyVisibilityAndValueDescriptors(t *testing.T) {
 	memory := map[string]*record{"Original": instructionRecord("Original", "App", "")}
 	for _, source := range []string{`Publicly Use Original as "Copy"`, `Public "Shape" is a New Adjective describing any Service or Object`} {
 		stmt, err := paragraphGrammarStatement(t, source, memory)
-		if err != nil {
-			t.Fatal(err)
-		}
+		requireFrontendSuccess(t, err)
 		var target *token
 		for _, tok := range stmt.tokens {
 			if tok.isDeclare() {
@@ -113,9 +102,7 @@ func TestParagraphGrammarEarlyVisibilityAndValueDescriptors(t *testing.T) {
 	noun := &token{rawBytes: []byte("Item"), mem: &entry{Type: storageLexeme, Lexeme: lex}}
 	object := &objectGram{nominalGram: nominalGram{cType: "definitive", noun: noun, adjectives: tokens}}
 	value, _, err := object.getValue(false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	if object.referenceID() != "Generic.Item" || len(value.Lexeme.Adjectives) != 1 || value.Lexeme.Adjectives[0] != tokens[1] || len(lex.Adjectives) != 0 {
 		t.Fatal("visibility leaked into a reference/value descriptor or changed the original lexeme")
 	}
@@ -130,9 +117,7 @@ func TestParagraphGrammarVisibilityFollowsConfiguredRole(t *testing.T) {
 	for _, source := range []string{`Create "Worker" as a Shared App`, "Globally define \"Greeting\" as `hello`"} {
 		stmt := grammarTestStatement(t, source, gram)
 		stmt.determineType()
-		if err := stmt.loadGram(); err != nil {
-			t.Fatal(err)
-		}
+		requireFrontendSuccess(t, stmt.loadGram())
 		records, err := stmt.sGram.getDeclarations()
 		if err != nil || len(records) != 1 || records[0].Visibility != visibilityPublic {
 			t.Fatalf("renamed role lost visibility: %+v, %v", records, err)
@@ -165,13 +150,9 @@ func TestParagraphGrammarDeclarations(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			stmt, err := paragraphGrammarStatement(t, tc.source, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
+			requireFrontendSuccess(t, err)
 			records, err := stmt.sGram.getDeclarations()
-			if err != nil {
-				t.Fatal(err)
-			}
+			requireFrontendSuccess(t, err)
 			var ids []string
 			var declared []*token
 			for _, tok := range stmt.tokens {
@@ -221,9 +202,7 @@ func TestParagraphGrammarConjunctionOwnership(t *testing.T) {
 func TestParagraphGrammarCoordinatedActionObjects(t *testing.T) {
 	memory := map[string]*record{"Launch": instructionAction(t, `"Launch|-es|-ed|-ing|-er"`), "First": instructionRecord("First", "App", ""), "Second": instructionRecord("Second", "App", "")}
 	stmt, err := paragraphGrammarStatement(t, "Launch First and Second and Show `done`", memory)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	clauses := stmt.sGram.predicate.clauses
 	if len(clauses) != 2 || len(clauses[0].objects) != 2 || clauses[0].objects[0].noun.binding.Record != memory["First"] || clauses[0].objects[1].noun.binding.Record != memory["Second"] {
 		t.Fatalf("coordinated action grammar lost its two operands or following Show: %+v", clauses)
@@ -236,15 +215,11 @@ func TestParagraphGrammarCoordinatedActionObjects(t *testing.T) {
 func TestParagraphGrammarJoinedClauseRollback(t *testing.T) {
 	gram := scopeTestGrammar(t)
 	term, err := decodeGrammarTerm("[CLAUSE.ASSIGN.PASSIVE]*")
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	tokens := grammarTestTokens(t, "and \"second\" is `right` and \"third\"", gram)
 	original := append([]*token(nil), tokens...)
 	clauses, separators, err := buildGrammarClauses(term, tokens, gram)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	if len(clauses) != 1 || len(separators) != 1 || separators[0] != tokens[0] || !reflect.DeepEqual(clauses[0].tokens, tokens[1:4]) || clauses[0].predicate == nil {
 		t.Fatal("joined passive clause lost prefix, predicate or leading separator identity")
 	}

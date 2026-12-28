@@ -3,7 +3,6 @@ package Lyger
 import (
 	"bytes"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -29,26 +28,8 @@ const paragraphWitness = paragraphGlobals + "Create \"Witness\" as a New Basic A
 
 func paragraphDeclaration(t *testing.T, compilation *Compilation, name string) (*record, *lStatement) {
 	t.Helper()
-	var found *record
-	var source *lStatement
-	for _, statement := range compilation.Statements {
-		if filepath.Base(statement.source.Span.Path) != "main.l" {
-			continue
-		}
-		for _, tok := range statement.tokens {
-			if !strings.EqualFold(tok.declarationRoot(), name) {
-				continue
-			}
-			if found != nil {
-				t.Fatalf("test expected one declaration of %s", name)
-			}
-			found, source = compilation.Semantics.Subjects[tok], statement
-		}
-	}
-	if found == nil || source == nil {
-		t.Fatalf("declaration %s lost its source-to-record identity", name)
-	}
-	return found, source
+	d := paragraphBindingDeclarations(t, compilation, name, 1)[0]
+	return d.record, d.statement
 }
 
 func TestParagraphPublicDeclarationsRetainCanonicalIdentity(t *testing.T) {

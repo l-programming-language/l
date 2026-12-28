@@ -34,12 +34,8 @@ func TestDeclarationRegistrationRetainsOriginalToken(t *testing.T) {
 			statement.source = &SourceStatement{Span: SourceSpan{Path: "registration.l", Paragraph: 1, Start: SourcePosition{Line: 1, Column: 1}}}
 			var err error
 			compilation.Scope, err = planSourceScopes([]*lStatement{statement}, compilation.Memory, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := compilation.registerStatement(statement); err != nil {
-				t.Fatal(err)
-			}
+			requireFrontendSuccess(t, err)
+			requireFrontendSuccess(t, compilation.registerStatement(statement))
 			if len(statement.records) != 1 {
 				t.Fatalf("records = %d", len(statement.records))
 			}

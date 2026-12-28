@@ -77,12 +77,9 @@ func TestParagraphPublicationRejectsBatchWithoutPartialState(t *testing.T) {
 // lowering and generated executables. All source still uses the normal pipeline.
 func paragraphPublicationSource(t *testing.T, source string) *Compilation {
 	t.Helper()
-	root := t.TempDir()
-
-	path := writeSourceFile(t, root, "main.l", source)
-	compilation := newCompilation([]byte(source), path)
-	compilation.init(canonicalTestOptions())
-	for _, phase := range []func(){compilation.preProcess, compilation.build, compilation.scan, compilation.analyze} {
+	path := writeSourceFile(t, t.TempDir(), "main.l", source)
+	compilation := NewLygerService(canonicalTestOptions()).NewCompilation([]byte(source), path)
+	for _, phase := range []func(){compilation.scan, compilation.analyze} {
 		if compilation.Error != nil {
 			break
 		}
@@ -116,14 +113,7 @@ func TestParagraphPublicationPublicMemberKeepsPrivateOwner(t *testing.T) {
 			if member == nil {
 				t.Fatal("Public member did not publish its canonical binding")
 			}
-			var owner *record
-			for _, statement := range compilation.Statements {
-				for _, tok := range statement.tokens {
-					if tok.declarationRoot() == "hidden" {
-						owner = compilation.Semantics.Subjects[tok]
-					}
-				}
-			}
+			owner, _ := paragraphDeclaration(t, compilation, "Hidden")
 			if owner == nil || owner.members["Hidden.Exported"] != member || owner.Value.Iterative.Dictionary.Values["Exported"] != member.Value.Iterative.Dictionary {
 				t.Fatal("Public member stopped addressing the private owner's canonical namespace")
 			}

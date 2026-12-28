@@ -19,9 +19,7 @@ func instructionRecord(id, kind, text string) *record {
 func instructionAction(t *testing.T, label string) *record {
 	t.Helper()
 	lex := newLexeme("verb")
-	if err := lex.declareFamily(label); err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, lex.declareFamily(label))
 	return &record{ID: lex.Root, Type: "lexeme.verb.generic", Value: &entry{Type: storageLexeme, Lexeme: lex}}
 }
 
@@ -29,30 +27,22 @@ func instructionAction(t *testing.T, label string) *record {
 func setSyntheticSites(t *testing.T, sg *statementGram) {
 	t.Helper()
 	sites, err := sg.registrationSites()
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	sg.sites = sites
 }
 
 func instructionTestGrammar(t *testing.T, source string, memory map[string]*record) ([]*lStatement, *scopePlan, *semanticProgram) {
 	t.Helper()
 	prepared, err := PrepareSource("renamed.l", []byte(source))
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	statements := scopePreparedStatements(t, prepared.Statements, scopeTestGrammar(t))
 	scopes, err := planSourceScopes(statements, memory, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	semantics := newSemanticProgram()
 	for _, ordered := range scopes.Ordered {
 		for _, declaration := range ordered.Declarations {
 			binding, err := resolveTokenBinding([]byte(declaration.SubjectID), memory)
-			if err != nil {
-				t.Fatal(err)
-			}
+			requireFrontendSuccess(t, err)
 			if binding != nil {
 				semantics.Subjects[declaration.Token] = binding.Record
 			}
@@ -62,9 +52,7 @@ func instructionTestGrammar(t *testing.T, source string, memory map[string]*reco
 		for _, tok := range statement.tokens {
 			if tok.getPOS(false) == "unknown" {
 				state, err := (semanticResolver{scopes: scopes, semantics: semantics}).bindToken(tok)
-				if err != nil {
-					t.Fatal(err)
-				}
+				requireFrontendSuccess(t, err)
 				if state != lookupFound && state != lookupAbsent {
 					t.Fatalf("unexpected synthetic binding state: %s", state)
 				}
@@ -92,9 +80,7 @@ func TestInstructionsPreserveRuntimeBranchesAndCustomActionOrder(t *testing.T) {
 	statements, scopes, semantics := instructionTestGrammar(t, source, memory)
 	semantics.Declarations = map[*record]*lStatement{action: statements[0], job: statements[1], result: statements[3]}
 	instructions, err := buildInstructions(statements, scopes, semantics)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	if len(instructions) != 3 || instructions[0].Kind.String() != "call" || instructions[1].Kind.String() != "if" || instructions[2].Kind.String() != "if" {
 		t.Fatalf("outer instruction sequence = %+v", instructions)
 	}
@@ -143,9 +129,7 @@ func TestInstructionsUseSourceActionAliasesAndIgnoreRetryOrder(t *testing.T) {
 	semantics.Aliases = map[*record]*record{alias: action}
 	reversed := []*lStatement{statements[2], statements[1], statements[0]}
 	instructions, err := buildInstructions(reversed, scopes, semantics)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	if len(instructions) != 1 || instructions[0].Target.Record != action || instructions[0].Definition != statements[0] || instructions[0].Actions[0].Target.Record != job {
 		t.Fatalf("aliased action was not expanded from source: %+v", instructions)
 	}
@@ -177,9 +161,7 @@ func TestInstructionsKeepAppBodyCallsSeparateFromImperativeCalls(t *testing.T) {
 	statements, scopes, semantics := instructionTestGrammar(t, source, memory)
 	semantics.Declarations = map[*record]*lStatement{action: statements[0], job: statements[1]}
 	instructions, err := buildInstructions(statements, scopes, semantics)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	if len(instructions) != 1 || instructions[0].Statement != statements[3] {
 		t.Fatalf("application-body call became an outer instruction: %+v", instructions)
 	}

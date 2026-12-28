@@ -162,9 +162,7 @@ func TestAuthoredFamilyAliasesPreserveIdentity(t *testing.T) {
 		root := strings.Split(alias, "|")[0]
 		source := "Use `local-words.l`.\nUse Catalog's Route as \"" + alias + "\".\n" + root + " `hello`.\n"
 		c := compileMemberResolutionSource(t, memberResolutionSource{main: source, library: library})
-		if c.Error != nil {
-			t.Fatal(c.Error)
-		}
+		requireFrontendSuccess(t, c.Error)
 		found := false
 		for local, target := range c.Semantics.Aliases {
 			if strings.EqualFold(local.ID, root) {
@@ -209,9 +207,7 @@ func TestAliasChainsRequireCanonicalRootAndRole(t *testing.T) {
 		t.Run(tc.declaration, func(t *testing.T) {
 			c := compileMemberResolutionSource(t, memberResolutionSource{main: dictionary + tc.declaration + "\nUse Catalog's " + tc.root + " as \"" + tc.alias + "\".\n"})
 			if tc.valid {
-				if c.Error != nil {
-					t.Fatal(c.Error)
-				}
+				requireFrontendSuccess(t, c.Error)
 			} else if c.Error == nil || !strings.Contains(c.Error.Error(), "family") {
 				t.Fatalf("renamed or actor alias chain bypassed declaration: %v", c.Error)
 			}
@@ -258,9 +254,7 @@ func TestMemberValueAliasesRemainData(t *testing.T) {
 	source := memberResolutionFixture(t)
 	source.main += "\nUse y as \"Snapshot\".\nShow Snapshot.\n"
 	c := compileMemberResolutionSource(t, source)
-	if c.Error != nil {
-		t.Fatal(c.Error)
-	}
+	requireFrontendSuccess(t, c.Error)
 	if c.Memory["Snapshot"] == nil || c.Memory["Snapshot"].Value.Runtime == nil {
 		t.Fatal("member-value alias lost its source projection")
 	}

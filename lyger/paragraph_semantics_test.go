@@ -2,7 +2,6 @@ package Lyger
 
 import (
 	"fmt"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -35,28 +34,24 @@ func TestParagraphsLocalBindings(t *testing.T) {
 			locals := map[int]*record{}
 			var declarations []*record
 			var owners []string
-			for _, statement := range compilation.Statements {
-				if filepath.Base(statement.source.Span.Path) != "main.l" {
+			count := 2
+			if tc.global != "" {
+				count++
+			}
+			for _, d := range paragraphBindingDeclarations(t, compilation, "y", count) {
+				rec := d.record
+				if rec.Value == nil {
+					t.Fatal("declaration lost its canonical record")
+				}
+				if rec.Value.Runtime == nil { // The optional enclosing static y.
 					continue
 				}
-				for _, tok := range statement.tokens {
-					if tok.declarationRoot() != "y" {
-						continue
-					}
-					rec := compilation.Semantics.Subjects[tok]
-					if rec == nil || rec.Value == nil {
-						t.Fatal("declaration lost its canonical record")
-					}
-					if rec.Value.Runtime == nil { // The optional enclosing static y.
-						continue
-					}
-					if rec.Value.Runtime.Source != statement || rec.Value.Runtime.Member != memberOutput || rec.Value.Primitive == nil || rec.Value.Primitive.Type != valueText || rec.Value.Primitive.Text != "" {
-						t.Fatal("local declaration lost deferred Text, member identity, or original attribution")
-					}
-					locals[statement.source.Span.Paragraph] = rec
-					declarations = append(declarations, rec)
-					owners = append(owners, rec.Value.Runtime.OwnerID)
+				if rec.Value.Runtime.Source != d.statement || rec.Value.Runtime.Member != memberOutput || rec.Value.Primitive == nil || rec.Value.Primitive.Type != valueText || rec.Value.Primitive.Text != "" {
+					t.Fatal("local declaration lost deferred Text, member identity, or original attribution")
 				}
+				locals[d.statement.source.Span.Paragraph] = rec
+				declarations = append(declarations, rec)
+				owners = append(owners, rec.Value.Runtime.OwnerID)
 			}
 			if len(declarations) != 2 || declarations[0] == declarations[1] || !reflect.DeepEqual(owners, []string{"first", "second"}) {
 				t.Fatalf("paragraphs must own distinct y storage and Output owners; records=%v owners=%v", declarations, owners)
@@ -122,22 +117,12 @@ func TestParagraphsOrdinaryScopesRetainDistinctDeclarations(t *testing.T) {
 	source.main = "    \"value\" is `first`.\nShow value.\n" +
 		"\n    \"value\" is `second`.\nShow value.\n"
 	compilation := executableTestResult(t, source).Compilation
-	var declarations []*record
-	for _, statement := range compilation.Statements {
-		if filepath.Base(statement.source.Span.Path) != "main.l" {
-			continue
-		}
-		for _, tok := range statement.tokens {
-			if tok.declarationRoot() == "value" {
-				declarations = append(declarations, compilation.Semantics.Subjects[tok])
-			}
-		}
-	}
-	if len(declarations) != 2 || declarations[0] == nil || declarations[1] == nil || declarations[0] == declarations[1] {
+	declarations := paragraphBindingDeclarations(t, compilation, "value", 2)
+	if declarations[0].record == declarations[1].record {
 		t.Fatalf("ordinary paragraph declarations lost independent identity: %v", declarations)
 	}
 	for index, text := range []string{"`first`", "`second`"} {
-		if value := declarations[index].Value; value == nil || value.Primitive == nil || value.Primitive.Text != text {
+		if value := declarations[index].record.Value; value == nil || value.Primitive == nil || value.Primitive.Text != text {
 			t.Errorf("ordinary paragraph %d lost its own value %q", index, text)
 		}
 	}
@@ -161,27 +146,13 @@ func TestParagraphsCoordinatedDispatch(t *testing.T) {
 			// Public Apps escape their defining paragraphs; coordination retains
 			// the source-defined action and canonical targets, including aliases.
 			source.main = paragraphGlobals + "\n    Create \"First\" as a New Public Basic App.\nThe App Prints x1.\n\n    Create \"Second\" as a New Public Basic App.\nThe App Prints x2.\n\n" + tc.dispatch
-			compilation := executableTestResult(t, source).Compilation
-			var operations []string
-			var collect func([]*instruction)
-			collect = func(instructions []*instruction) {
-				for _, current := range instructions {
-					if current.Kind == instructionRun || current.Kind == instructionBuild {
-						if !current.Synchronous || current.Target == nil || current.Target.Record == nil {
-							t.Fatal("expanded action lost its synchronous canonical target")
-						}
-						operations = append(operations, current.Kind.String()+" "+current.Target.Record.ID)
-					}
-					collect(current.Actions)
+			result := executableTestResult(t, source)
+			operations := requireLifecycleInstructions(t, result, []string{"build", "run", "await", "build", "run", "await"})
+			for i, op := range operations {
+				want := tc.want[i/3]
+				if !op.Synchronous || op.Target.Record.ID != want || op.Target.Record != result.Compilation.Memory[want] {
+					t.Fatalf("%s lost its synchronous target %s", op.Kind, want)
 				}
-			}
-			collect(compilation.Semantics.Instructions)
-			var want []string
-			for _, app := range tc.want {
-				want = append(want, "build "+app, "run "+app)
-			}
-			if !reflect.DeepEqual(operations, want) {
-				t.Fatalf("source-defined Execute expansion = %v; want %v", operations, want)
 			}
 		})
 	}

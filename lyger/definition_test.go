@@ -13,18 +13,14 @@ import (
 func parseTestDefinition(t *testing.T, source string) *DefinitionTemplate {
 	t.Helper()
 	template, err := ParseDefinitionTemplate([]byte(source), SourceSpan{Path: "library.l", Start: SourcePosition{Line: 4, Column: 2}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	return template
 }
 
 func bindTestDefinition(t *testing.T, template *DefinitionTemplate, bindings map[string]DefinitionArgument) DefinitionInstance {
 	t.Helper()
 	instance, err := template.Instantiate(bindings)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	return instance
 }
 
@@ -159,9 +155,7 @@ func TestDefinitionBackendComposition(t *testing.T) {
 	document := `<PROGRAM><STRUCTURE><BOOK "Example"><OUTLINE><JSON>{"AppMeta":{"AppGenDir":"/src"}}</JSON><JSON>{"Services":[{"Name":"main","Location":"/src/","GenericObjects":["main"]}]}</JSON><JSON>{"Objects":[{"Name":"main","Type":"root"}]}</JSON></OUTLINE><SETTINGS></SETTINGS><CONTENT><CHAPTER "main"><SENTENCE "main">` + contents.String() + `</SENTENCE></CHAPTER></CONTENT></BOOK></STRUCTURE></PROGRAM>`
 	bundle, err := Logiceme.NewLogicemeService(canonicalTestOptions().Resources).Evaluate([]byte(document))
 	recordBundle(t, bundle)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	file := observeBundleMain(t, bundle)
 	main := file.function(t, "main")
 	identity := file.function(t, "identity")

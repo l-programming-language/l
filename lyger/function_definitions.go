@@ -9,14 +9,21 @@ import (
 	"github.com/l-programming-language/l/lerrors"
 )
 
+func (fn *sourceFunction) returnsNativeText() bool {
+	return fn != nil && fn.Native && len(fn.Constructor.Outputs) == 1 && fn.Constructor.Outputs[0] == "&str"
+}
+
 // Native inputs and local results carry source-owned reference labels.
-func nativeReferenceRecord(statement *lStatement, tok *token, name string) (*record, error) {
+func nativeReferenceRecord(statement *lStatement, tok *token, name string, text bool) (*record, error) {
 	word := newLexeme("noun")
 	if err := word.reLabel(string(tok.rawBytes)); err != nil {
 		return nil, err
 	}
 	argument := definitionReferenceArgument(name)
 	argument.source = statement.source.Span
+	if text {
+		argument.Kind = definitionArgText.String()
+	}
 	return &record{ID: word.Root, Type: "lexeme.noun.generic", Value: &entry{Type: storageLexeme, Lexeme: word}, definitionArgument: &argument}, nil
 }
 
@@ -28,11 +35,10 @@ func (c *Compilation) prepareDefinitionBindingSite(statement *lStatement, site r
 	}
 	fn := target.scope.function
 	native := target.scope.kind == lexicalProcess || fn != nil && fn.Native && fn.Header != statement
-	input := object
-	var err error
-	if native {
-		input, err = object.textOperand()
+	if !native && runtimeReadPhrase(object) != nil {
+		return false, nil
 	}
+	input, err := object.textOperand()
 	if err != nil || input.noun.binding == nil {
 		return false, err
 	}
@@ -41,14 +47,8 @@ func (c *Compilation) prepareDefinitionBindingSite(statement *lStatement, site r
 		return false, nil
 	}
 	typ := selected.runtimeType
-	if input != object {
-		if !(typ != nil && typ.Kind == valueText || selected.definitionArgument != nil && selected.definitionArgument.Kind == "Text") {
-			return false, nil
-		}
-		object = input
-	}
-	if object.callsFunction() {
-		if err := object.requireActor(); err != nil {
+	if input.callsFunction() {
+		if err := input.requireActor(); err != nil {
 			return true, err
 		}
 		if typ == nil || len(typ.Outputs) != 1 {
@@ -59,16 +59,21 @@ func (c *Compilation) prepareDefinitionBindingSite(statement *lStatement, site r
 		return false, nil
 	}
 	var rec *record
-	if typ == nil {
-		rec, err = nativeReferenceRecord(statement, target, "")
-	} else {
+	if typ != nil {
 		rec, err = runtimeRecord(target, *typ, statement)
+	} else {
+		arg := selected.definitionArgument
+		text := input.noun.binding.Form == "objective" && selected.function.returnsNativeText() || arg != nil && arg.Kind == "Text"
+		rec, err = nativeReferenceRecord(statement, target, "", text)
 	}
 	if err != nil {
 		return true, err
 	}
+	if input != object && localArgument(rec, "").Kind != "Text" {
+		return true, lerrors.TypeMismatch.Errorf("Text construction requires Text")
+	}
 	if native {
-		node, err := c.constructObject(object, make(map[*descriptorRule]bool))
+		node, err := c.constructObject(input, make(map[*descriptorRule]bool))
 		if err != nil {
 			return true, err
 		}
@@ -90,6 +95,7 @@ type callableReference struct {
 	binding         *record
 	signature       *runtimeTypeRef
 	inputs, outputs int
+	nativeText      bool
 	entry           *object // structural Main, already checked for zero inputs and outputs
 }
 
@@ -135,11 +141,11 @@ func checkArguments(operation string, types []runtimeTypeRef, args []DefinitionA
 }
 
 func (c *Compilation) applyCallable(target DefinitionArgument, args []DefinitionArgument) (DefinitionInstance, error) {
-	template, err := c.callableTemplate(target.callable.owner, make(map[*record]bool))
+	template, _, _, err := c.callableTemplate(&constructionNode{Definition: target.callable.owner}, make(map[*record]bool))
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
-	if template == nil || template.call == nil {
+	if template == nil {
 		return DefinitionInstance{}, lerrors.TypeMismatch.Errorf("target has no declared call role")
 	}
 	call := template.call
@@ -178,7 +184,7 @@ func (c *Compilation) callable(binding *record, active, dynamic map[*record]bool
 				name = "self::" + name
 			}
 			arg := definitionReferenceArgument(name)
-			arg.callable = &callableReference{owner: fn.Definition, binding: binding, signature: fn.Constructor.signature, inputs: len(fn.Constructor.Inputs), outputs: len(fn.Constructor.Outputs)}
+			arg.callable = &callableReference{owner: fn.Definition, binding: binding, signature: fn.Constructor.signature, inputs: len(fn.Constructor.Inputs), outputs: len(fn.Constructor.Outputs), nativeText: fn.returnsNativeText()}
 			if !active[fn.Record] {
 				decl, err := c.functionDefinition(fn, active, dynamic)
 				if err != nil {
@@ -384,6 +390,9 @@ func (c *Compilation) functionBody(function *sourceFunction, active, dynamic map
 
 func localArgument(record *record, name string) DefinitionArgument {
 	arg := definitionReferenceArgument(name)
+	if record.definitionArgument != nil {
+		arg.Kind = record.definitionArgument.Kind
+	}
 	arg.setReferenceType(record, record.runtimeType)
 	return arg
 }

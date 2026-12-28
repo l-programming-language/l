@@ -12,7 +12,7 @@ import (
 
 // lexeme is the base structure of any Keyword in L
 type lexeme struct {
-	callable    bool
+	exit        string       // A callable noun declares its exit member.
 	ID          string       `json:"id,omitempty"`
 	Root        string       `json:"root,omitempty"`
 	POS         string       `json:"pos,omitempty"`
@@ -157,7 +157,7 @@ func (l *lexeme) reLabel(labelString string) error {
 }
 
 func (l *lexeme) declareFamily(label string) error {
-	return l.applyLabel(label, l.POS == "noun" || l.POS == "verb")
+	return l.applyLabel(label, true)
 }
 
 func (l *lexeme) applyLabel(labelString string, requireFamily bool) error {
@@ -182,7 +182,7 @@ func (l *lexeme) applyLabel(labelString string, requireFamily bool) error {
 	}
 	candidate := *l
 	candidate.Root, candidate.Forms = strings.ToLower(label.Root), forms
-	if len(label.Slots) > 1 || requireFamily {
+	if len(label.Slots) > 1 || requireFamily && len(lexicalCases(l.POS)) > 0 {
 		if err := candidate.validateFamily(); err != nil {
 			return err
 		}
@@ -300,7 +300,7 @@ func (l *lexeme) define(definition []byte) error {
 	if err != nil {
 		return err
 	}
-	l.callable = template.call != nil
+	l.exit = template.exit
 	for _, slot := range template.Slots {
 		input := slot.Name
 		if slot.Type != "" {

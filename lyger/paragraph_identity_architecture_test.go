@@ -23,9 +23,7 @@ func TestParagraphIdentityArtifactCollisionReservation(t *testing.T) {
 			}
 		}
 		units, err := (&CompilationResult{Compilation: compilation}).ApplicationUnits()
-		if err != nil {
-			t.Fatal(err)
-		}
+		requireFrontendSuccess(t, err)
 		if len(units) != 3 || units[0].ID != "Worker_1" {
 			t.Fatalf("units lost unique source name: %+v", units)
 		}
@@ -60,9 +58,7 @@ func TestParagraphIdentityApplicationOrderIgnoresResolutionOrder(t *testing.T) {
 	source.main = paragraphGlobals + "Create \"Earlier\" as a New Future App.\nThe App Prints x1.\nCreate \"Later\" as a New Basic App.\nThe App Prints x2.\n\"Future\" describes a Generic App with a New Main Service using any Process.\n"
 	compilation := executableTestResult(t, source).Compilation
 	units, err := (&CompilationResult{Compilation: compilation}).ApplicationUnits()
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	var ids []string
 	for _, unit := range units {
 		ids = append(ids, unit.ID)
@@ -98,9 +94,7 @@ func TestParagraphIdentityRootAppKeepsBuildName(t *testing.T) {
 	source.main = paragraphGlobals + "Create \"Worker\" as a New Basic App.\nThe App Prints x1.\n\n    Create \"Worker\" as a New Basic App.\nThe App Prints x2.\n"
 	compilation := executableTestResult(t, source).Compilation
 	units, err := (&CompilationResult{Compilation: compilation}).ApplicationUnits()
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	var ids []string
 	for _, unit := range units {
 		ids = append(ids, unit.ID)

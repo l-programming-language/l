@@ -252,18 +252,11 @@ func (sb *subjectGram) finishDeclaration(rec *record) error {
 	label := string(sb.noun.rawBytes)
 	switch rec.Value.Type {
 	case storageLexeme:
-		if rec.Value.Lexeme.callable && rec.Value.Lexeme.POS != "noun" {
+		if rec.Value.Lexeme.exit != "" && rec.Value.Lexeme.POS != "noun" {
 			return lerrors.Syntax.Errorf("callable roles require a nominal type")
 		}
-		var err error
-		if rec.Value.Runtime != nil {
-			// Native member projections are data bindings, not declarations of
-			// the configured member's lexical family.
-			err = rec.Value.Lexeme.reLabel(label)
-		} else {
-			err = rec.Value.Lexeme.declareFamily(label)
-		}
-		if err != nil {
+		// Native projections are data bindings.
+		if err := rec.Value.Lexeme.applyLabel(label, rec.Value.Runtime == nil); err != nil {
 			return err
 		}
 	case storagePrimitive, storageApplicative, storageIterative:

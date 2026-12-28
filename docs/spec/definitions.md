@@ -46,9 +46,9 @@ Main constructs a Function inside an Object inside a Service. Basic supplies tha
 
 <!-- example:definitions-callable-core -->
 
-Process composes ordered Syllables through W. A callable type declares three roles in one framed JSON object. In core Function, `declaration` supplies FW with the name, signature and Process, `call` supplies KY for verb and actor calls, and `exit` names the constructor's Return member. Each key must occur exactly once. These roles belong to L source and leave AML unchanged.
+Process composes ordered Syllables through W. A callable type declares three roles in one framed JSON object. In core Function, `declaration` supplies FW with the name, signature and Process, `call` supplies KY for verb and actor calls, and `exit` names the constructor's Return member. Each key must occur exactly once. The selected declaration, including any descriptor, must preserve the name, inputs and outputs and supply exactly one Process body. Main follows the same rules.
 
-Calls evaluate arguments once in order. A zero-input actor takes no operands from its enclosing action. Return checks [results](applicational-types.md#functions-properties-and-operations) against its enclosing declaration. An external action uses the caller's Return. A nested action retains its lexical Return contract.
+Calls evaluate arguments once in order. A zero-input actor takes no operands from its enclosing action. Return checks [results](applicational-types.md#functions-properties-and-operations) against its enclosing declaration. An external action uses the caller's selected exit. A nested action retains its lexical exit. Grouping an expression or assigning it to a wildcard does not consume a required result.
 
 A structured Process can declare typed Inputs for a selected pattern or iteration body. The [Process contract](../reference/word-glossary.md#word-builtin-process) specifies scope, cardinality and native type/borrow checking. The [native guide](../guide/native-definitions.md#keep-branch-data-inside-its-process) explains their ownership. A Process has no callable outputs or capture runtime.
 

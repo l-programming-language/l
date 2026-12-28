@@ -204,11 +204,23 @@ func (c *Compilation) descriptorBaseSlot(rule *descriptorRule, wrapper *Definiti
 			matches = strings.EqualFold(slot.Name, rule.Target.String())
 		} else if rule.Object != nil && rule.Object.noun != nil {
 			query := &token{rawBytes: []byte(slot.Name), scope: rule.Object.noun.scope}
-			record, err := (semanticResolver{scopes: c.Scope, semantics: c.Semantics}).reference(query)
+			binding, _, err := c.resolver().lookup(query)
+			if err != nil {
+				return "", err
+			}
+			if binding == nil {
+				continue
+			}
+			record, err := canonicalRecord(binding.Record, c.Semantics.Aliases)
 			if err != nil {
 				return "", err
 			}
 			matches = record == rule.Target.definition
+			if matches {
+				if err := c.checkAssigned(binding.Record, nil); err != nil {
+					return "", err
+				}
+			}
 		}
 		if matches {
 			if base != "" {
@@ -268,51 +280,63 @@ func (c *Compilation) instantiateDescriptorWrapper(rule *descriptorRule, wrapper
 
 // Callable structure follows authored constructors. This borrows the selected
 // leaf's signature; executable expansion still traverses the original words.
-func (c *Compilation) callableTemplate(rec *record, active map[*record]bool) (*DefinitionTemplate, error) {
-	rec, err := canonicalRecord(rec, c.Semantics.Aliases)
-	if err != nil || rec == nil {
-		return nil, err
-	}
+func (c *Compilation) callableTemplate(node *constructionNode, active map[*record]bool) (*DefinitionTemplate, []*DefinitionTemplate, int, error) {
+	rec := node.Definition
 	if active[rec] {
-		return nil, lerrors.Cycle.Errorf("recursive constructor %s", rec.ID)
+		return nil, nil, 0, lerrors.Cycle.Errorf("recursive constructor %s", rec.ID)
 	}
 	active[rec] = true
-	defer delete(active, rec)
 	shape, err := c.recordDefinition(rec)
-	if err != nil || shape.template != nil || shape.object == nil {
-		return shape.template, err
+	template := shape.template
+	if shape.object != nil {
+		base, err := c.constructObject(shape.object, make(map[*descriptorRule]bool))
+		if err != nil {
+			return nil, nil, 0, err
+		}
+		template, _, _, err = c.callableTemplate(base, active)
+		if err != nil || template == nil {
+			return nil, nil, 0, err
+		}
+		supplied := len(base.Arguments)
+		template.Slots = slices.DeleteFunc(template.Slots, func(slot DefinitionSlot) bool {
+			if slot.Type != "Type" || supplied == 0 {
+				return false
+			}
+			supplied--
+			return true
+		})
 	}
-	node, err := c.constructObject(shape.object, make(map[*descriptorRule]bool))
-	if err != nil {
-		return nil, err
-	}
-	template, err := c.callableTemplate(node.Definition, active)
-	if err != nil || template == nil || !template.IsFunction() {
-		return nil, err
+	if err != nil || template == nil || template.call == nil {
+		return nil, nil, 0, err
 	}
 	wrappers, selected, err := c.constructionTemplates(node)
-	if err != nil {
-		return nil, err
+	if selected < 0 {
+		selected = len(wrappers)
+	} else if replacement := wrappers[selected]; replacement != nil {
+		replacement.call, replacement.exit = template.call, template.exit
+		template = replacement
+	} else {
+		return nil, nil, 0, err
 	}
-	bound := *template
-	if selected >= 0 {
-		if wrappers[selected] == nil {
-			return nil, nil
+	// A declaration wrapper may forward the selected item, never enclose
+	// it in another item or publish a second copy.
+	for _, wrapper := range wrappers[:selected] {
+		if !wrapper.forwardsDeclaration() {
+			return nil, nil, 0, lerrors.TypeMismatch.Errorf("callable wrapper must preserve the declaration")
 		}
-		bound = *wrappers[selected]
-		bound.call, bound.exit = template.call, template.exit
-		template = wrappers[selected]
 	}
-	bound.Slots = nil
-	supplied := 0
-	for _, slot := range template.Slots {
-		if slot.Type == "Type" && supplied < len(node.Arguments) {
-			supplied++
-			continue
-		}
-		bound.Slots = append(bound.Slots, slot)
+	return template, wrappers, selected, err
+}
+
+func (t *DefinitionTemplate) forwardsDeclaration() bool {
+	if t == nil || len(t.words) != 1 {
+		return t != nil && t.identitySlot() != nil
 	}
-	return &bound, nil
+	word := t.words[0]
+	if len(word) == 2 && len(word[0]) == 1 && word[0][0].text == "A" {
+		word = word[1:]
+	}
+	return len(word) == 1 && len(word[0]) == 3 && word[0][0].text == "" && word[0][2].text == ""
 }
 
 // Value-taking metadata receives a named result, never a nested executable
@@ -341,6 +365,13 @@ func (c *Compilation) atomArgument(argument DefinitionArgument) (DefinitionArgum
 	bound.result.source = argument.source
 	argument.Definition = &bound
 	return argument, nil
+}
+
+// GI pairs patterns and operations in their respective category order.
+// A supplied arm contributes to both lists at the point of substitution.
+type definitionArms struct {
+	patterns   []string
+	operations [][]string
 }
 
 func (c *Compilation) instantiateTemplate(template *DefinitionTemplate, arguments map[string]DefinitionArgument) (DefinitionInstance, error) {
@@ -390,33 +421,30 @@ func (c *Compilation) instantiateTemplate(template *DefinitionTemplate, argument
 			return DefinitionInstance{}, err
 		}
 	}
-	var bodies []string
+	returns := template.selection || template.paired
 	for _, group := range template.branches {
-		start := len(bodies)
-		var patterns []string
-		for _, part := range group {
-			expression := part
-			if child := bindings[part].Definition; child != nil {
-				expression = ungroupPattern(child.Expression)
-			}
-			// GI pairs Calculations and Operations in their respective orders.
-			head, metadata, _ := strings.Cut(expression, "{|")
-			if strings.TrimSpace(head) == "E" && strings.HasSuffix(metadata, "|}") && strings.Count(metadata, "|}") == 1 {
-				_, value, _ := strings.Cut(metadata, ":")
-				patterns = append(patterns, scopedPattern(strings.TrimSuffix(value, "|}")))
+		var arms definitionArms
+		for _, child := range group {
+			body := bindings[child.slot].Definition
+			if pattern, calls := child.resolve(bindings); pattern != "" {
+				arms.patterns = append(arms.patterns, scopedPattern(pattern))
+				continue
+			} else if body != nil && body.arms != nil {
+				arms.patterns = append(arms.patterns, body.arms.patterns...)
+				arms.operations = append(arms.operations, body.arms.operations...)
 			} else {
-				bodies = append(bodies, part)
+				arms.operations = append(arms.operations, calls)
 			}
+			returns = returns && body != nil && body.returns
 		}
-
-		for i, name := range patterns {
-			calls := instance.fixedCalls
-			if len(bodies)-start == len(patterns) && len(template.fixedCalls) == 0 {
-				if body := bindings[bodies[start+i]].Definition; body != nil {
-					calls = body.fixedCalls
-				}
-			}
-			if err := checkPattern(name, calls); err != nil {
+		if template.paired {
+			instance.arms = &arms
+		}
+		if len(arms.operations) != len(arms.patterns) {
+			return DefinitionInstance{}, template.failure(lerrors.TypeMismatch.Errorf("keyed selection requires one operation for each pattern"))
+		}
+		for i, name := range arms.patterns {
+			if err := checkPattern(name, arms.operations[i]); err != nil {
 				return DefinitionInstance{}, err
 			}
 		}
@@ -429,6 +457,6 @@ func (c *Compilation) instantiateTemplate(template *DefinitionTemplate, argument
 	for _, name := range template.fixedLabels {
 		c.definitionUsed[strings.TrimPrefix(name, "r#")] = true
 	}
-	instance.returns = template.returns(bindings, instance.sequence, bodies)
+	instance.returns = instance.returns || returns
 	return instance, nil
 }

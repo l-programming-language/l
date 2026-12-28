@@ -11,9 +11,7 @@ import (
 func scopeTestStatements(t *testing.T, path, source string, gram *grammar) []*lStatement {
 	t.Helper()
 	prepared, err := PrepareSource(path, []byte(source))
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	return scopePreparedStatements(t, prepared.Statements, gram)
 }
 
@@ -26,13 +24,7 @@ func scopePreparedStatements(t *testing.T, prepared []SourceStatement, gram *gra
 		if len(raw) != 1 {
 			t.Fatalf("prepared statement split into %d", len(raw))
 		}
-		statement, err := newLStatement(raw[0], gram)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err = statement.tokenize(); err != nil {
-			t.Fatal(err)
-		}
+		statement := grammarTestStatement(t, string(raw[0]), gram)
 		statement.source = &prepared[index]
 		statements = append(statements, statement)
 	}
@@ -42,10 +34,15 @@ func scopePreparedStatements(t *testing.T, prepared []SourceStatement, gram *gra
 func scopeTestGrammar(t testing.TB) *grammar {
 	t.Helper()
 	gram, err := loadGrammar(canonicalTestOptions())
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	return gram
+}
+
+func testScopePlan(t *testing.T, statements []*lStatement) *scopePlan {
+	t.Helper()
+	plan, err := planSourceScopes(statements, nil, nil)
+	requireFrontendSuccess(t, err)
+	return plan
 }
 
 func TestScopePlansIncomingRHSBeforePublishingDeclaration(t *testing.T) {
@@ -58,10 +55,7 @@ func TestScopePlansIncomingRHSBeforePublishingDeclaration(t *testing.T) {
 			beforeTypes = append(beforeTypes, token.tType)
 		}
 	}
-	plan, err := planSourceScopes(statements, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := testScopePlan(t, statements)
 	if plan.Ordered[2].IncomingSubjectID != "worker" || plan.Ordered[2].DeclaredSubjectID != "result" || plan.Ordered[3].IncomingSubjectID != "result" {
 		t.Fatalf("conditional declaration context = %+v", plan.Ordered)
 	}
@@ -100,10 +94,7 @@ func TestScopePlansIncomingRHSBeforePublishingDeclaration(t *testing.T) {
 
 func TestScopeKeepsDescriptorRefinementsOnOriginalSubject(t *testing.T) {
 	statements := scopeTestStatements(t, "descriptors.l", "\"Primary\" is a New Adjective describing any Service, Object, or Function.\nIt describes a Generic `entry` Function of any Process with No Inputs and No Outputs.\nIt describes a Generic `entry` Object with a New Objective Primary Function using any Process.\n\"Simple\" describes a Generic App with a New Primary Service using any Process.\nIt describes a Generic App.\n", scopeTestGrammar(t))
-	plan, err := planSourceScopes(statements, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := testScopePlan(t, statements)
 	for _, index := range []int{1, 2, 4} {
 		want := "primary"
 		if index == 4 {
@@ -120,10 +111,7 @@ func TestScopeKeepsDescriptorRefinementsOnOriginalSubject(t *testing.T) {
 
 func TestScopeSeparatesGenericActionArgumentsFromParagraphSubjects(t *testing.T) {
 	statements := scopeTestStatements(t, "actions.l", "\"prior\" is `data`.\nCreate \"Dispatch|-es|-ed|-ing|-er\" for Building any Object and then Running it.\nShow it.\n", scopeTestGrammar(t))
-	plan, err := planSourceScopes(statements, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := testScopePlan(t, statements)
 	action := statements[1]
 	local := plan.Pronouns[action.tokens[len(action.tokens)-1]]
 	if local.Kind != scopeActionArgument || local.SubjectID != "dispatch::argument:5" || local.TargetToken != action.tokens[5] || local.TargetTokenIndex != 5 || local.Declaration != action {
@@ -142,25 +130,19 @@ func TestScopeUsesFileAndParagraphIdentityAcrossImports(t *testing.T) {
 	gram := scopeTestGrammar(t)
 	main := scopeTestStatements(t, "main.l", "\"Outer\" is `outer`.\nShow it.\n", gram)
 	library := scopeTestStatements(t, "library.l", "\"Inner\" is `inner`.\nShow it.\n", gram)
-	plan, err := planSourceScopes([]*lStatement{main[0], library[0], library[1], main[1]}, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := testScopePlan(t, []*lStatement{main[0], library[0], library[1], main[1]})
 	if plan.Pronouns[main[1].tokens[1]].SubjectID != "outer" || plan.Pronouns[library[1].tokens[1]].SubjectID != "inner" {
 		t.Fatal("imported statements changed the caller's paragraph subject")
 	}
 	unbound := scopeTestStatements(t, "main.l", "\"Outer\" is `outer`.\n\nShow it.\n", gram)
-	if _, err = planSourceScopes(unbound, nil, nil); err == nil || !strings.Contains(err.Error(), "main.l:3:1:") || !strings.Contains(err.Error(), "source paragraph 2") {
+	if _, err := planSourceScopes(unbound, nil, nil); err == nil || !strings.Contains(err.Error(), "main.l:3:1:") || !strings.Contains(err.Error(), "source paragraph 2") {
 		t.Fatalf("cross-paragraph pronoun should be unbound: %v", err)
 	}
 }
 
 func TestScopeQualifiesDeclaredMemberRoot(t *testing.T) {
 	statements := scopeTestStatements(t, "library.l", "Create \"Library\" as a Dictionary.\nCreate Library's \"Render|-s|-ed|-ing|-er\" for Showing any Text.\nShow it.\n", scopeTestGrammar(t))
-	plan, err := planSourceScopes(statements, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := testScopePlan(t, statements)
 	if plan.Ordered[1].DeclaredSubjectID != "library.render" || plan.Pronouns[statements[2].tokens[1]].SubjectID != "library.render" {
 		t.Fatalf("member declaration identity = %+v", plan.Ordered[1])
 	}
@@ -168,23 +150,16 @@ func TestScopeQualifiesDeclaredMemberRoot(t *testing.T) {
 
 func TestScopePlansActualExpandedFixture(t *testing.T) {
 	raw, err := os.ReadFile("test/main.l")
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	prepared, err := PrepareSource("test/main.l", raw)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	gram := scopeTestGrammar(t)
 	built := newPreparedBuilder(prepared, gram)
 	if err = built.process(); err != nil {
 		t.Fatal(err)
 	}
 	statements := scopePreparedStatements(t, built.SourceStatements, gram)
-	plan, err := planSourceScopes(statements, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := testScopePlan(t, statements)
 	counts := make(map[string]int)
 	for _, binding := range plan.Pronouns {
 		counts[binding.SubjectID]++

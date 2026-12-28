@@ -21,8 +21,12 @@ func (instance *DefinitionInstance) operand() DefinitionArgument {
 	arg := DefinitionArgument{Kind: definitionArgDefinition.String(), Definition: instance}
 	if instance.result != nil {
 		arg.Kind, arg.callable = instance.result.Kind, instance.result.callable
-	} else if call := instance.call; call != nil && call.signature != nil && call.outputs == 1 {
-		arg.setReferenceType(nil, &call.signature.Outputs[0])
+	} else if call := instance.call; call != nil && call.outputs == 1 {
+		if call.signature != nil {
+			arg.setReferenceType(nil, &call.signature.Outputs[0])
+		} else if call.nativeText {
+			arg.Kind = definitionArgText.String()
+		}
 	}
 	return arg
 }

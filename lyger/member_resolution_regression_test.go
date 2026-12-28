@@ -16,9 +16,7 @@ func memberResolutionFixture(t *testing.T) memberResolutionSource {
 	t.Helper()
 	read := func(name string) string {
 		content, err := os.ReadFile(filepath.Join("test", name))
-		if err != nil {
-			t.Fatal(err)
-		}
+		requireFrontendSuccess(t, err)
 		return string(content)
 	}
 	return memberResolutionSource{main: read("member-resolution.l"), library: read("local-words.l")}
@@ -32,9 +30,7 @@ func compileMemberResolutionSource(t *testing.T, source memberResolutionSource) 
 		files["local-words.l"] = source.library
 	}
 	for name, content := range files {
-		if err := os.WriteFile(filepath.Join(directory, name), []byte(content), 0600); err != nil {
-			t.Fatal(err)
-		}
+		requireFrontendSuccess(t, os.WriteFile(filepath.Join(directory, name), []byte(content), 0600))
 	}
 	config := canonicalTestOptions()
 	compilation := NewLygerService(config).NewCompilation([]byte(source.main), filepath.Join(directory, "main.l"))
@@ -202,9 +198,7 @@ func TestMemberDeclarationsUseScopedCanonicalOwners(t *testing.T) {
 			}
 			library := compilation.Memory["CoreLib"].Value.Iterative.Dictionary
 			value, err := member.Value.value()
-			if err != nil {
-				t.Fatal(err)
-			}
+			requireFrontendSuccess(t, err)
 			if library.ID != "CoreLib" || library.Values["Print"] != member.Value.Lexeme || library.Types["Print"] != value.Type.String() {
 				t.Fatal("member declaration did not populate its original dictionary")
 			}
@@ -242,9 +236,7 @@ func TestConditionalMembersRetainDistinctApplicationOwners(t *testing.T) {
 			source.main = strings.Replace(source.main, "Execute it.", "Create \"SecondApp\" as a New Basic App.\nThe App Prints x.\nExecute it.", 1)
 			source.main = strings.Replace(source.main, "If it has an Error, exit with the Error, else define \"y\" as it's Output.", tc.condition, 1)
 			compilation := compileMemberResolutionSource(t, source)
-			if compilation.Error != nil {
-				t.Fatal(compilation.Error)
-			}
+			requireFrontendSuccess(t, compilation.Error)
 			if compilation.Program == nil || len(compilation.Program.Books) != 2 || len(compilation.ProcStatements) != 0 {
 				t.Fatal("distinct owner check did not construct both declared applications")
 			}

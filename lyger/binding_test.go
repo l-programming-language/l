@@ -16,13 +16,9 @@ func TestBindingPreservesStorageAndInstanceIdentity(t *testing.T) {
 			t.Fatal("reference was not bound")
 		}
 		got, err := token.mem.value()
-		if err != nil {
-			t.Fatal(err)
-		}
+		requireFrontendSuccess(t, err)
 		want, err := original.value()
-		if err != nil {
-			t.Fatal(err)
-		}
+		requireFrontendSuccess(t, err)
 		if token.mem.Type != original.Type || got.Type != want.Type {
 			t.Fatalf("storage/leaf type changed: %#v", token.mem)
 		}
@@ -41,9 +37,7 @@ func TestBindingPreservesMorphologyAndDefinition(t *testing.T) {
 	} {
 		t.Run(tc.use, func(t *testing.T) {
 			definition := newLexeme(tc.pos)
-			if err := definition.reLabel(tc.label); err != nil {
-				t.Fatal(err)
-			}
+			requireFrontendSuccess(t, definition.reLabel(tc.label))
 			definition.Inputs = []string{"original"}
 			definition.Actions = []*lexeme{{Root: "inner", Inputs: []string{"parameter"}}}
 			rec := &record{ID: definition.Root, Value: &entry{Type: storageLexeme, Lexeme: definition}}
@@ -65,9 +59,7 @@ func TestBindingPreservesMorphologyAndDefinition(t *testing.T) {
 
 func TestBindingQualifiedMembersAndAmbiguity(t *testing.T) {
 	l := newLexeme("verb")
-	if err := l.reLabel(`"Write|-s|--ten|--ing|-r"`); err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, l.reLabel(`"Write|-s|--ten|--ing|-r"`))
 	member := &record{ID: "Library.Write", Value: &entry{Type: storageLexeme, Lexeme: l}}
 	if b, err := resolveTokenBinding([]byte("Writes"), map[string]*record{"member": member}); b != nil || err != nil {
 		t.Fatal("qualified member leaked into global scope")

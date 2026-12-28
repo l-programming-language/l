@@ -200,15 +200,11 @@ func TestCoordinatedRegistrationDefinitionLiteralOwnership(t *testing.T) {
 func TestCoordinatedRegistrationInvalidDescriptorIsAtomic(t *testing.T) {
 	const source = `"Shape" is a New Adjective describing any App or Service`
 	statement, err := paragraphGrammarStatement(t, source, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	statement.source = &SourceStatement{Raw: []byte(source), Span: SourceSpan{Path: "descriptor-batch.l", Paragraph: 1, Start: SourcePosition{Line: 1, Column: 1}}}
 	compilation := &Compilation{Memory: make(map[string]*record), Semantics: newSemanticProgram()}
 	compilation.Scope, err = planSourceScopes([]*lStatement{statement}, compilation.Memory, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	var target, declaration *token
 	for _, tok := range statement.tokens {
 		if string(tok.rawBytes) == "Service" {
@@ -234,9 +230,7 @@ func TestCoordinatedRegistrationInvalidDescriptorIsAtomic(t *testing.T) {
 	}
 	// Retrying the same source tokens must produce one complete publication.
 	target.rawBytes = original
-	if err := compilation.registerStatement(statement); err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, compilation.registerStatement(statement))
 	record := compilation.Memory["Shape"]
 	descriptor := compilation.Semantics.Descriptors[record]
 	if record == nil || descriptor == nil || len(descriptor.Targets) != 2 || len(statement.records) != 1 || compilation.Semantics.Declarations[record] != statement || compilation.Semantics.Subjects[declaration] != record {
@@ -276,24 +270,16 @@ func TestCoordinatedRegistrationAliasOutputAndShowInstructions(t *testing.T) {
 func coordinatedRegistrationPrepared(t *testing.T, compilation *Compilation, source string) (*lStatement, statementRegistration) {
 	t.Helper()
 	statement, err := paragraphGrammarStatement(t, source, compilation.Memory)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	previous := compilation.Statements[len(compilation.Statements)-1].source
 	statement.source = &SourceStatement{Raw: []byte(source), Span: SourceSpan{Path: previous.Span.Path, Paragraph: previous.Span.Paragraph, Start: SourcePosition{Line: 7, Column: 1}}, occurrence: previous.occurrence}
 	statements := append(append([]*lStatement(nil), compilation.Statements...), statement)
 	compilation.Scope, err = planSourceScopes(statements, compilation.Memory, compilation.SourceOccurrences)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	sites, err := statement.sGram.registrationSites()
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	var prepared statementRegistration
-	if err := compilation.prepareRegistration(statement, sites, &prepared); err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, compilation.prepareRegistration(statement, sites, &prepared))
 	return statement, prepared
 }
 
@@ -365,9 +351,7 @@ func TestCoordinatedRegistrationFailedRefinementPreservesPublishedDescriptor(t *
 		t.Fatal("failed batch mutated an existing descriptor or published a sibling")
 	}
 	prepared.declarations[0].Record.Value = validValue
-	if err := compilation.publishRegistration(statement, prepared); err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, compilation.publishRegistration(statement, prepared))
 	current := compilation.Semantics.Descriptors[record]
 	if current == original || current.Record != record || len(current.Rules) != len(rules)+1 || current.Rules[len(rules)].Source != statement || current.Rules[0] != rules[0] || !reflect.DeepEqual(original.Rules, rules) || !reflect.DeepEqual(original.Targets, targets) {
 		t.Fatal("successful retry lost canonical identity, rule order, source attribution, or snapshot isolation")

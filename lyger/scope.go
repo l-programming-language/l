@@ -48,14 +48,14 @@ type pronounBinding struct {
 }
 
 type scopeDeclaration struct {
-	SubjectID   string
-	Token       *token
-	TokenIndex  int
-	Scope       *lexicalScope
-	Owner       *token
-	Record      *record
-	provisional bool // grammar has not assigned a signature/body owner yet
-	callable    bool // possible Function result or alias, subject to registration
+	SubjectID  string
+	Token      *token
+	TokenIndex int
+	Scope      *lexicalScope
+	Owner      *token
+	receiver   *token // an active alias cannot reserve its own subject
+	Record     *record
+	callable   bool // possible Function result or alias, subject to registration
 }
 
 type scopedStatement struct {
@@ -97,14 +97,8 @@ type scopePlan struct {
 	declarations   map[*token]*scopeDeclaration
 	memberBindings map[*record]*recordBindingIndex
 	Ordered        []scopedStatement
+	byStatement    map[*lStatement]*scopedStatement
 	Pronouns       map[*token]pronounBinding
-}
-
-type scopedSubject struct {
-	id         string
-	statement  *lStatement
-	token      *token
-	tokenIndex int
 }
 
 func (t *token) lexeme() *lexeme {
@@ -157,9 +151,9 @@ func (t *token) declarationRoot() string {
 // scopeDeclarations recognizes labels in the existing declarative/definitive
 // syntax, including an associative alias and an inline conditional declaration.
 // Quoted names nested inside a directive body do not replace its outer subject.
-func scopeDeclarations(statement *lStatement, incoming scopedSubject) ([]scopeDeclaration, int) {
+func scopeDeclarations(statement *lStatement, incoming pronounBinding) ([]scopeDeclaration, int) {
 	var declarations []scopeDeclaration
-	var pending *token
+	var pending, receiver *token
 	directive := -1
 	invocation := false
 	for index, current := range statement.tokens {
@@ -183,6 +177,9 @@ func scopeDeclarations(statement *lStatement, incoming scopedSubject) ([]scopeDe
 		}
 		if current.hasRole("verb", "action.declarative") || current.hasRole("verb", "action.definitive") || current.hasRole("verb", "action.associative") {
 			pending, invocation = current, false
+			if receiver == nil && index > 0 && current.hasRole("verb", "action.associative") && strings.HasSuffix(current.tType, ".active") {
+				receiver = statement.tokens[index-1]
+			}
 			continue
 		}
 		if root := current.declarationRoot(); root != "" && (index == 0 || pending != nil || invocation || (index+1 < len(statement.tokens) && statement.tokens[index+1].getPOS(false) == "verbs" && strings.Contains(statement.tokens[index+1].tType, ".passive."))) {
@@ -190,12 +187,12 @@ func scopeDeclarations(statement *lStatement, incoming scopedSubject) ([]scopeDe
 				previous := statement.tokens[index-1]
 				if owner, possessed := possessiveOwner(string(previous.rawBytes)); possessed {
 					if previous.isPronoun() {
-						owner = incoming.id
+						owner = incoming.SubjectID
 					}
 					root = strings.ToLower(owner) + "." + root
 				}
 			}
-			declarations = append(declarations, scopeDeclaration{SubjectID: root, Token: current, TokenIndex: index, callable: invocation || pending.hasRole("verb", "action.associative")})
+			declarations = append(declarations, scopeDeclaration{SubjectID: root, Token: current, TokenIndex: index, receiver: receiver, callable: invocation || pending.hasRole("verb", "action.associative")})
 			pending = nil
 		}
 	}
@@ -236,7 +233,9 @@ func planSourceScopes(statements []*lStatement, memory map[string]*record, occur
 	if err := plan.prepareEnvironments(occurrences); err != nil {
 		return plan, err
 	}
-	paragraphs := make(map[sourceParagraphKey]scopedSubject)
+	plan.Ordered = make([]scopedStatement, 0, len(statements))
+	plan.byStatement = make(map[*lStatement]*scopedStatement, len(statements))
+	paragraphs := make(map[sourceParagraphKey]pronounBinding)
 	for order, statement := range statements {
 		if statement == nil || statement.source == nil {
 			return plan, lerrors.Internal.Errorf("statement %d has no original source provenance", order)
@@ -247,74 +246,69 @@ func planSourceScopes(statements []*lStatement, memory map[string]*record, occur
 		}
 		key := sourceParagraphKey{statement.source.occurrence, source.Path, source.Paragraph}
 		environment := plan.environment(statement.source)
-		if environment.isParagraph() && source.Start == environment.source.Start {
-			for _, tok := range statement.tokens {
-				if tok.hasRole("noun", "functional.inflective") || tok.hasRole("noun", "functional.deflective") {
-					environment.callableHeader = statement
-				}
-			}
-		}
-		for _, tok := range statement.tokens {
-			tok.scope = environment
-		}
-		if imported := statement.source.imported; imported != nil {
-			// The selected export resolves in its own lexical environment; the
-			// quoted binding declaration remains owned by the importer.
-			for i := 1; i < len(statement.tokens)-2; i++ {
-				statement.tokens[i].scope = imported.unit.root
-			}
-		}
 		incoming := paragraphs[key]
 		declarations, directive := scopeDeclarations(statement, incoming)
-		reservations := reserveSignatureDeclarations(statement, declarations)
-		ordered := scopedStatement{Statement: statement, Scope: environment, Order: order, Source: source, IncomingSubjectID: incoming.id, IncomingSubjectToken: incoming.token, Declarations: declarations}
-		var arguments []scopedSubject
+		ordered := scopedStatement{Statement: statement, Scope: environment, Order: order, Source: source, IncomingSubjectID: incoming.SubjectID, IncomingSubjectToken: incoming.TargetToken, Declarations: declarations}
+		for i := range declarations {
+			d := &declarations[i]
+			plan.declarations[d.Token] = d
+			environment.declarations = append(environment.declarations, d)
+		}
 		for index, current := range statement.tokens {
+			current.scope = environment
+			if environment.isParagraph() && source.Start == environment.source.Start && (current.hasRole("noun", "functional.inflective") || current.hasRole("noun", "functional.deflective")) {
+				environment.callableHeader = statement
+			}
+			// The selected export resolves at its origin, the alias at the importer.
+			if imported := statement.source.imported; imported != nil && index > 0 && index < len(statement.tokens)-2 {
+				current.scope = imported.unit.root
+			}
+			if current.isDeclare() {
+				// Signature and body labels await their owner without reserving
+				// a name in the surrounding paragraph.
+				d := plan.declarations[current]
+				if d == nil {
+					d = &scopeDeclaration{SubjectID: current.declarationRoot(), Token: current, TokenIndex: index}
+					plan.declarations[current] = d
+				}
+				d.Scope = environment
+				if index > 0 {
+					if _, possessed := possessiveOwner(string(statement.tokens[index-1].rawBytes)); possessed {
+						d.Owner = statement.tokens[index-1]
+					}
+				}
+			}
 			if directive >= 0 && index > directive && current.hasRole("article", "variable") {
 				if target, ok := actionArgument(statement.tokens, index); ok {
 					id := declarations[0].SubjectID + "::argument:" + strconv.Itoa(target)
-					argument := scopedSubject{id: id, statement: statement, token: statement.tokens[target], tokenIndex: target}
-					arguments = append(arguments, argument)
-					ordered.Arguments = append(ordered.Arguments, scopeDeclaration{SubjectID: id, Token: argument.token, TokenIndex: target})
+					ordered.Arguments = append(ordered.Arguments, scopeDeclaration{SubjectID: id, Token: statement.tokens[target], TokenIndex: target})
 				}
 			}
 			if !current.isPronoun() {
 				continue
 			}
-			subject, kind := incoming, scopeParagraph
-			if directive >= 0 && index > directive && len(arguments) > 0 {
-				if len(arguments) > 1 {
+			subject := incoming
+			if len(ordered.Arguments) > 0 {
+				if len(ordered.Arguments) > 1 {
 					return plan, source.wrapError(lerrors.AmbiguousReference.Errorf("pronoun %q has more than one preceding generic action argument", current.rawBytes))
 				}
-				subject, kind = arguments[0], scopeActionArgument
+				arg := ordered.Arguments[0]
+				subject = pronounBinding{SubjectID: arg.SubjectID, Kind: scopeActionArgument, Declaration: statement, TargetToken: arg.Token, TargetTokenIndex: arg.TokenIndex}
 			}
-			if subject.id == "" {
+			if subject.SubjectID == "" {
 				return plan, source.wrapError(lerrors.UnresolvedReference.Errorf("pronoun %q has no preceding subject in source paragraph %d", current.rawBytes, source.Paragraph))
 			}
 			_, possessive := possessiveOwner(string(current.rawBytes))
-			plan.Pronouns[current] = pronounBinding{SubjectID: subject.id, Kind: kind, Declaration: subject.statement, TargetToken: subject.token, TargetTokenIndex: subject.tokenIndex, TokenIndex: index, Possessive: possessive || current.isPossessive()}
+			subject.TokenIndex, subject.Possessive = index, possessive || current.isPossessive()
+			plan.Pronouns[current] = subject
 		}
 		if len(declarations) > 0 {
 			last := declarations[len(declarations)-1]
 			ordered.DeclaredSubjectID = last.SubjectID
-			paragraphs[key] = scopedSubject{id: last.SubjectID, statement: statement, token: last.Token, tokenIndex: last.TokenIndex}
+			paragraphs[key] = pronounBinding{SubjectID: last.SubjectID, Kind: scopeParagraph, Declaration: statement, TargetToken: last.Token, TargetTokenIndex: last.TokenIndex}
 		}
-		ordered.Scope = environment
 		plan.Ordered = append(plan.Ordered, ordered)
-		for index := range reservations {
-			declaration := &reservations[index]
-			declaration.Scope = environment
-			if declaration.TokenIndex > 0 {
-				prior := statement.tokens[declaration.TokenIndex-1]
-				if _, possessed := possessiveOwner(string(prior.rawBytes)); possessed {
-					declaration.Owner = prior
-				}
-			}
-			if !declaration.provisional {
-				environment.declarations = append(environment.declarations, declaration)
-			}
-			plan.declarations[declaration.Token] = declaration
-		}
+		plan.byStatement[statement] = &plan.Ordered[order]
 	}
 	return plan, nil
 }

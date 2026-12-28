@@ -22,7 +22,6 @@ type semanticProgram struct {
 	Instructions  []*instruction
 	Continuations map[*App]*scopedInstructions
 	Functions     map[*record]*sourceFunction
-	Returns       map[*record]bool
 }
 
 type descriptorDefinition struct {
@@ -49,7 +48,7 @@ type runtimeReference struct {
 }
 
 func newSemanticProgram() *semanticProgram {
-	return &semanticProgram{appOwners: make(map[*App]*record), Functions: make(map[*record]*sourceFunction), Returns: make(map[*record]bool), Descriptors: make(map[*record]*descriptorDefinition), Declarations: make(map[*record]*lStatement), Aliases: make(map[*record]*record), Subjects: make(map[*token]*record)}
+	return &semanticProgram{appOwners: make(map[*App]*record), Functions: make(map[*record]*sourceFunction), Descriptors: make(map[*record]*descriptorDefinition), Declarations: make(map[*record]*lStatement), Aliases: make(map[*record]*record), Subjects: make(map[*token]*record)}
 }
 
 func symbolRoot(tok *token) string {
@@ -165,7 +164,7 @@ func (c *Compilation) prepareAlias(stmt *lStatement, site registrationSite, prep
 	if err != nil {
 		return err
 	}
-	rec := &record{ID: label.Root, Type: target.Type, Value: value, function: canonical.function, runtimeType: target.runtimeType}
+	rec := &record{ID: label.Root, Type: target.Type, Value: value, function: canonical.function, runtimeType: target.runtimeType, definitionArgument: target.definitionArgument}
 	if original := target.bindingWord(); original != nil {
 		word := value.Lexeme
 		if word == nil {
@@ -187,10 +186,8 @@ func (c *Compilation) prepareAlias(stmt *lStatement, site registrationSite, prep
 			canonicalWord != nil && canonicalWord.POS == original.POS && canonicalWord.validateFamily() == nil &&
 			strings.EqualFold(label.Root, canonicalWord.Root) && strings.EqualFold(label.Root, original.Root) && original.validateFamily() == nil
 		// Typed inputs and local results carry data, not vocabulary.
-		if canonical.definitionArgument != nil {
-			err = word.reLabel(string(alias.rawBytes))
-		} else if !inherit {
-			err = word.declareFamily(string(alias.rawBytes))
+		if !inherit {
+			err = word.applyLabel(string(alias.rawBytes), rec.definitionArgument == nil)
 		}
 		if err != nil {
 			return err
@@ -225,7 +222,7 @@ func (c *Compilation) prepareDescriptor(stmt *lStatement, site registrationSite,
 		if err := lex.define(template.rawBytes); err != nil {
 			return err
 		}
-		if lex.callable {
+		if lex.exit != "" {
 			return lerrors.Syntax.Errorf("a descriptor cannot supply callable roles")
 		}
 	}
@@ -344,21 +341,39 @@ func (c *Compilation) prepareRegistration(stmt *lStatement, sites []registration
 	return nil
 }
 
+// Exports have no active branch. Outer runtime assignments retain their flow
+// checks, but an alias has to be checked before its own identity is erased.
+func (c *Compilation) checkAssigned(rec *record, use *lStatement) error {
+	decl := c.Semantics.Declarations[rec]
+	if decl == nil {
+		return nil
+	}
+	alias := c.Semantics.Aliases[rec] != nil
+	inactive := len(decl.sGram.predicate.conditionals) != 0 && (use == nil || alias || c.Scope.environment(decl.source).enclosingFunction(decl) != nil)
+	// An App result needs a producer before a read, including an alias RHS.
+	early := use != nil && !alias && rec.storageScope != nil && rec.storageScope.kind == lexicalApp && c.Scope.byStatement[decl].Order > c.Scope.byStatement[use].Order
+	if !inactive && !early {
+		return nil
+	}
+	err := lerrors.InvalidInput.Errorf("symbol %s is not definitely assigned", rec.ID)
+	if use == nil {
+		return decl.source.Span.wrapError(err)
+	}
+	return err
+}
+
 func (c *Compilation) registerStatement(stmt *lStatement) (err error) {
 	// Check the selected binding before following an alias or folding a literal.
 	for _, tok := range stmt.tokens {
-		var decl *lStatement
 		if tok.pendingDeclaration != nil {
-			decl = stmt
+			for _, arm := range stmt.sGram.predicate.conditionals {
+				if slices.Contains(arm.tokens, tok.pendingDeclaration) && !slices.Contains(arm.tokens, tok) {
+					return lerrors.InvalidInput.Errorf("symbol %s is not definitely assigned", tok.rawBytes)
+				}
+			}
 		} else if tok.binding != nil {
-			decl = c.Semantics.Declarations[tok.binding.Record]
-		}
-		if decl == nil || len(decl.sGram.predicate.conditionals) == 0 || c.Scope.environment(decl.source).enclosingFunction(decl) == nil {
-			continue
-		}
-		for _, arm := range decl.sGram.predicate.conditionals {
-			if (decl != stmt || slices.Contains(arm.tokens, tok.pendingDeclaration)) && !slices.Contains(arm.tokens, tok) {
-				return lerrors.InvalidInput.Errorf("symbol %s is not definitely assigned", tok.rawBytes)
+			if err := c.checkAssigned(tok.binding.Record, stmt); err != nil {
+				return err
 			}
 		}
 	}

@@ -88,7 +88,9 @@ func (c *Compilation) prepareFunctionSite(statement *lStatement, site registrati
 		var result *record
 		if fn := rec.function; fn != nil && fn.Native {
 			count = len(fn.Constructor.Outputs)
-			result, err = nativeReferenceRecord(statement, site.subject.noun, "")
+			if count == len(labels) {
+				result, err = nativeReferenceRecord(statement, site.subject.noun, "", fn.Constructor.Outputs[index] == "&str")
+			}
 		} else if rec.isFunction() && rec.runtimeType != nil {
 			outputs := rec.runtimeType.Outputs
 			count = len(outputs)
@@ -129,11 +131,7 @@ func (c *Compilation) prepareFunctionSite(statement *lStatement, site registrati
 		}
 		native = native || item.typ.cType == "text" || name != ""
 	}
-	template, err := c.callableTemplate(object.noun.binding.Record, make(map[*record]bool))
-	if err != nil {
-		return true, err
-	}
-	if template == nil || template.call == nil {
+	if owner := object.noun.binding.Record.bindingWord(); owner == nil || owner.exit == "" {
 		if native {
 			return false, nil
 		}
@@ -157,29 +155,6 @@ func (c *Compilation) prepareFunctionSite(statement *lStatement, site registrati
 	if err := word.declareFamily(string(target.rawBytes)); err != nil {
 		return true, err
 	}
-	definition, err := canonicalRecord(object.noun.binding.Record, c.Semantics.Aliases)
-	if err != nil {
-		return true, err
-	}
-	function := &sourceFunction{Native: native, aliases: c.Semantics.Aliases, Header: statement, Scope: scope, Definition: definition}
-	binding, _, err := c.resolver().lookupMember(definition, []byte(template.exit))
-	if err != nil {
-		return true, err
-	}
-	if binding == nil || !binding.Record.hasInvocationFamily() || binding.Form != "root" {
-		return true, lerrors.UnresolvedReference.Errorf("Function constructor has no %s definition", template.exit)
-	}
-	function.Return = binding.Record
-	function.returnTarget, err = canonicalRecord(binding.Record, c.Semantics.Aliases)
-	if err != nil {
-		return true, err
-	}
-	if target := function.returnTarget; target != function.Return {
-		owner, err := c.callableTemplate(target.declarationOwner, make(map[*record]bool))
-		if err != nil || owner == nil || !strings.EqualFold(owner.exit, target.bindingWord().Root) {
-			return true, lerrors.TypeMismatch.Errorf("exit alias must select a callable type's exit")
-		}
-	}
 	constructor := *object
 	if !native {
 		if signaturePhrase == nil || signaturePhrase.cType == "inputs_only" {
@@ -191,7 +166,11 @@ func (c *Compilation) prepareFunctionSite(statement *lStatement, site registrati
 	if err != nil {
 		return true, err
 	}
-	function.Constructor = node
+	function := &sourceFunction{Native: native, aliases: c.Semantics.Aliases, Header: statement, Scope: scope, Definition: node.Definition, Constructor: node}
+	function.Return, function.returnTarget, err = c.functionExit(node.Definition)
+	if err != nil {
+		return true, err
+	}
 	if native {
 		if !node.InputsDefined || !node.OutputsDefined {
 			return true, lerrors.InvalidInput.Errorf("Function requires an explicit signature")
@@ -207,18 +186,15 @@ func (c *Compilation) prepareFunctionSite(statement *lStatement, site registrati
 	if native {
 		for i, input := range node.Inputs {
 			token := node.InputTokens[i]
-			parameter, err := nativeReferenceRecord(statement, token, input.Key)
+			parameter, err := nativeReferenceRecord(statement, token, input.Key, input.Type == "&str")
 			if err != nil {
 				return true, err
-			}
-			if input.Type == "&str" {
-				parameter.definitionArgument.Kind = definitionArgText.String()
 			}
 			prepared.declarations = append(prepared.declarations, extractedDeclaration{Token: token, Record: parameter})
 		}
 		return true, nil
 	}
-	signature := &runtimeTypeRef{Kind: valueFunction, Definition: definition}
+	signature := &runtimeTypeRef{Kind: valueFunction, Definition: node.Definition}
 	seen := make(map[string]bool)
 	for _, item := range items {
 		typ, err := c.Semantics.sourceType(item.typ)
