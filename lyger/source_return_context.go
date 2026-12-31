@@ -3,64 +3,47 @@ package Lyger
 import "github.com/l-programming-language/l/lerrors"
 
 type sourceReturnContext struct {
-	returned       *record
-	constructor    *record
-	implementation *record
+	inProcess bool
+	function  *sourceFunction
 }
 
-func functionReturnContext(function *sourceFunction) sourceReturnContext {
-	if function == nil {
-		return sourceReturnContext{}
-	}
-	return sourceReturnContext{returned: function.Return, constructor: function.Definition}
-}
-
-// Source actions retain their lexical Return contract when authored inside a
-// Function. Root-authored actions receive the caller's selected Return; its
-// implementation preserves authored delegates. Context never changes tokens.
+// Keep the enclosing signature across action expansion and Process bodies.
 func (c *Compilation) withDefinitionReturn(context sourceReturnContext) func() {
 	previous := c.definitionReturn
 	c.definitionReturn = context
 	return func() { c.definitionReturn = previous }
 }
 
-func sourceReturnBinding(semantics *semanticProgram, tok *token, context sourceReturnContext) (*record, bool, error) {
+func (tok *token) checkCallRole() error {
+	if tok != nil && tok.binding != nil && tok.binding.Form == "passive" {
+		return lerrors.Unsupported.Errorf("passive Function invocation is unsupported by the current operand grammar")
+	}
+	return nil
+}
+
+func (r *record) transfersResults() bool {
+	word := r.bindingWord()
+	return word != nil && word.transfer
+}
+
+func (s *semanticProgram) sourceOperation(tok *token) (*record, error) {
 	if tok == nil || tok.binding == nil {
-		return nil, false, lerrors.UnresolvedReference.Errorf("source operation has no definition")
+		return nil, lerrors.UnresolvedReference.Errorf("source operation has no definition")
 	}
-	bound, err := canonicalRecord(tok.binding.Record, semantics.Aliases)
-	if err != nil {
-		return nil, false, err
+	if err := tok.checkCallRole(); err != nil {
+		return nil, err
 	}
-	var owner *sourceFunction
-	for scope := tok.scope; scope != nil; scope = scope.parent {
-		if scope.function != nil {
-			owner = scope.function
-			break
-		}
+	return canonicalRecord(tok.binding.Record, s.Aliases)
+}
+
+func (context sourceReturnContext) checkTransfer(tok *token, transfers bool) error {
+	if !transfers || tok == nil || tok.binding == nil || tok.binding.qualified || context.function == nil {
+		return nil
 	}
-	isReturn := semantics.Returns[bound]
-	if !isReturn {
-		return bound, false, nil
+	if owner := tok.scope.enclosingFunction(nil); owner != nil && context.function.Definition != owner.Definition {
+		return lerrors.TypeMismatch.Errorf("Return belongs to a different Function constructor contract")
 	}
-	selected, err := canonicalRecord(context.returned, semantics.Aliases)
-	if err != nil {
-		return nil, false, err
-	}
-	if owner != nil {
-		authored, err := canonicalRecord(owner.Return, semantics.Aliases)
-		if err != nil {
-			return nil, false, err
-		}
-		if authored != bound || selected != nil && selected != authored || context.constructor != nil && context.constructor != owner.Definition {
-			return nil, false, lerrors.TypeMismatch.Errorf("Return belongs to a different Function constructor contract")
-		}
-		return bound, true, nil
-	}
-	if selected != nil && context.implementation == nil {
-		return selected, true, nil
-	}
-	return bound, true, nil
+	return nil
 }
 
 // Follow the selected source body, never a real Function body or an opaque
@@ -71,18 +54,20 @@ func (b *instructionBuilder) sourceActionReturns(action *clauseGram, context sou
 		site := registrationSite{subject: action.subject, predicate: action.predicate, clause: action}
 		return b.sourceObjectReturns(site.valueObject(), context, active)
 	}
-	selected, _, err := sourceReturnBinding(b.semantics, action.verb, context)
-	if err != nil {
-		return false, err
-	}
-	return b.sourceDefinitionReturns(selected, action.orderedObjects(), nil, context, active)
+	return b.sourceDefinitionReturns(action.verb, action.orderedObjects(), nil, context, active)
 }
 
-func (b *instructionBuilder) sourceDefinitionReturns(selected *record, objects []*objectGram, body []*clauseGram, context sourceReturnContext, active map[*record]bool) (bool, error) {
-	if selected.function != nil || active[selected] {
-		return false, nil
+func (b *instructionBuilder) sourceDefinitionReturns(tok *token, objects []*objectGram, body []*clauseGram, context sourceReturnContext, active map[*record]bool) (returns bool, err error) {
+	selected, err := b.semantics.sourceOperation(tok)
+	if err != nil || selected.function != nil || active[selected] {
+		return false, err
 	}
-	if b.semantics.Returns[selected] {
+	defer func() {
+		if err == nil {
+			err = context.checkTransfer(tok, returns)
+		}
+	}()
+	if selected.transfersResults() {
 		return true, nil
 	}
 	shape, err := b.semantics.selectedDefinition(selected)
@@ -125,13 +110,9 @@ func (b *instructionBuilder) sourceObjectReturns(object *objectGram, context sou
 			return false, nil
 		}
 	}
-	selected, err := canonicalRecord(object.noun.binding.Record, b.semantics.Aliases)
-	if err != nil {
-		return false, err
-	}
 	var body []*clauseGram
 	if phrase := object.directivePhrase(); phrase != nil {
 		body = phrase.clauses
 	}
-	return b.sourceDefinitionReturns(selected, constructorOperands(object), body, context, active)
+	return b.sourceDefinitionReturns(object.noun, constructorOperands(object), body, context, active)
 }

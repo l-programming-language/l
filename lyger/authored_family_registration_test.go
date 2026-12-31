@@ -10,123 +10,65 @@ import (
 	"github.com/l-programming-language/l/lerrors"
 )
 
-func TestCoreInvokeIdentity(t *testing.T) {
-	c := compileDefinitionSource(t, "Define \"Value\" as 7.\n", "invoke-identity.l")
-	root, err := c.builtinRecord("Invoke")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, form := range []string{"Invoke", "Invokes", "Invoked", "Invoking", "Invoker"} {
-		if binding, ok := root.binding(newBindingQuery([]byte(form))); !ok || binding.Record != root {
-			t.Fatalf("%s lost canonical Invoke identity", form)
+func TestCallableCore(t *testing.T) {
+	c := compileDefinitionSource(t, "Define \"Value\" as 7.\n", "roles.l")
+	for rec := range c.Semantics.Declarations {
+		if rec.ID == "Invoke" {
+			t.Fatal("standalone call template registered")
 		}
 	}
-	if _, err := c.builtinRecord("Function.Invoke"); err == nil {
-		t.Fatal("retired Function member remains")
-	}
-}
-
-func TestCoreInvokeCallableBindings(t *testing.T) {
-	for _, tc := range []struct {
-		name, declarations, target string
-		allowed                    bool
-	}{
-		{"root", "", "Read", true},
-		{"actor reference", "", "Reader", true},
-		{"verb alias", "Use Read as \"Relay|-s|-ed|-ing|-er\".\n", "Relay", true},
-		{"verb copy", "Define \"Relay|-s|-ed|-ing|-er\" as Read.\n", "Relay", true},
-		{"noun alias", "Use Reader as \"Task|-s|-like|-ing\".\n", "Task", false},
-		{"noun copy", "Define \"Task|-s|-like|-ing\" as Reader.\n", "Task", false},
-		{"inert wrapper", "Define \"Marker|-s|-like|-ing\" as `<DEF>E{|Statement: ~1~|}<DEF>`.\nDefine \"Task|-s|-like|-ing\" as Markerlike Reader.\n", "Task", false},
-		{"inert signature", "Define \"Task|-s|-like|-ing\" as Reader with No Outputs.\n", "Task", false},
-		{"alias chain", "Define \"Original|-s|-like|-ing\" as Reader.\nUse Original as \"Task|-s|-like|-ing\".\n", "Task", false},
-	} {
-		for _, route := range []string{"actor", "action", "wrapper"} {
-			t.Run(tc.name+"/"+route, func(t *testing.T) {
-				body := "Return a New Invoker of " + tc.target + ".\n"
-				declarations := tc.declarations
-				if route == "action" {
-					body = "Invoke " + tc.target + ".\nReturn 7.\n"
-				} else if route == "wrapper" {
-					declarations += "Create \"Perform|-s|-ed|-ing|-er\" for Invoking " + tc.target + ".\n"
-					body = "Return a New Performer.\n"
-				}
-				c := compileDefinitionSource(t, nativeFamilyFunction+declarations+"\n    Publicly create \"Exercise|-s|-d|--ing|-r\" as a Generic `exercise` Function with No Inputs and Outputs of `f64`.\n"+body, "core-invoke-bindings.l")
-				_, err := c.ComposeDefinition("Exercise")
-				if !tc.allowed {
-					if !errors.Is(err, lerrors.Syntax) || !strings.Contains(err.Error(), "this binding's complete verb family") {
-						t.Fatalf("invalid callable binding: %v", err)
-					}
-					return
-				}
-				if err != nil {
-					t.Fatal(err)
-				}
-				testNativeDefinitionLibrary(t, c, "Exercise", "core_invoke", `#[path="src/core_invoke.rs"]mod generated;fn main(){assert_eq!(generated::exercise(),7.0);}`)
-			})
+	for _, form := range []string{"Invoke", "Invokes", "Invoked", "Invoking", "Invoker", "Function.Invoke", "Delegate", "Delegator"} {
+		if binding, _, err := c.resolver().lookup(&token{rawBytes: []byte(form), scope: c.Scope.Root}); err != nil || binding != nil {
+			t.Errorf("internal or retired word visible in core: %s", form)
 		}
 	}
 }
 
-func TestCoreInvokeRuntimeValuesRemainUnavailable(t *testing.T) {
-	for _, label := range []string{"Saved", "Replay|-s|-ed|-ing|-er"} {
-		name, _, _ := strings.Cut(label, "|")
-		source := identityFunction + "Define \"" + label + "\" as Echo.\n\n    Publicly create \"Exercise|-s|-d|--ing|-r\" as a Generic `exercise` Function with No Inputs and Outputs of `f64`.\nReturn a New Invoker of " + name + " and `value`.\n"
-		c := compileDefinitionSource(t, source, "invoke-runtime.l")
-		if _, err := c.ComposeDefinition("Exercise"); !errors.Is(err, lerrors.Unsupported) || !strings.Contains(err.Error(), "runtime value") {
-			t.Fatalf("runtime callable acquired executable support: %v", err)
-		}
-		if label == "Saved" && c.Memory[name].hasInvocationFamily() {
-			t.Fatal("ordinary Function storage acquired invocation permission")
-		}
-	}
-}
+const exerciseHeader = "\n    Publicly create \"Exercise|-s|-d|--ing|-r\" as a Generic `exercise` Function with No Inputs and Outputs of `f64`.\n"
 
-func TestCoreInvokeIdentityForwarding(t *testing.T) {
+func TestFunctionReferenceForwarding(t *testing.T) {
 	const forward = "Define \"Forward|-s|-ed|-ing|-er\" to `<DEF><@Value@><DEF>`.\n"
-	for _, tc := range []struct {
-		name, declarations, body string
-		allowed                  bool
-	}{
-		{"expression", "", "Return a New Invoker of a New Forwarder of Read.\n", true},
-		{"noun binding", "Define \"Task|-s|-like|-ing\" as a New Forwarder of Read.\n", "Return a New Invoker of Task.\n", false},
-		{"noun construction", "Define \"Task|-s|-like|-ing\" as a New Forwarder of Read.\n", "Return a New Invoker of a New Task.\n", false},
-		{"source formal", "Define \"Task|-s|-like|-ing\" as a New Forwarder of Read.\nCreate \"Apply|--ies|--ied|-ing|--ier\" for Invoking any Thing.\n", "Apply Task.\nReturn 7.\n", false},
-		{"constructed formal", "Define \"Task|-s|-like|-ing\" as a New Forwarder of Read.\nCreate \"Apply|--ies|--ied|-ing|--ier\" for Invoking any Thing.\n", "Apply a New Task.\nReturn 7.\n", false},
-		{"forwarded expression", "Create \"Apply|--ies|--ied|-ing|--ier\" for Invoking any Thing.\n", "Apply a New Forwarder of Read.\nReturn 7.\n", true},
-		{"action result expression", "Create \"Yield|-s|-ed|-ing|-er\" for Forwarding Read.\n", "Return a New Invoker of a New Yielder.\n", true},
-		{"action result noun alias", "Create \"Yield|-s|-ed|-ing|-er\" for Forwarding Read.\nUse Yielder as \"Task|-s|-like|-ing\".\n", "Return a New Invoker of Task.\n", false},
-		{"action alias formal", "Create \"Yield|-s|-ed|-ing|-er\" for Forwarding Read.\nUse Yielder as \"Task|-s|-like|-ing\".\nCreate \"Apply|--ies|--ied|-ing|--ier\" for Invoking any Thing.\n", "Apply Task.\nReturn 7.\n", false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			c := compileDefinitionSource(t, nativeFamilyFunction+forward+tc.declarations+"\n    Publicly create \"Exercise|-s|-d|--ing|-r\" as a Generic `exercise` Function with No Inputs and Outputs of `f64`.\n"+tc.body, "invoke-forwarding.l")
-			_, err := c.ComposeDefinition("Exercise")
-			if !tc.allowed {
-				if !errors.Is(err, lerrors.Syntax) || !strings.Contains(err.Error(), "this binding's complete verb family") {
-					t.Fatalf("authored binding gained the inner Function's authority: %v", err)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			testNativeDefinitionLibrary(t, c, "Exercise", "invoke_forwarding", `#[path="src/invoke_forwarding.rs"]mod generated;fn main(){assert_eq!(generated::exercise(),7.0);}`)
-		})
+	const yield = "Create \"Yield|-s|-ed|-ing|-er\" for Forwarding Read.\n"
+	for _, body := range []string{"Read", "Reader", "a New Forwarder of Read", "a New Yielder"} {
+		c := compileDefinitionSource(t, nativeFamilyFunction+forward+yield+strings.Replace(exerciseHeader, "`f64`", "`fn()->f64`", 1)+"Return "+body+".\n", "forward.l")
+		result := composeTestDefinition(t, c, "Exercise")
+		if !strings.Contains(result.Expression, "return read;") {
+			t.Fatalf("reference became a call: %s", result.Expression)
+		}
+		testNativeDefinitionLibrary(t, c, "Exercise", "reference", `#[path="src/reference.rs"]mod generated;fn main(){assert_eq!(generated::exercise()(),7.0);}`)
+	}
+	for _, target := range []string{"Read", "`read`", "`std::convert::identity`", "7"} {
+		source := identityFunction + functionSource("Apply|--ies|--ied|-ing|--ier", `"Replay|-s|-ed|-ing|-er" as Echo`, "Text", "Return a New Replayer of `x`.")
+		if _, err := compileFunctionPlan(t, "Define \"Read\" as 7.\n\n"+source+"Apply "+target+" as \"Reply\".\n"); err == nil {
+			t.Fatalf("non-callable %s selected", target)
+		}
 	}
 }
 
-func TestCoreInvokeNativeEffectsAndOwnership(t *testing.T) {
+func requireBindingFamily(t *testing.T, c *Compilation, name string) {
+	t.Helper()
+	if _, err := c.ComposeDefinition(name); !errors.Is(err, lerrors.Syntax) || !strings.Contains(err.Error(), "this binding's complete verb family") {
+		t.Fatalf("noun alias acquired Function invocation permission: %v", err)
+	}
+}
+
+func testExercise(t *testing.T, c *Compilation) {
+	t.Helper()
+	testNativeDefinitionLibrary(t, c, "Exercise", "invocation_family", `#[path="src/invocation_family.rs"]mod generated;fn main(){assert_eq!(generated::exercise(),7.0);}`)
+}
+
+func TestNaturalCallNativeEffectsAndOwnership(t *testing.T) {
 	for _, tc := range []struct{ name, source, observer string }{
 		{"ordered", "Define \"Note|-s|-d|--ing|-r\" to `<DEF>KY{|Key: ~crate::note~, Inputs: ~&[<@Value@>]&~|}<DEF>`.\n\n" +
 			"    Publicly create \"Read|-s|-|-ing|-er\" as a Generic `read` Function with Inputs of \"First\" as `f64` and \"Second\" as `f64` and Outputs of `f64`.\nReturn First.\n\n" +
-			"    Publicly create \"Exercise|-s|-d|--ing|-r\" as a Generic `exercise` Function with No Inputs and Outputs of `f64`.\nReturn a New Invoker of Read and a New Noter of 1 and a New Noter of 2.\n",
+			"    Publicly create \"Exercise|-s|-d|--ing|-r\" as a Generic `exercise` Function with No Inputs and Outputs of `f64`.\nReturn a New Reader of a New Noter of 1 and a New Noter of 2.\n",
 			`static SEEN:std::sync::Mutex<Vec<f64>>=std::sync::Mutex::new(Vec::new());pub fn note(value:f64)->f64{SEEN.lock().unwrap().push(value);value}fn main(){assert_eq!(generated::exercise(),1.0);assert_eq!(generated::exercise(),1.0);assert_eq!(*SEEN.lock().unwrap(),vec![1.0,2.0,1.0,2.0]);}`},
 		{"owned", "    Publicly create \"Echo|-es|-ed|-ing|-er\" as a Generic `echo` Function with Inputs of \"Value\" as `crate::Payload` and Outputs of `crate::Payload`.\nReturn Value.\n\n" +
-			"    Publicly create \"Exercise|-s|-d|--ing|-r\" as a Generic `exercise` Function with Inputs of \"Value\" as `crate::Payload` and Outputs of `crate::Payload`.\nReturn a New Invoker of Echo and Value.\n",
+			"    Publicly create \"Exercise|-s|-d|--ing|-r\" as a Generic `exercise` Function with Inputs of \"Value\" as `crate::Payload` and Outputs of `crate::Payload`.\nReturn a New Echoer of Value.\n",
 			`static DROPS:std::sync::atomic::AtomicUsize=std::sync::atomic::AtomicUsize::new(0);pub struct Payload(Box<u8>);impl Drop for Payload{fn drop(&mut self){DROPS.fetch_add(1,std::sync::atomic::Ordering::SeqCst);}}fn main(){let value=Payload(Box::new(7));let pointer=&*value.0 as *const u8;let output=generated::exercise(value);assert_eq!(&*output.0 as *const u8,pointer);assert_eq!(DROPS.load(std::sync::atomic::Ordering::SeqCst),0);drop(output);assert_eq!(DROPS.load(std::sync::atomic::Ordering::SeqCst),1);}`},
 		{"borrowed unit", "Define \"Append|-s|-ed|-ing|-er\" to `<DEF>KY{|Key: ~Vec::push~, Inputs: ~&[<@Values@>, 7_u8]&~|}<DEF>`.\n\n" +
 			"    Publicly create \"Touch|-es|-ed|-ing|-er\" as a Generic `touch` Function with Inputs of \"Values\" as `&mut Vec<u8>` and No Outputs.\nAppend Values.\n\n" +
-			"    Publicly create \"Exercise|-s|-d|--ing|-r\" as a Generic `exercise` Function with Inputs of \"Values\" as `&mut Vec<u8>` and No Outputs.\nInvoke Touch and Values.\nInvoke Touch and Values.\n",
+			"    Publicly create \"Exercise|-s|-d|--ing|-r\" as a Generic `exercise` Function with Inputs of \"Values\" as `&mut Vec<u8>` and No Outputs.\nTouch Values.\nTouch Values.\n",
 			`fn main(){let mut values=vec![9];generated::exercise(&mut values);assert_eq!(values,vec![9,7,7]);}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -136,37 +78,40 @@ func TestCoreInvokeNativeEffectsAndOwnership(t *testing.T) {
 	}
 }
 
-func TestCoreInvokeArguments(t *testing.T) {
-	const prefix = "Define \"Relay|-s|-ed|-ing|-er\" to `<DEF>KY{|Key: ~(<@Callee|Callable@>)~, Inputs: ~&[<@Values|Atoms@>]&~|}<DEF>`.\n\n    Publicly create \"Read|-s|-|-ing|-er\" as a Generic `read` Function with Inputs of \"Value\" as `f64` and Outputs of `f64`.\nReturn Value.\n\n"
-	for _, tc := range []struct {
-		name, target string
-		want         string
-	}{
-		{"one", "Read and 7", ""},
-		{"independent slots", "Read and 7", ""},
-		{"missing", "Read", "requires 1 arguments, got 0"},
-		{"extra", "Read and 7 and 8", "requires 1 arguments, got 2"},
-		{"text", "`read` and 7", "Callable"},
-		{"native path", "`std::convert::identity` and 7", "Callable"},
-		{"number", "7 and 8", "Callable"},
+func TestFunctionArguments(t *testing.T) {
+	for _, tc := range []struct{ wrapper, action string }{
+		{"", "Read."},
+		{"Create \"Hide|-s|--|--ing|--er\" for Processing a New Reader.\n", "Hide."},
+		{"Define \"Wrap|-s|-ped|-ping|-per\" to `<DEF>W^<@Body@><DEF>`.\n", "Wrap a New Reader."},
+		{"Define \"Pass|-es|-ed|-ing|-er\" to `<DEF>(<@Body@>)<DEF>`.\n", "Pass a New Reader."},
+		{"Define \"Pass|-es|-ed|-ing|-er\" to `<DEF>(W^(<@Body@>))<DEF>`.\n", "Pass a New Reader."},
+		{"Define \"Pass|-es|-ed|-ing|-er\" to `<DEF>[\"<@Body@>\"]<DEF>`.\n", "Pass a New Reader."},
+		{"Define \"Pass|-es|-ed|-ing|-er\" to `<DEF>W^(<@Body@>)<DEF>`.\n", "Pass a New Reader."},
+		{"Define \"Pass|-es|-ed|-ing|-er\" to `<DEF>GE^E{|Statement: ~<@Value@>~|}<DEF>`.\n", "Pass a New Reader."},
+		{"Define \"Pass|-es|-ed|-ing|-er\" to `<DEF>DOB{|Key: ~_~|}^GE{|Key: ~Evaluate~|}^GE^E{|Statement: ~<@Value@>~|}<DEF>`.\n", "Pass a New Reader."},
+		{"Define \"Pass|-es|-ed|-ing|-er\" to `<DEF><@Body|Syllable@><DEF>`.\n", "Pass a New Reader."},
+		{"Define \"Pass|-es|-ed|-ing|-er\" to `<DEF>(MOB){|Key: ~ /* note */ (_) ~|}^<@Body@><DEF>`.\n", "Pass a New Reader."},
+		{"Define \"Pass|-es|-ed|-ing|-er\" to `<DEF>[\"MOB{|Key: ~some~|}^<@Body@>\",\"MOB{|Key: ~_~|}^<@Body@>\"]<DEF>`.\n", "Pass a New Reader."},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			actor := "Invoker"
-			if tc.name == "independent slots" {
-				actor = "Relayer"
+		c := compileDefinitionSource(t, nativeFamilyFunction+tc.wrapper+exerciseHeader+tc.action+"\nReturn 7.\n", "typed-discard.l")
+		if _, err := c.ComposeDefinition("Exercise"); !errors.Is(err, lerrors.TypeMismatch) || !strings.Contains(err.Error(), "requires 1 result") {
+			t.Errorf("discarding the result of Read via %s: %v", tc.action, err)
+		}
+	}
+
+	const prefix = "\n    Publicly create \"Read|-s|-|-ing|-er\" as a Generic `read` Function with Inputs of \"Value\" as `f64` and Outputs of `f64`.\nReturn Value.\n"
+	for _, tc := range []struct{ target, want string }{
+		{"Reader of 7", ""},
+		{"Reader", "requires 1 arguments, got 0"},
+		{"Reader of 7 and 8", "Return requires 1 values, got 2"},
+	} {
+		t.Run(tc.target, func(t *testing.T) {
+			c := compileDefinitionSource(t, prefix+exerciseHeader+"Return a New "+tc.target+".\n", "function-arguments.l")
+			if tc.want == "" {
+				testExercise(t, c)
+			} else if _, err := c.ComposeDefinition("Exercise"); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("expected %s: %v", tc.want, err)
 			}
-			c := compileDefinitionSource(t, prefix+"    Publicly create \"Exercise|-s|-d|--ing|-r\" as a Generic `exercise` Function with No Inputs and Outputs of `f64`.\nReturn a New "+actor+" of "+tc.target+".\n", "core-invoke-arguments.l")
-			_, err := c.ComposeDefinition("Exercise")
-			if tc.want != "" {
-				if err == nil || !strings.Contains(err.Error(), tc.want) {
-					t.Fatalf("expected %s: %v", tc.want, err)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			testNativeDefinitionLibrary(t, c, "Exercise", "core_invoke_arguments", `#[path="src/core_invoke_arguments.rs"]mod generated;fn main(){assert_eq!(generated::exercise(),7.0);}`)
 		})
 	}
 }
@@ -217,9 +162,7 @@ func TestAuthoredFamilyAliasesPreserveIdentity(t *testing.T) {
 		root := strings.Split(alias, "|")[0]
 		source := "Use `local-words.l`.\nUse Catalog's Route as \"" + alias + "\".\n" + root + " `hello`.\n"
 		c := compileMemberResolutionSource(t, memberResolutionSource{main: source, library: library})
-		if c.Error != nil {
-			t.Fatal(c.Error)
-		}
+		requireFrontendSuccess(t, c.Error)
 		found := false
 		for local, target := range c.Semantics.Aliases {
 			if strings.EqualFold(local.ID, root) {
@@ -234,7 +177,6 @@ func TestAuthoredFamilyAliasesPreserveIdentity(t *testing.T) {
 			t.Fatal("missing local alias")
 		}
 	}
-
 }
 
 func TestQualifiedAliasRequiresOwnFamily(t *testing.T) {
@@ -265,9 +207,7 @@ func TestAliasChainsRequireCanonicalRootAndRole(t *testing.T) {
 		t.Run(tc.declaration, func(t *testing.T) {
 			c := compileMemberResolutionSource(t, memberResolutionSource{main: dictionary + tc.declaration + "\nUse Catalog's " + tc.root + " as \"" + tc.alias + "\".\n"})
 			if tc.valid {
-				if c.Error != nil {
-					t.Fatal(c.Error)
-				}
+				requireFrontendSuccess(t, c.Error)
 			} else if c.Error == nil || !strings.Contains(c.Error.Error(), "family") {
 				t.Fatalf("renamed or actor alias chain bypassed declaration: %v", c.Error)
 			}
@@ -314,9 +254,7 @@ func TestMemberValueAliasesRemainData(t *testing.T) {
 	source := memberResolutionFixture(t)
 	source.main += "\nUse y as \"Snapshot\".\nShow Snapshot.\n"
 	c := compileMemberResolutionSource(t, source)
-	if c.Error != nil {
-		t.Fatal(c.Error)
-	}
+	requireFrontendSuccess(t, c.Error)
 	if c.Memory["Snapshot"] == nil || c.Memory["Snapshot"].Value.Runtime == nil {
 		t.Fatal("member-value alias lost its source projection")
 	}
@@ -395,46 +333,56 @@ func TestNativeFunctionInertWrappersRequireOwnInvocationFamily(t *testing.T) {
 
 func testNativeFunctionInvocationFamily(t *testing.T, declaration, action string) {
 	t.Helper()
-	for _, route := range []string{"positional action", "named action", "native body"} {
-		t.Run(route, func(t *testing.T) {
-			source := nativeFamilyFunction + declaration + "Create \"Perform|-s|-ed|-ing|-er\" for " + action + ".\n"
-			if route == "native body" {
-				source += "\n    Publicly create \"Exercise|-s|-d|--ing|--er\" as a Generic `exercise` Function with No Inputs and Outputs of `f64`.\nReturn a New Performer.\n"
+	source := nativeFamilyFunction + declaration + "Create \"Perform|-s|-ed|-ing|-er\" for " + action + ".\n"
+	for _, tc := range []struct{ route, entry, body string }{
+		{"positional action", "Perform", ""},
+		{"named action", "Perform", ""},
+		{"native body", "Exercise", exerciseHeader + "Return a New Performer.\n"},
+		{"construction", "Exercise", exerciseHeader + "Return a New Task.\n"},
+	} {
+		t.Run(tc.route, func(t *testing.T) {
+			c := compileDefinitionSource(t, source+tc.body, "native-invocation-family.l")
+			if tc.route != "named action" {
+				requireBindingFamily(t, c, tc.entry)
+				return
 			}
-			c := compileDefinitionSource(t, source, "native-invocation-family.l")
-			var err error
-			switch route {
-			case "positional action":
-				_, err = c.ComposeDefinition("Perform")
-			case "named action":
-				_, err = c.instantiateNamedDefinition(c.Memory["Perform"], map[string]DefinitionArgument{}, map[string]bool{}, make(map[*record]bool))
-			case "native body":
-				_, err = c.ComposeDefinition("Exercise")
-			}
+			_, err := c.instantiateDefinition(c.Memory[tc.entry], map[string]DefinitionArgument{})
 			if !errors.Is(err, lerrors.Syntax) || !strings.Contains(err.Error(), "this binding's complete verb family") {
-				t.Fatalf("noun alias acquired Function invocation permission through %s: %v", route, err)
+				t.Fatalf("noun alias acquired Function invocation permission: %v", err)
 			}
 		})
 	}
 }
 
 func TestNativeFunctionBindingFamiliesPreserveConstructionAndCalls(t *testing.T) {
-	for _, tc := range []struct{ name, family, target, action, result string }{
-		{"noun constructor", "Task|-s|-like|-ing", "Reader", "", "Task"},
-		{"overlapping noun constructor", "Task|-s|-like|-s", "Reader", "", "Tasks"},
-		{"explicit invocation family", "Task|-s|-ed|-ing|-er", "Read", "Create \"Perform|-s|-ed|-ing|-er\" for Tasking.\n", "Performer"},
+	echo := functionSource("Echo|-es|-ed|-ing|-er", "\"Value\" as `f64`", "`f64`", "Return Value.")
+	join := functionSource("Join|-s|-ed|-ing|-er", "\"Left\" as `f64` and \"Right\" as `f64`", "`f64`", "Return Left.")
+	for _, call := range []string{`Relay 7 as "Reply" and then Return Reply`, `Use Relay as "Fetch|-es|-ed|-ing|-er" and then Return a New Joiner of a New Fetcher of 7 and 8`} {
+		source := echo + join + exerciseHeader + `Use Echo as "Relay|-s|-ed|-ing|-er" and then ` + call + ".\n"
+		testExercise(t, compileDefinitionSource(t, source, "native-alias.l"))
+	}
+	for _, tc := range []struct{ family, target, result, actor string }{
+		{"Task|-s|-like|-ing", "Reader", "Task", "Reader"},
+		{"Task|-s|-like|-s", "Reader", "Tasks", "Fetcher"},
+		{"Task|-s|-ed|-ing|-er", "Read", "Tasker", ""},
 	} {
-		for _, copy := range nativeFunctionFamilyCopies(tc.family, tc.target, tc.action == "") {
-			t.Run(tc.name+"/"+copy.name, func(t *testing.T) {
-				source := nativeFamilyFunction + copy.source + tc.action + "\n    Publicly create \"Exercise|-s|-d|--ing|--er\" as a Generic `exercise` Function with No Inputs and Outputs of `f64`.\nReturn a New " + tc.result + ".\n"
-				c := compileDefinitionSource(t, source, "native-invocation-control.l")
-				if tc.action != "" {
-					instance, err := c.instantiateNamedDefinition(c.Memory["Perform"], map[string]DefinitionArgument{}, map[string]bool{}, make(map[*record]bool))
-					if err != nil || !strings.Contains(instance.Expression, "Key: ~(read)~") {
-						t.Fatalf("named source action lost its explicit invocation family: %s, %v", instance.Expression, err)
-					}
+		for _, copy := range nativeFunctionFamilyCopies(tc.family, tc.target, tc.target == "Reader") {
+			t.Run(tc.result+"/"+copy.name, func(t *testing.T) {
+				source := nativeFamilyFunction + copy.source
+				if tc.target == "Reader" {
+					c := compileDefinitionSource(t, source+exerciseHeader+"Return a New "+tc.result+".\n", "native-invocation-control.l")
+					requireBindingFamily(t, c, "Exercise")
+					control := source + "Use Read as \"Fetch|-es|-ed|-ing|-er\".\n" + exerciseHeader + "Return a New " + tc.actor + ".\n"
+					testExercise(t, compileDefinitionSource(t, control, "native-actor.l"))
+					return
 				}
-				testNativeDefinitionLibrary(t, c, "Exercise", "invocation_family", `#[path="src/invocation_family.rs"]mod generated;fn main(){assert_eq!(generated::exercise(),7.0);}`)
+				source += "Create \"Perform|-s|-ed|-ing|-er\" for Tasking.\n"
+				c := compileDefinitionSource(t, source+exerciseHeader+"Return a New Performer.\n", "native-invocation-control.l")
+				instance, err := c.instantiateDefinition(c.Memory["Perform"], map[string]DefinitionArgument{})
+				if err != nil || !strings.Contains(instance.Expression, "Key: ~(read)~") {
+					t.Fatalf("named source action lost its explicit invocation family: %s, %v", instance.Expression, err)
+				}
+				testExercise(t, c)
 			})
 		}
 	}
@@ -454,10 +402,8 @@ func TestNativeFunctionCopyWrappersPreserveConstruction(t *testing.T) {
 				source := nativeFamilyFunction + tc.setup + fmt.Sprintf(declaration, tc.target) + "Create \"Perform|-s|-ed|-ing|-er\" for Tasking.\n\n    Publicly create \"Exercise|-s|-d|--ing|--er\" as a Generic `exercise` Function with No Inputs and Outputs of `f64`.\nReturn a New Performer.\n"
 				c := compileDefinitionSource(t, source, "native-construction-wrapper.l")
 				defer c.definitionScope()()
-				if _, err := c.ComposeDefinition("Perform"); err != nil {
-					t.Fatal(err)
-				}
-				if _, err := c.instantiateNamedDefinition(c.Memory["Perform"], map[string]DefinitionArgument{}, map[string]bool{}, make(map[*record]bool)); err != nil {
+				composeTestDefinition(t, c, "Perform")
+				if _, err := c.instantiateDefinition(c.Memory["Perform"], map[string]DefinitionArgument{}); err != nil {
 					t.Fatal(err)
 				}
 				observed := "0"

@@ -31,10 +31,7 @@ func TestPossessiveCaseDeclarationsAndMembers(t *testing.T) {
 	for _, spelling := range []string{"Tools's", "TOOLS's", "TOOLS'S", "TOOLS’S", "TOOLS'", "TOOLS’"} {
 		t.Run(spelling, func(t *testing.T) {
 			source := "Create \"Tools\" as a Dictionary.\nCreate " + spelling + " \"Value\" as a Dictionary.\nUse " + spelling + " Value as \"Alias\".\n"
-			c := paragraphPublicationSource(t, source)
-			if c.Error != nil {
-				t.Fatal(c.Error)
-			}
+			c := checkedPublication(t, source)
 			owner, member, alias := c.Memory["Tools"], c.Memory["Tools.Value"], c.Memory["Alias"]
 			canonical, err := canonicalRecord(alias, c.Semantics.Aliases)
 			if err != nil || member == nil || canonical != member || owner.members[member.ID] != member || alias.Value.Iterative.Dictionary != member.Value.Iterative.Dictionary {

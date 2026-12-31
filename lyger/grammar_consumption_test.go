@@ -8,14 +8,15 @@ import (
 
 func grammarTestTokens(t *testing.T, source string, gram *grammar) []*token {
 	t.Helper()
+	return grammarTestStatement(t, source, gram).tokens
+}
+
+func grammarTestStatement(t *testing.T, source string, gram *grammar) *lStatement {
+	t.Helper()
 	stmt, err := newLStatement([]byte(source), gram)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := stmt.tokenize(); err != nil {
-		t.Fatal(err)
-	}
-	return stmt.tokens
+	requireFrontendSuccess(t, err)
+	requireFrontendSuccess(t, stmt.tokenize())
+	return stmt
 }
 
 func TestGrammarTokenSpans(t *testing.T) {
@@ -50,21 +51,13 @@ func TestGrammarTokenSpans(t *testing.T) {
 }
 
 func TestGrammarPossessiveSubjectConsumesSourceOrder(t *testing.T) {
-	gram, err := loadGrammar(canonicalTestOptions())
-	if err != nil {
-		t.Fatal(err)
-	}
+	gram := scopeTestGrammar(t)
 	tokens := grammarTestTokens(t, "any Function's \"Return|-s|-ed|-ing|-er\" to `definition`", gram)
 	// A resolved dynamic noun retains its source morphology; binding is tested separately.
 	tokens[1].tType = "nouns.generic.root.possessive"
 	tokens[1].defined = true
-	subject, err := initSubjectGram("subject.utilization", tokens, gram)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = subject.build(); err != nil {
-		t.Fatal(err)
-	}
+	subject, err := buildGrammarNode(initSubjectGram("subject.utilization", tokens, gram))
+	requireFrontendSuccess(t, err)
 	if subject.article != tokens[0] || !reflect.DeepEqual(subject.adjectives, tokens[1:2]) || subject.noun != tokens[2] || len(subject.tokens) != len(tokens) {
 		t.Fatalf("subject did not consume source order: %+v", subject)
 	}
@@ -74,19 +67,11 @@ func TestGrammarPossessiveSubjectConsumesSourceOrder(t *testing.T) {
 }
 
 func TestGrammarBoundReferenceHasDeterministicCase(t *testing.T) {
-	gram, err := loadGrammar(canonicalTestOptions())
-	if err != nil {
-		t.Fatal(err)
-	}
+	gram := scopeTestGrammar(t)
 	for attempt := 0; attempt < 100; attempt++ {
 		tok := &token{rawBytes: []byte("x"), tType: "primitive.text", defined: true, gram: gram}
-		object, err := initObjectGram("object", []*token{tok}, gram)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err = object.build(); err != nil {
-			t.Fatal(err)
-		}
+		object, err := buildGrammarNode(initObjectGram("object", []*token{tok}, gram))
+		requireFrontendSuccess(t, err)
 		if object.cType != "definitive" || object.noun != tok {
 			t.Fatalf("reference selected %s", object.cType)
 		}
@@ -94,56 +79,35 @@ func TestGrammarBoundReferenceHasDeterministicCase(t *testing.T) {
 }
 
 func TestGrammarAlternativeRollsBackNestedPhrase(t *testing.T) {
-	gram, err := loadGrammar(canonicalTestOptions())
-	if err != nil {
-		t.Fatal(err)
-	}
+	gram := scopeTestGrammar(t)
 	gram.grammarMap["subject"] = grammeme{Structure: "CASE", Cases: map[string]string{
 		"a_failed": "\"ID\" | PHRASE.DECLARATIVE.DEFINITIONAL | VERB",
 		"z_valid":  "\"ID\" | PHRASE.DECLARATIVE.DEFINITIONAL",
 	}}
 	tokens := grammarTestTokens(t, "\"label\" as `definition`", gram)
-	subject, err := initSubjectGram("subject", tokens, gram)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = subject.build(); err != nil {
-		t.Fatal(err)
-	}
+	subject, err := buildGrammarNode(initSubjectGram("subject", tokens, gram))
+	requireFrontendSuccess(t, err)
 	if subject.cType != "z_valid" || subject.phrase == nil || subject.phrase.obj.noun != tokens[2] {
 		t.Fatalf("failed alternative contaminated result: %+v", subject)
 	}
 }
 
 func TestGrammarOptionalFailureLeavesParentSuffix(t *testing.T) {
-	gram, err := loadGrammar(canonicalTestOptions())
-	if err != nil {
-		t.Fatal(err)
-	}
+	gram := scopeTestGrammar(t)
 	gram.grammarMap["object"] = grammeme{Structure: "ID | PHRASE.DECLARATIVE.DEFINITIONAL*"}
 	tokens := grammarTestTokens(t, "it as", gram)
-	object, err := initObjectGram("object", tokens, gram)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = object.build(); err != nil {
-		t.Fatal(err)
-	}
+	object, err := buildGrammarNode(initObjectGram("object", tokens, gram))
+	requireFrontendSuccess(t, err)
 	if object.phrase != nil || len(object.tokens) != 1 || object.tokens[0] != tokens[0] {
 		t.Fatalf("failed optional phrase consumed parent suffix: %+v", object)
 	}
 }
 
 func TestGrammarStatementReturnsParseError(t *testing.T) {
-	gram, err := loadGrammar(canonicalTestOptions())
-	if err != nil {
-		t.Fatal(err)
-	}
+	gram := scopeTestGrammar(t)
 	tokens := grammarTestTokens(t, "Define any", gram)
 	statement, err := initStatementGram("verbs.definitive.root", tokens, gram)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	if err = statement.build(); err == nil {
 		t.Fatal("incomplete definition must return a parse error")
 	}
@@ -162,10 +126,7 @@ func TestGrammarRepeatedObjectsAndClauses(t *testing.T) {
 		{"possessive declaration", "Define any Function's \"Result|-s|-ed|-ing|-er\" to `definition`", "verbs.definitive.root"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			gram, err := loadGrammar(canonicalTestOptions())
-			if err != nil {
-				t.Fatal(err)
-			}
+			gram := scopeTestGrammar(t)
 			tokens := grammarTestTokens(t, test.source, gram)
 			for _, tok := range tokens {
 				if string(tok.rawBytes) == "Function" || string(tok.rawBytes) == "Process" {
@@ -181,13 +142,8 @@ func TestGrammarRepeatedObjectsAndClauses(t *testing.T) {
 					tok.defined = true
 				}
 			}
-			statement, err := initStatementGram(test.statementType, tokens, gram)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err = statement.build(); err != nil {
-				t.Fatal(err)
-			}
+			statement, err := buildGrammarNode(initStatementGram(test.statementType, tokens, gram))
+			requireFrontendSuccess(t, err)
 			if len(statement.getUnassociatedTokens()) != 0 {
 				t.Fatal("whole statement left unassociated tokens")
 			}
@@ -220,10 +176,7 @@ func TestGrammarRepeatedObjectsAndClauses(t *testing.T) {
 }
 
 func TestGrammarRejectsTrailingSyntax(t *testing.T) {
-	gram, err := loadGrammar(canonicalTestOptions())
-	if err != nil {
-		t.Fatal(err)
-	}
+	gram := scopeTestGrammar(t)
 	for _, source := range []string{"Otherwise, show it and then exit stray", "Otherwise, show it and", "Create \"Example\" as an App stray"} {
 		tokens := grammarTestTokens(t, source, gram)
 		statementType := "evaluations.alternative.root"
@@ -231,92 +184,55 @@ func TestGrammarRejectsTrailingSyntax(t *testing.T) {
 			statementType = "verbs.declarative.root"
 		}
 		statement, err := initStatementGram(statementType, tokens, gram)
-		if err != nil {
-			t.Fatal(err)
-		}
+		requireFrontendSuccess(t, err)
 		if err = statement.build(); err == nil {
 			t.Errorf("accepted trailing syntax: %s", source)
 		}
 	}
 }
 
-func TestGrammarBoundObjectExtractionDoesNotMutateDefinition(t *testing.T) {
-	gram, err := loadGrammar(canonicalTestOptions())
-	if err != nil {
-		t.Fatal(err)
-	}
+func widgetTokens(t *testing.T, gram *grammar, source string, index int) ([]*token, *entry) {
+	t.Helper()
 	definition, err := initLexicalEntry([]byte("<DEF>FW^<@Process@><DEF>"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	definition.Lexeme.POS = "noun"
-	if err := definition.Lexeme.reLabel(`"Widget|-s|-al|-ing"`); err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, definition.Lexeme.reLabel(`"Widget|-s|-al|-ing"`))
 	memory := map[string]*record{"Widget": {ID: "Widget", Type: definition.Lexeme.getValueType(), Value: definition}}
-	tokens := grammarTestTokens(t, "any Widget", gram)
+	tokens := grammarTestTokens(t, source, gram)
 	scope := &lexicalScope{records: memory}
 	for _, tok := range tokens {
 		tok.scope = scope
 	}
-	if state, err := (semanticResolver{}).bindToken(tokens[1]); err != nil || state != lookupFound {
+	if state, err := (semanticResolver{}).bindToken(tokens[index]); err != nil || state != lookupFound {
 		t.Fatal("dynamic noun did not bind")
 	}
-	object, err := initObjectGram("object", tokens, gram)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = object.build(); err != nil {
-		t.Fatal(err)
-	}
+	return tokens, definition
+}
+
+func TestGrammarBoundObjectExtractionDoesNotMutateDefinition(t *testing.T) {
+	gram := scopeTestGrammar(t)
+	tokens, definition := widgetTokens(t, gram, "any Widget", 1)
+	object, err := buildGrammarNode(initObjectGram("object", tokens, gram))
+	requireFrontendSuccess(t, err)
 	value, kind, err := object.getValue(true)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	if value.Type.String() != "Lexeme" || kind != definition.Lexeme.getValueType() || value.Lexeme.Value != definition.Lexeme.Value {
 		t.Fatalf("bound object lost definition: value=%+v kind=%s", value, kind)
 	}
 	value.Lexeme.POS = "adjective"
-	if err := value.Lexeme.reLabel(`"Fancy"`); err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, value.Lexeme.reLabel(`"Fancy"`))
 	if definition.Lexeme.POS != "noun" || definition.Lexeme.Root != "widget" || tokens[1].mem.Lexeme.Root != "widget" {
 		t.Fatal("declaration mutation changed the stored or token-bound definition")
 	}
 }
 
 func TestGrammarDescriptorExtractionUsesExplicitDefinition(t *testing.T) {
-	gram, err := loadGrammar(canonicalTestOptions())
-	if err != nil {
-		t.Fatal(err)
-	}
-	definition, err := initLexicalEntry([]byte("<DEF>FW^<@Process@><DEF>"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	definition.Lexeme.POS = "noun"
-	if err := definition.Lexeme.reLabel(`"Widget|-s|-al|-ing"`); err != nil {
-		t.Fatal(err)
-	}
-	tokens := grammarTestTokens(t, "\"Decorated\" describes any Widget as `<DEF>A^<@Widget@><DEF>`", gram)
-	scope := &lexicalScope{records: map[string]*record{"Widget": {ID: "Widget", Type: definition.Lexeme.getValueType(), Value: definition}}}
-	for _, tok := range tokens {
-		tok.scope = scope
-	}
-	if state, err := (semanticResolver{}).bindToken(tokens[3]); err != nil || state != lookupFound {
-		t.Fatal("dynamic noun did not bind")
-	}
-	statement, err := initStatementGram("verbs.descriptive.active", tokens, gram)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = statement.build(); err != nil {
-		t.Fatal(err)
-	}
+	gram := scopeTestGrammar(t)
+	tokens, definition := widgetTokens(t, gram, "\"Decorated\" describes any Widget as `<DEF>A^<@Widget@><DEF>`", 3)
+	statement, err := buildGrammarNode(initStatementGram("verbs.descriptive.active", tokens, gram))
+	requireFrontendSuccess(t, err)
 	records, err := statement.getDeclarations()
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	if len(records) != 1 || records[0].Record.ID != "Decorated" || records[0].Record.Value.Lexeme.POS != "adjective" || strings.Trim(records[0].Record.Value.Lexeme.Value, "`") != "A^<@Widget@>" {
 		t.Fatalf("explicit descriptor definition was not extracted: record=%+v lexeme=%+v", records[0], records[0].Record.Value.Lexeme)
 	}
@@ -326,22 +242,12 @@ func TestGrammarDescriptorExtractionUsesExplicitDefinition(t *testing.T) {
 }
 
 func TestGrammarNewLexicalTypeRetainsDescriptorClause(t *testing.T) {
-	gram, err := loadGrammar(canonicalTestOptions())
-	if err != nil {
-		t.Fatal(err)
-	}
+	gram := scopeTestGrammar(t)
 	tokens := grammarTestTokens(t, "\"Featured\" is a New Adjective describing any Service or Object", gram)
-	statement, err := initStatementGram("verbs.passive.root", tokens, gram)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = statement.build(); err != nil {
-		t.Fatal(err)
-	}
+	statement, err := buildGrammarNode(initStatementGram("verbs.passive.root", tokens, gram))
+	requireFrontendSuccess(t, err)
 	records, err := statement.getDeclarations()
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	if len(records) != 1 || records[0].Record.ID != "Featured" || records[0].Record.Value.Lexeme.POS != "adjective" {
 		t.Fatalf("raw lexical type was not initialized: %+v", records)
 	}
@@ -367,37 +273,25 @@ func TestGrammarNativeSubjectReferenceAndDefinedVerbs(t *testing.T) {
 		{"Render unknown", false},
 	} {
 		t.Run(example.source, func(t *testing.T) {
-			gram, err := loadGrammar(canonicalTestOptions())
-			if err != nil {
-				t.Fatal(err)
-			}
+			gram := scopeTestGrammar(t)
 			verb, err := initLexicalEntry([]byte("<DEF>BOD^<@Input|Thing@><DEF>"))
-			if err != nil {
-				t.Fatal(err)
-			}
+			requireFrontendSuccess(t, err)
 			verb.Lexeme.POS = "verb"
-			if err := verb.Lexeme.reLabel(`"Render|-s|-ed|-ing|-er"`); err != nil {
-				t.Fatal(err)
-			}
+			requireFrontendSuccess(t, verb.Lexeme.reLabel(`"Render|-s|-ed|-ing|-er"`))
 			tokens := grammarTestTokens(t, example.source, gram)
 			scope := &lexicalScope{records: map[string]*record{"Render": {ID: "Render", Type: verb.Lexeme.getValueType(), Value: verb}}}
 			kind := ""
 			for _, tok := range tokens {
 				tok.scope = scope
 				state, err := (semanticResolver{}).bindToken(tok)
-				if err != nil {
-					t.Fatal(err)
-				}
+				requireFrontendSuccess(t, err)
 				if state == lookupFound {
 					kind = tok.tType
 				} else if state != lookupAbsent {
 					t.Fatalf("unexpected synthetic binding state: %s", state)
 				}
 			}
-			statement, err := initStatementGram(kind, tokens, gram)
-			if err == nil {
-				err = statement.build()
-			}
+			statement, err := buildGrammarNode(initStatementGram(kind, tokens, gram))
 			if (err == nil) != example.valid {
 				t.Fatalf("valid=%v error=%v", example.valid, err)
 			}

@@ -7,7 +7,7 @@ source meaning into AML, and Logiceme composes native Rust through logeme templa
 
 ## Current development boundary
 
-This checkout supports one standalone App using core Print. The standard
+One standalone App can use [typed Functions](docs/guide/definitions.md#call-a-function) and core Print. The standard
 libraries and Runtime have been removed for reconstruction in L. Process
 supervision, capture and runtime-dependent words are unavailable. Publication
 is disabled, and existing releases describe earlier capabilities.

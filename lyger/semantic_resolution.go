@@ -2,7 +2,6 @@ package Lyger
 
 import (
 	"bytes"
-	"strconv"
 	"strings"
 
 	"github.com/l-programming-language/l/lerrors"
@@ -105,17 +104,22 @@ func (r semanticResolver) lookup(tok *token) (*tokenBinding, lookupState, error)
 		return nil, lookupAbsent, lerrors.Internal.Errorf("reference %q has no lexical scope", tok.rawBytes)
 	}
 	for ; scope != nil; scope = scope.parent {
-		binding, state, err := scope.lookupLocal(tok.rawBytes, r.expectedPOS)
+		binding, state, err := scope.lookupToken(tok, r.expectedPOS)
 		if err != nil || state != lookupAbsent {
 			if r.contracts != nil && state == lookupFound && err == nil {
 				r.contracts.lookupReasons[tok] = "existing lexical scope: complete qualified query before owner-prefix traversal"
 			}
 			return binding, state, err
 		}
-		if function := scope.function; function != nil && function.Return != nil {
-			prefix := function.Return.ID[:strings.LastIndex(function.Return.ID, ".")+1]
-			if binding, ok := function.Return.binding(newBindingQuery([]byte(prefix + string(tok.rawBytes)))); ok {
-				return binding, lookupFound, nil
+		if function := scope.function; function != nil && function.Definition != nil {
+			owner := function.Definition
+			if binding, state, err := r.lookupMember(owner, tok.rawBytes); binding != nil || err != nil {
+				return binding, state, err
+			}
+			for _, d := range scope.unitRoot().reserved([]byte(owner.ID + "'s " + string(tok.rawBytes))) {
+				if d.Record == nil {
+					return nil, lookupPending, nil
+				}
 			}
 		}
 		// A local owner commits the remaining path to that namespace, even
@@ -278,26 +282,4 @@ func (r semanticResolver) member(owner semanticOwner, tok *token, source *lState
 		}
 	}
 	return memberResolution{}, false, nil
-}
-
-func (r semanticResolver) declarationID(statement *lStatement, index int) (string, error) {
-	label, err := strconv.Unquote(string(statement.tokens[index].rawBytes))
-	if err != nil {
-		return "", lerrors.Syntax.Wrap(err, "")
-	}
-	root := strings.SplitN(label, "|", 2)[0]
-	if index > 0 {
-		previous := statement.tokens[index-1]
-		if _, possessed := possessiveOwner(string(previous.rawBytes)); possessed {
-			owner, ready, err := r.owner(previous)
-			if err != nil {
-				return "", err
-			}
-			if !ready {
-				return "", lerrors.UnresolvedReference.Errorf("member declaration owner %q is unresolved", previous.rawBytes)
-			}
-			return owner.Namespace + "." + root, nil
-		}
-	}
-	return root, nil
 }

@@ -15,6 +15,7 @@ type tokenBinding struct {
 	POS        string
 	Form       string
 	Possessive bool
+	qualified  bool // An explicit owner pins the selected operation across expansion.
 }
 
 // cloneUse isolates mutable invocation arguments from the stored definition.
@@ -216,25 +217,33 @@ func bindingContextPOS(tokens []*token, index int) partOfSpeech {
 // the owner's namespace. The tokens retain their separate grammatical roles.
 func (r semanticResolver) bindStatementMembers(statement *lStatement) (bool, error) {
 	ready := true
+	var subject, action *token
 	for i, member := range statement.tokens {
-		contextual := r
-		contextual.expectedPOS = bindingContextPOS(statement.tokens, i)
-		if r.scopes != nil {
-			if binding, ok := r.scopes.Pronouns[member]; ok && binding.Kind == scopeParagraph {
-				rec, err := r.reference(member)
-				if err != nil {
-					return false, err
-				}
-				if rec == nil {
-					ready = false
-				}
-			}
-		}
 		var owner *token
 		possessed := false
 		if i > 0 {
 			owner = statement.tokens[i-1]
 			_, possessed = possessiveOwner(string(owner.rawBytes))
+			if subject == nil && !possessed && owner.getPOS(true) != "article" && owner.getPOS(true) != "adjective" {
+				subject, action = owner, member
+				if ready && r.scopes != nil && !r.bindAppScope(statement, subject, statement.tokens[i:]) {
+					return false, nil
+				}
+			}
+		}
+		contextual := r
+		contextual.expectedPOS = bindingContextPOS(statement.tokens, i)
+		if r.scopes != nil {
+			if binding, ok := r.scopes.Pronouns[member]; ok && binding.Kind == scopeParagraph {
+				if rec := r.semantics.Subjects[binding.TargetToken]; rec != nil {
+					if scope := rec.storageScope; ready && scope != nil && scope.kind == lexicalApp && scope != member.scope {
+						return false, lerrors.UnresolvedReference.Errorf("App-local binding %s is not visible here", rec.ID)
+					}
+					member.binding = &tokenBinding{Record: rec, Root: rec.ID, Form: "root"}
+				} else {
+					ready = false
+				}
+			}
 		}
 		if !possessed {
 			// Any inherited environment must reconsider local reservations, including
@@ -284,21 +293,14 @@ func (r semanticResolver) bindStatementMembers(statement *lStatement) (bool, err
 		}
 		member.mem = resolved.Value
 		member.binding, member.tType, member.defined = resolved.Binding, resolved.Type, resolved.Binding != nil
+		if member.binding != nil {
+			member.binding.qualified = true
+		}
 		member.bindingError = nil
 	}
 	// A grammatical subject selects its action namespace just as a possessive
 	// selects a member. Keep the subject; it is not an invented argument.
-	for index, subject := range statement.tokens {
-		if subject.getPOS(true) == "article" || subject.getPOS(true) == "adjective" {
-			continue
-		}
-		if subject.isDeclare() || subject.binding == nil || subject.getPOS(true) == "verb" || index+1 >= len(statement.tokens) {
-			break
-		}
-		action := statement.tokens[index+1]
-		if action.getPOS(true) == "preposition" {
-			break
-		}
+	if subject != nil && !subject.isDeclare() && subject.binding != nil && subject.getPOS(true) != "verb" && action.getPOS(true) != "preposition" {
 		if err := validateAuthoredName(action.rawBytes); err != nil {
 			return false, err
 		}
@@ -311,31 +313,64 @@ func (r semanticResolver) bindStatementMembers(statement *lStatement) (bool, err
 			action.mem = &entry{}
 			action.mem.bindFrom(member.Record.Value)
 		}
-		break
 	}
 	return ready, nil
 }
 
-// A later reference to a plain declaration in the same statement can be parsed
-// as a noun before atomic registration. No value or semantic record is guessed:
-// publication resolves this source edge before the statement leaves registration.
+// Resolve the subject before binding any clauses. App aliases share their
+// underlying App, while the surrounding lexical scope still owns the subject.
+func (r semanticResolver) bindAppScope(stmt *lStatement, subject *token, body []*token) bool {
+	var owner *record
+	if subject.binding != nil {
+		owner = subject.binding.Record
+	} else if ordered := r.scopes.byStatement[stmt]; ordered != nil && subject.tType == "type.applicative.app" {
+		incoming := ordered.IncomingSubjectToken
+		owner = r.semantics.Subjects[incoming]
+		if incoming != nil && owner == nil {
+			return false
+		}
+	}
+	if owner == nil || owner.Value == nil || owner.Value.Applicative == nil || owner.Value.Applicative.App == nil {
+		return true
+	}
+	local := subject.scope.appBody(owner.Value.Applicative.App)
+	for _, tok := range body {
+		tok.scope = local
+		if d := r.scopes.declarations[tok]; d != nil && d.Scope != local {
+			moveReservation(d, local)
+		}
+	}
+	return true
+}
+
+// Expose only the earlier label's grammar. Registration must supply the
+// actual result record and signature before a later clause can use it.
 func (r semanticResolver) bindEarlierStatementDeclaration(statement *lStatement, index int, tok *token) bool {
-	if r.scopes == nil {
+	if r.scopes == nil || tok.numericLiteral {
 		return false
 	}
 	query := newBindingQuery(tok.rawBytes)
 	for _, candidate := range statement.tokens[:index] {
 		declaration := r.scopes.declarations[candidate]
-		if declaration == nil || declaration.Record != nil || declaration.Owner != nil ||
-			(!declaration.provisional && declaration.Scope != tok.scope) ||
-			declaration.SubjectID != query.word || strings.Contains(string(candidate.rawBytes), "|") {
+		if declaration == nil || declaration.Record != nil || declaration.Owner != nil || declaration.Scope != tok.scope {
 			continue
 		}
-		word := newLexeme("noun")
-		word.Root = query.word
+		word := newLexeme("verb")
+		if declaration.callable && word.declareFamily(string(candidate.rawBytes)) == nil {
+			rec := &record{ID: word.Root, Value: initEntry(valueFunction.String(), storageApplicative), word: word}
+			binding, ok := rec.binding(query)
+			if !ok {
+				continue
+			}
+			tok.mem, tok.binding, tok.tType = rec.Value, binding, binding.lexicalType()
+		} else if declaration.SubjectID == query.word && (declaration.callable || !strings.Contains(string(candidate.rawBytes), "|")) {
+			word.POS, word.Root = "noun", query.word
+			tok.mem, tok.tType = &entry{Type: storageLexeme, Lexeme: word}, "nouns.generic.root"
+		} else {
+			continue
+		}
 		tok.pendingDeclaration = candidate
-		tok.mem = &entry{Type: storageLexeme, Lexeme: word}
-		tok.tType, tok.defined = "nouns.generic.root", true
+		tok.defined = true
 		return true
 	}
 	return false

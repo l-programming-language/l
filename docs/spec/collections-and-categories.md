@@ -1,6 +1,6 @@
 # Collection and namespace categories
 
-List, Map and Dictionary remain distinct compiler meanings. The current standalone Print path does not provide runtime collection operations or the deleted Storage library.
+List, Map and Dictionary remain distinct compiler meanings. Runtime collection operations and the Storage library are unavailable.
 
 ## Lists
 

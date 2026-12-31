@@ -11,14 +11,10 @@ func constructionTestCompilation(t *testing.T) *Compilation {
 	t.Helper()
 	config := canonicalTestOptions()
 	source, err := os.ReadFile("test/main.l")
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	compilation := NewLygerService(config).NewCompilation(source, "test/main.l")
 	compilation.Make()
-	if compilation.Error != nil {
-		t.Fatal(compilation.Error)
-	}
+	requireFrontendSuccess(t, compilation.Error)
 	return compilation
 }
 
@@ -37,9 +33,7 @@ func constructionTestShape(t *testing.T, node *constructionNode) constructionSha
 	}
 	for _, parameter := range node.Parameters {
 		nominal, err := nominalType(parameter.noun)
-		if err != nil {
-			t.Fatal(err)
-		}
+		requireFrontendSuccess(t, err)
 		shape.Parameters = append(shape.Parameters, nominal)
 	}
 	for _, wrapper := range node.Wrappers {
@@ -59,15 +53,11 @@ func TestConstructionDescriptorAliasesPreserveExpansion(t *testing.T) {
 	}
 	original := sites[0].valueObject()
 	baseline, err := compilation.constructObject(original, make(map[*descriptorRule]bool))
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	var descriptorIndex int = -1
 	for index, adjective := range original.adjectives {
 		descriptor, err := compilation.descriptorFor(adjective)
-		if err != nil {
-			t.Fatal(err)
-		}
+		requireFrontendSuccess(t, err)
 		if descriptor != nil {
 			descriptorIndex = index
 			break
@@ -100,9 +90,7 @@ func TestConstructionDescriptorAliasesPreserveExpansion(t *testing.T) {
 		}
 		variant.adjectives[descriptorIndex] = &aliasToken
 		actual, err := compilation.constructObject(&variant, make(map[*descriptorRule]bool))
-		if err != nil {
-			t.Fatal(err)
-		}
+		requireFrontendSuccess(t, err)
 		if !reflect.DeepEqual(constructionTestShape(t, actual), constructionTestShape(t, baseline)) {
 			t.Fatalf("descriptor alias %s changed application expansion", name)
 		}
@@ -127,9 +115,7 @@ func TestConstructionRejectsDescriptorForDifferentTarget(t *testing.T) {
 	var descriptorToken *token
 	for _, adjective := range application.adjectives {
 		descriptor, err := compilation.descriptorFor(adjective)
-		if err != nil {
-			t.Fatal(err)
-		}
+		requireFrontendSuccess(t, err)
 		if descriptor != nil {
 			descriptorToken = adjective
 			break
@@ -139,9 +125,7 @@ func TestConstructionRejectsDescriptorForDifferentTarget(t *testing.T) {
 		t.Fatal("application has no source-defined descriptor")
 	}
 	definition, err := compilation.descriptorFor(descriptorToken)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	serviceObject := definition.Rules[0].Object.phrase.orderedObjects()[0]
 	variant := *serviceObject
 	variant.adjectives = append(append([]*token(nil), serviceObject.adjectives...), descriptorToken)
@@ -172,22 +156,22 @@ func TestConstructionParametersRequireProvidedNominalBody(t *testing.T) {
 	}
 }
 
+func parameterizedConstructor(node *constructionNode) *constructionNode {
+	if node.Definition != nil && node.InputsDefined && node.OutputsDefined {
+		return node
+	}
+	for _, child := range node.Children {
+		if found := parameterizedConstructor(child); found != nil {
+			return found
+		}
+	}
+	return nil
+}
+
 func TestConstructionFunctionSlotsRequireDeclaredParameters(t *testing.T) {
 	compilation := constructionTestCompilation(t)
 	construction := compilation.Semantics.Constructions[0]
-	var findDefinition func(*constructionNode) *constructionNode
-	findDefinition = func(node *constructionNode) *constructionNode {
-		if node.Definition != nil && node.InputsDefined && node.OutputsDefined {
-			return node
-		}
-		for _, child := range node.Children {
-			if found := findDefinition(child); found != nil {
-				return found
-			}
-		}
-		return nil
-	}
-	function := findDefinition(construction.Root)
+	function := parameterizedConstructor(construction.Root)
 	if function == nil || len(function.Parameters) == 0 {
 		t.Fatal("source application contains no parameterized function")
 	}

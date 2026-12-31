@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-const paragraphDescriptorWidget = "Define \"Widget|-s|-al|-ing\" as `<DEF>FW{|Func{Key: <@Name|Text@>, Inputs: <@Inputs|Props@>, Outputs: <@Outputs|Texts@>}Func|}^(<@Process@>)<DEF>`.\n"
+const paragraphDescriptorWidget = "Define \"Widget|-s|-al|-ing\" as `<DEF>" + functionDeclaration + "<DEF>`.\n"
 
 func TestParagraphDescriptorTargetDeclarationIdentity(t *testing.T) {
 	for _, target := range []string{"Widget", "Handle"} {
@@ -38,6 +38,7 @@ func TestParagraphDescriptorNominalConstructionIdentity(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			source := memberResolutionSource{}
 			source.main = paragraphGlobals + paragraphDescriptorWidget +
+				"Use Function's Return as Widget's \"Return|-s|-ed|-ing|-er\".\n" +
 				"Use Widget as \"Handle|-s|-like|--ing\".\n" +
 				"\"Wrapped\" describes any Widget as `<DEF>[[\"A\", \"<@Widget@>\"]]<DEF>`.\n" +
 				"\"Entry\" describes a Generic `main` Widget of any Process with No Inputs and No Outputs.\n" + tc.local +

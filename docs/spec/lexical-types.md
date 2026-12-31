@@ -2,10 +2,10 @@
 
 | Lexical type | Role in a sentence | Examples |
 | --- | --- | --- |
-| Nouns | Name values, categories, members, or references. | `Text`, `App`, a declared name, `it` |
-| Verbs | Express actions and relationships. | `Create`, `Define`, core `Print` |
-| Adjectives | Qualify nouns or describe how to construct them. | `Public`, `New`, `Generic`, `Basic`, `Main` |
-| Adverbs | Modify an action, declaration, comparison, or sequence. | `Publicly`, `Not`, `Less`, `Greater`, `Then` |
+| <a id="noun"></a>[Nouns](../reference/word-glossary.md#word-type-noun) | Name values, categories, members, or references. | `Text`, `App`, a declared name, `it` |
+| <a id="verb"></a>[Verbs](../reference/word-glossary.md#word-type-verb) | Express actions and relationships. | `Create`, `Define`, core `Print` |
+| <a id="adjective"></a>[Adjectives](../reference/word-glossary.md#word-type-adjective) | Qualify nouns or describe how to construct them. | `Public`, `New`, `Generic`, `Basic`, `Main` |
+| <a id="adverb"></a>[Adverbs](../reference/word-glossary.md#word-type-adverb) | Modify an action, declaration, comparison, or sequence. | `Publicly`, `Not`, `Less`, `Greater`, `Then` |
 | Articles | Mark a reference, declaration, argument, or absence. | `the`, `a`/`an`, `any`, `no` |
 | Prepositions | Connect a phrase to its value, definition, owner, or source. | `as`, `of`, `with`, `from`, `to`, `for` |
 
@@ -30,22 +30,6 @@ Noun, Verb, Adjective, and Adverb are recognized lexical declaration categories.
 
 Attribute and Definition are [applicational categories](applicational-types.md#attributes-and-definitions). A source-defined word can carry a native definition, but the word's grammatical role remains distinct from that implementation. Similarly, an adjective descriptor supplies construction rules rather than an ordinary object field.
 
-### Noun
-
-[Noun in the Word Glossary](../reference/word-glossary.md#word-type-noun).
-
-### Verb
-
-[Verb in the Word Glossary](../reference/word-glossary.md#word-type-verb).
-
-### Adjective
-
-[Adjective in the Word Glossary](../reference/word-glossary.md#word-type-adjective).
-
-### Adverb
-
-[Adverb in the Word Glossary](../reference/word-glossary.md#word-type-adverb).
-
 ## Describe with an adjective
 
 <!-- example:main-descriptor -->
@@ -54,4 +38,4 @@ The first sentence declares Main as an Adjective targeting Service, Object, or F
 
 ## Define and use a word
 
-The [authoring guide](../guide/definitions.md#compose-a-source-action) explains typed source actions and [word forms](lexical-structure.md#vocabulary-and-inflection). Choose a meaning and grammatical role before declaration syntax. The current CLI supports one standalone App with core Print.
+The [authoring guide](../guide/definitions.md#compose-a-source-action) explains typed source actions, [Function calls](../guide/definitions.md#call-a-function) and [word forms](lexical-structure.md#vocabulary-and-inflection). Choose a meaning and grammatical role before declaration syntax.

@@ -7,7 +7,7 @@ import (
 )
 
 // Native instruction composition uses the checked semantic plan and the frozen
-// AML control/operand interface. Source definitions still own calls and returns.
+// AML control/operand interface. Source definitions own declarations and result transfers.
 type nativeInstructionComposer struct {
 	compilation     *Compilation
 	active, dynamic map[*record]bool
@@ -20,25 +20,50 @@ func (e *nativeInstructionComposer) instructions(body []*orchestrationInstructio
 		if err != nil {
 			return DefinitionInstance{}, current.Source.wrapError(err)
 		}
-		if instance.result != nil && instance.Expression == "" && instance.Words == nil {
-			return DefinitionInstance{}, current.Source.wrapError(lerrors.TypeMismatch.Errorf("a value reference is not an executable definition"))
-		}
-		for _, step := range definitionSteps(instance) {
-			if step.Words != nil {
-				if len(step.Words) != 1 {
-					return DefinitionInstance{}, current.Source.wrapError(lerrors.InvalidConfiguration.Errorf("definition composition requires one ordered word"))
-				}
-				step.Expression, step.Words = strings.Join(step.Words[0], "*"), nil
-			}
-			// An expression used as a statement still executes once. Frozen
-			// declaration forms own discarding its result and punctuation.
-			if form, err := definitionValueBindingForm(step); err == nil {
-				step.Expression = form + "{|Key: ~_~|}^(" + step.Expression + ")"
-			}
-			steps = append(steps, step)
+		steps, err = appendStatement(steps, instance)
+		if err != nil {
+			return DefinitionInstance{}, current.Source.wrapError(err)
 		}
 	}
 	return composeDefinitionSequence(steps), nil
+}
+
+// Only statement positions discard untyped native expressions. Calls with
+// declared outputs must bind them before entering the statement sequence.
+func (instance DefinitionInstance) checkStatement() error {
+	if instance.call != nil && instance.call.outputs != 0 {
+		return lerrors.TypeMismatch.Errorf("Function requires %d result names", instance.call.outputs)
+	}
+	if instance.result != nil && instance.Expression == "" && instance.Words == nil {
+		return lerrors.TypeMismatch.Errorf("a value reference is not an executable definition")
+	}
+	return nil
+}
+
+func (instance DefinitionInstance) checkOperand() error {
+	if call := instance.call; call != nil && call.outputs != 1 {
+		return lerrors.TypeMismatch.Errorf("Function operand requires one result, got %d", call.outputs)
+	}
+	return nil
+}
+
+func appendStatement(steps []DefinitionInstance, instance DefinitionInstance) ([]DefinitionInstance, error) {
+	if err := instance.checkStatement(); err != nil {
+		return nil, err
+	}
+	for _, step := range definitionSteps(instance) {
+		if step.Words != nil {
+			if len(step.Words) != 1 {
+				return nil, lerrors.InvalidConfiguration.Errorf("definition composition requires one ordered word")
+			}
+			step.Expression, step.Words = strings.Join(step.Words[0], "*"), nil
+		}
+		if form, err := definitionValueBindingForm(step); err == nil {
+			step.Expression = form + "{|Key: ~_~|}^(" + step.Expression + ")"
+		}
+		steps = append(steps, step)
+	}
+	return steps, nil
 }
 
 func (e *nativeInstructionComposer) instruction(current *orchestrationInstruction) (DefinitionInstance, error) {
@@ -51,6 +76,24 @@ func (e *nativeInstructionComposer) instruction(current *orchestrationInstructio
 		instance, _, err := e.compilation.instantiateStaticAction(source.Application, nil, e.active, e.dynamic)
 		return instance, err
 	}
+	if source.Initializer != nil && (source.Value.Kind == operandSymbol || source.Value.Type == valueText || source.Initializer.callsFunction()) {
+		value, _, err := e.compilation.staticObjectArgument(source.Initializer, nil, e.active, e.dynamic)
+		if err != nil {
+			return DefinitionInstance{}, err
+		}
+		staged, err := e.compilation.atomArgument(value)
+		if err != nil {
+			return DefinitionInstance{}, err
+		}
+		result, steps := staged.boundResult()
+		rec := source.Target.Record
+		result.pending = nil // The assignment consumes the output.
+		e.compilation.locals[rec] = result.selected(rec)
+		return composeDefinitionSequence(steps), nil
+	}
+	if source.Kind == instructionCall && len(current.Actions) > 0 {
+		return e.instructions(current.Actions)
+	}
 	if source.Kind != instructionIf {
 		return DefinitionInstance{}, lerrors.Unsupported.Errorf("%s requires unavailable runtime execution", source.Kind)
 	}
@@ -58,11 +101,15 @@ func (e *nativeInstructionComposer) instruction(current *orchestrationInstructio
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
-	then, err := e.instructions(current.Then)
+	branch := func(body []*orchestrationInstruction) (DefinitionInstance, error) {
+		defer e.compilation.branchScope()()
+		return e.instructions(body)
+	}
+	then, err := branch(current.Then)
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
-	otherwise, err := e.instructions(current.Else)
+	otherwise, err := branch(current.Else)
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
@@ -70,21 +117,15 @@ func (e *nativeInstructionComposer) instruction(current *orchestrationInstructio
 	if len(current.Else) != 0 {
 		parts = append(parts, nativeProcess(otherwise))
 	}
-	expression := "BOG^GI^("
-	for i, part := range parts {
-		if i > 0 {
-			expression += "*"
-		}
-		expression += part.Expression
-	}
 	result := composeDefinitionSequence(parts)
-	result.Expression, result.sequence = expression+")", nil
+	result.Expression, result.sequence = "BOG^GI^("+result.Expression+")", nil
+	result.returns = then.returns && otherwise.returns
 	result.Span = source.Source
 	return result, nil
 }
 
 func (e *nativeInstructionComposer) condition(condition *orchestrationCondition) (DefinitionInstance, error) {
-	left, err := nativeConditionArgument(condition.Left)
+	left, err := e.nativeConditionArgument(condition.Left)
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
@@ -92,15 +133,14 @@ func (e *nativeInstructionComposer) condition(condition *orchestrationCondition)
 	if !ok {
 		return DefinitionInstance{}, lerrors.Internal.Errorf("invalid planned condition operator")
 	}
-	operands := []DefinitionArgument{left}
+	operands := []DefinitionArgument{left, {Kind: "Truth", Text: "true"}}
 	operator := "=="
-	operands = append(operands, DefinitionArgument{Kind: "Truth", Text: "true"})
 	if op != conditionTruth {
 		operator, ok = op.NativeOperator()
 		if !ok {
 			return DefinitionInstance{}, lerrors.Unsupported.Errorf("%s requires unavailable runtime execution", condition.Source.Operator)
 		}
-		right, err := nativeConditionArgument(condition.Right)
+		right, err := e.nativeConditionArgument(condition.Right)
 		if err != nil {
 			return DefinitionInstance{}, err
 		}
@@ -113,12 +153,18 @@ func (e *nativeInstructionComposer) condition(condition *orchestrationCondition)
 	return composeNativeAML("DE{|Ops: ~&[Op{Type: Calculate, Prefix: "+prefix+", Operator: "+operator+", Operands: &[<@Operands|Atoms@>]&}Op]&~|}", SourceSpan{}, map[string]DefinitionArgument{"Operands": definitionAtomListArgument(operands...)})
 }
 
-func nativeConditionArgument(value *orchestrationValue) (DefinitionArgument, error) {
+func (e *nativeInstructionComposer) nativeConditionArgument(value *orchestrationValue) (DefinitionArgument, error) {
 	if value == nil {
 		return DefinitionArgument{}, lerrors.Internal.Errorf("planned value is missing")
 	}
-	if value.Source != nil && value.Source.Atom != nil {
-		return *value.Source.Atom, nil
+	if local, ok := e.compilation.locals[value.Record]; ok {
+		return local, nil
+	}
+	if value.Source != nil && value.Source.Native {
+		if value.Record != nil && value.Record.definitionArgument != nil {
+			return DefinitionArgument{}, lerrors.Unsupported.Errorf("local %s is out of scope", value.Record.ID)
+		}
+		return e.compilation.staticOperandArgument(value.Source.Token)
 	}
 	if value.Literal != nil {
 		return nativeLiteralArgument(value.Literal)
@@ -158,6 +204,8 @@ func composeDefinitionSequence(steps []DefinitionInstance) DefinitionInstance {
 	result := DefinitionInstance{sequence: []DefinitionInstance{}}
 	var expressions []string
 	for _, step := range steps {
+		result.fixedCalls = append(result.fixedCalls, step.fixedCalls...)
+		result.returns = result.returns || step.returns
 		result.Dependencies = append(result.Dependencies, step.Dependencies...)
 		result.Bindings = append(result.Bindings, step.Bindings...)
 		for _, child := range appendDefinitionSequence(nil, step) {

@@ -1,6 +1,7 @@
 package Lyger
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/l-programming-language/l/lerrors"
@@ -16,23 +17,8 @@ type runtimeTypeRef struct {
 }
 
 func (a runtimeTypeRef) equal(b runtimeTypeRef) bool {
-	if a.Kind != b.Kind || a.Definition != b.Definition || (a.Element == nil) != (b.Element == nil) || len(a.Inputs) != len(b.Inputs) || len(a.Outputs) != len(b.Outputs) {
-		return false
-	}
-	if a.Element != nil && !a.Element.equal(*b.Element) {
-		return false
-	}
-	for i := range a.Inputs {
-		if !a.Inputs[i].equal(b.Inputs[i]) {
-			return false
-		}
-	}
-	for i := range a.Outputs {
-		if !a.Outputs[i].equal(b.Outputs[i]) {
-			return false
-		}
-	}
-	return true
+	return a.Kind == b.Kind && a.Definition == b.Definition && (a.Element == b.Element || a.Element != nil && b.Element != nil && a.Element.equal(*b.Element)) &&
+		slices.EqualFunc(a.Inputs, b.Inputs, runtimeTypeRef.equal) && slices.EqualFunc(a.Outputs, b.Outputs, runtimeTypeRef.equal)
 }
 
 func canonicalRuntimeType(ref runtimeTypeRef, aliases map[*record]*record) (runtimeTypeRef, error) {
@@ -97,40 +83,51 @@ func recordRuntimeType(rec *record) (runtimeTypeRef, error) {
 	return result, nil
 }
 
+func (s *semanticProgram) sourceType(object *objectGram) (runtimeTypeRef, error) {
+	typ, err := sourceTypeFromObject(object)
+	if err != nil {
+		return runtimeTypeRef{}, err
+	}
+	return canonicalRuntimeType(typ, s.Aliases)
+}
+
+// Only the element type may qualify a signature. Runtime reads also use
+// sourceTypeFromObject, but their owner and key belong to the instruction.
+func (t runtimeTypeRef) checkSignature(item *objectGram) error {
+	p := item.phrase
+	if t.Element == nil || p == nil {
+		return item.checkScalar()
+	}
+	if err := item.checkReference(item.name != nil || item.clause != nil || p.phrase != nil || len(p.clauses) != 0 ||
+		len(p.prepositions) != 1 || !p.prepositions[0].hasRole("preposition", "definement.definitive") || len(p.orderedObjects()) != 1); err != nil {
+		return err
+	}
+	return t.Element.checkSignature(p.obj)
+}
+
 func sourceTypeFromObject(object *objectGram) (runtimeTypeRef, error) {
 	if object == nil || object.noun == nil {
 		return runtimeTypeRef{}, lerrors.TypeMismatch.Errorf("missing runtime type")
 	}
 	if object.noun.binding != nil {
 		rec := object.noun.binding.Record
-		if rec != nil && rec.Value != nil && rec.Value.Applicative != nil && rec.Value.Applicative.Function != nil && rec.Value.Applicative.Function.Source != nil {
-			return rec.Value.Applicative.Function.Source.signature(), nil
+		if word := rec.bindingWord(); word != nil && word.callable {
+			return runtimeTypeRef{Kind: valueFunction, Definition: rec}, nil
 		}
 		if rec != nil && rec.runtimeType != nil && rec.runtimeType.Kind == valueFunction {
 			return *rec.runtimeType, nil
 		}
 	}
-	name, _ := checkType(object.noun.rawBytes)
-	kind, ok := parseValueType(name)
-	if !ok || kind == valueUnknown {
-		ok = false
-		for k, spelling := range valueTypeNames {
-			if strings.EqualFold(spelling, string(object.noun.rawBytes)) {
-				kind, ok = valueType(k), true
-				break
-			}
-		}
+	name := string(object.noun.rawBytes)
+	index := slices.IndexFunc(valueTypeNames[:], func(s string) bool { return strings.EqualFold(s, name) })
+	if index <= 0 || valueType(index) == valueFunction {
+		return runtimeTypeRef{}, lerrors.TypeMismatch.Errorf("unknown runtime type %s", name)
 	}
-	if !ok {
-		return runtimeTypeRef{}, lerrors.TypeMismatch.Errorf("unknown runtime type %s", object.noun.rawBytes)
-	}
+	kind := valueType(index)
 	if !runtimeValueKind(kind) {
-		return runtimeTypeRef{}, lerrors.TypeMismatch.Errorf("%s is a source structure, not a runtime type", name)
+		return runtimeTypeRef{}, lerrors.TypeMismatch.Errorf("%s is a source structure, not a runtime type", kind)
 	}
 	result := runtimeTypeRef{Kind: kind}
-	if kind == valueFunction && object.noun.binding != nil {
-		result.Definition = object.noun.binding.Record
-	}
 	if kind == valueList || kind == valueMap || kind == valuePointer {
 		result.Element = &runtimeTypeRef{Kind: valueThing}
 		if object.phrase != nil && object.phrase.obj != nil && runtimeReadPhrase(object) != object.phrase {
@@ -142,4 +139,46 @@ func sourceTypeFromObject(object *objectGram) (runtimeTypeRef, error) {
 		}
 	}
 	return result, nil
+}
+
+// Only closed scalar signatures can cross the standalone Function boundary.
+// Other signatures retain their language types for semantic checking.
+func (t runtimeTypeRef) nativeSignature(scope string) (inputs, outputs []string, lifetime string) {
+	hasText := func(t runtimeTypeRef) bool { return t.Kind == valueText }
+	text := "&str"
+	if slices.ContainsFunc(t.Outputs, hasText) {
+		if first := slices.IndexFunc(t.Inputs, hasText); first < 0 {
+			text = "&'static str"
+		} else if slices.ContainsFunc(t.Inputs[first+1:], hasText) {
+			lifetime = scope
+			text = "&" + scope + " str"
+		}
+	}
+	typ := func(t runtimeTypeRef) string {
+		switch t.Kind {
+		case valueText:
+			return text
+		case valueNumber:
+			return "f64"
+		case valueTruth:
+			return "bool"
+		case valueFunction:
+			in, out, lt := t.nativeSignature(scope + "a")
+			if slices.Contains(in, "") || slices.Contains(out, "") {
+				return ""
+			}
+			if lt != "" {
+				lt = "for<" + lt + "> "
+			}
+			return lt + "fn(" + strings.Join(in, ", ") + ") -> (" + strings.Join(out, ", ") + ")"
+		}
+		return ""
+	}
+	for _, input := range t.Inputs {
+		inputs = append(inputs, typ(input))
+	}
+	for _, output := range t.Outputs {
+		outputs = append(outputs, typ(output))
+	}
+	return inputs, outputs, lifetime
 }

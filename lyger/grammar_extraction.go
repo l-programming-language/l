@@ -1,50 +1,23 @@
 package Lyger
 
 import (
-	"bytes"
 	"strings"
 
 	"github.com/l-programming-language/l/lerrors"
 )
 
-// recordID builds an ID string for the subject if subject is declarative
-func (sb *subjectGram) recordID() string {
-	return nominalRecordID(sb.article, sb.noun, sb.adjectives)
-}
-
-func nominalRecordID(article, noun *token, adjectives []*token) string {
-	reID := ""
-	if article != nil {
-		if article.tType == "articles.variable.root" {
-			reID += "*"
-		}
+func (sb *nominalGram) referenceID() string {
+	var parts []string
+	if sb.article != nil && sb.article.tType == "articles.variable.root" {
+		parts = append(parts, "*")
 	}
-	for _, adj := range valueModifiers(adjectives) {
-		if reID == "" {
-			reID += string(adj.rawBytes)
-		} else {
-			reID += "." + string(adj.rawBytes)
-		}
+	for _, adj := range valueModifiers(sb.adjectives) {
+		parts = append(parts, string(adj.rawBytes))
 	}
-	if noun != nil {
-		implicitRoot := noun.getImplicitRoot()
-		if reID == "" {
-			reID += strings.Replace(implicitRoot, `"`, ``, -1)
-		} else {
-			reID += "." + strings.Replace(implicitRoot, `"`, ``, -1)
-		}
-	}
-	return reID
-}
-
-// getDeclareLabel returns a declaration label for a new variable, i.e. "Execute|-s|-d|--ing|--or" or "Objective"
-func (sb *subjectGram) getDeclareLabel() (string, error) {
 	if sb.noun != nil {
-		if bytes.Contains(sb.noun.rawBytes, []byte(`"`)) {
-			return string(sb.noun.rawBytes), nil
-		}
+		parts = append(parts, strings.ReplaceAll(sb.noun.getImplicitRoot(), `"`, ""))
 	}
-	return "", lerrors.Syntax.Errorf("%s", "subject noun value not declarative: "+string(sb.noun.rawBytes))
+	return strings.Join(parts, ".")
 }
 
 // isLexical determines whether the declaration supplies a lexical definition.
@@ -66,26 +39,6 @@ type extractedDeclaration struct {
 	Record     *record
 	Visibility declarationVisibility
 	Alias      *record // Set only by associative registration; committed with the binding.
-}
-
-// getDeclaration of a built subjectGram returns declarations with their source tokens or an error
-//
-//	i.e. "y" as it's Output
-//	HINT: Output special keyword is always of primitive text
-func (sb *subjectGram) getDeclaration() (extractedDeclaration, error) {
-	if sb == nil || sb.noun == nil || sb.phrase == nil {
-		return extractedDeclaration{}, lerrors.Syntax.Errorf("subject declaration requires a noun and value phrase")
-	}
-	recEntry, valType, err := sb.phrase.getValue(sb.isLexical())
-	if err != nil {
-		return extractedDeclaration{}, err
-	}
-	return extractedDeclaration{Token: sb.noun, Record: &record{ID: sb.recordID(), Type: valType, Value: recEntry}}, nil
-}
-
-// referenceID builds an ID string for the object
-func (sb *objectGram) referenceID() string {
-	return nominalRecordID(sb.article, sb.noun, sb.adjectives)
 }
 
 // Construction uses nominal forms; a Function root also names its callable type.
@@ -142,14 +95,15 @@ func (sb *objectGram) getValue(lexical bool) (*entry, string, error) {
 	if sb.noun == nil || sb.noun.mem == nil {
 		return nil, "", lerrors.Internal.Errorf("object value requires a bound noun")
 	}
-	stored, err := sb.noun.mem.value()
+	mem := sb.noun.operandEntry()
+	stored, err := mem.value()
 	if err != nil {
 		return nil, "", err
 	}
 	switch sb.cType {
 	case "definitive", "argument":
 		value := &entry{}
-		value.bindFrom(sb.noun.mem)
+		value.bindFrom(mem)
 		switch value.Type {
 		case storageLexeme:
 			// An actor constructs a nominal value; its operation keeps its own
@@ -174,35 +128,30 @@ func (sb *objectGram) getValue(lexical bool) (*entry, string, error) {
 			return lexEnt, "lexeme.generic", nil
 		}
 		return sb.noun.mem, "primitive.text", nil
-	case "number":
-		return sb.noun.mem, "primitive.number", nil
-	case "truth":
-		return sb.noun.mem, "primitive.truth", nil
-	case "null":
-		return sb.noun.mem, "primitive.null", nil
+	case "number", "truth", "null":
+		return sb.noun.mem, "primitive." + sb.cType, nil
 	case "type", "type_argument":
 		if sb.noun.mem.Type == storageLexeme {
 			value := &entry{}
-			value.bindFrom(sb.noun.mem)
+			value.bindFrom(mem)
 			value.ID = ""
 			value.Lexeme.POS = strings.ToLower(value.Lexeme.POS)
 			value.Lexeme.Type = "generic"
 			return value, value.Lexeme.getValueType(), nil
 		}
-		id := sb.noun.mem.ID
-		if sb.article != nil && sb.article.tType == "articles.variable.root" {
-			id = "*"
-		}
-		if id != "" {
-			id += "."
-		}
-		id += strings.ToLower(stored.Type.String())
 		if sb.phrase != nil {
 			ent, entType, err := sb.phrase.getValue(lexical)
 			if err != nil {
 				return nil, "", err
 			}
-			ent.ID = id
+			prefix := sb.noun.mem.ID
+			if sb.article != nil && sb.article.tType == "articles.variable.root" {
+				prefix = "*"
+			}
+			if prefix != "" {
+				prefix += "."
+			}
+			ent.ID = prefix + strings.ToLower(stored.Type.String())
 			return ent, entType, nil
 		}
 		if !lexical {
@@ -232,7 +181,7 @@ func (sb *phraseGram) getValue(lexical bool) (*entry, string, error) {
 		if lexical && sb.subject == nil && sb.obj != nil {
 			return sb.obj.getValue(lexical)
 		}
-	case "value", "definitive":
+	case "type", "value", "definitive":
 		if sb.obj != nil {
 			return sb.obj.getValue(lexical)
 		}
@@ -250,10 +199,6 @@ func (sb *phraseGram) getValue(lexical bool) (*entry, string, error) {
 				return nil, "", err
 			}
 			return newEntry, "lexeme.verb.generic", nil
-		}
-	case "type":
-		if sb.obj != nil {
-			return sb.obj.getValue(lexical)
 		}
 	}
 	return nil, "", lerrors.Unsupported.Errorf("cannot extract value from phrase %q", sb.cType)
@@ -277,44 +222,45 @@ func (sb *clauseGram) getAction() (*entry, error) {
 	return actEnt, nil
 }
 
-// getValue returns a record entry and valueType for the assignable value of the clauseGram
-func (sb *clauseGram) getValue() (*entry, string, error) {
-	if sb == nil {
-		return nil, "", lerrors.Internal.Errorf("cannot extract value from a nil clause")
+func (s registrationSite) declarationValue() (*entry, string, error) {
+	p := s.predicate
+	if p == nil {
+		return s.subject.phrase.getValue(s.subject.isLexical())
 	}
-	if isDeclarativeGrammar(sb.sType) && sb.cType == "adjective" && sb.sType == "clause.descriptive.active" {
-		if sb.obj == nil {
-			return nil, "", lerrors.Internal.Errorf("descriptive clause requires an object value")
-		}
-		lexEntry, _, err := sb.obj.getValue(true)
-		if err != nil {
-			return nil, "", err
-		}
-		if lexEntry.Type != storageLexeme {
-			return nil, "", lerrors.Internal.Errorf("descriptive clause requires a lexical value")
-		}
-		lexEntry.Lexeme.POS = "adjective"
-		return lexEntry, lexEntry.Lexeme.getValueType(), nil
+	if p.cType == "assign" && p.obj != nil {
+		return p.obj.getValue(false)
 	}
-	return nil, "", lerrors.Unsupported.Errorf("cannot extract value from clause %q (%s)", sb.cType, sb.sType)
+	if p.cType != "descriptive" || len(p.clauses) == 0 {
+		return nil, "", lerrors.Unsupported.Errorf("cannot extract value from predicate %q", p.cType)
+	}
+	clause := p.clauses[0]
+	if clause.cType != "adjective" || clause.sType != "clause.descriptive.active" {
+		return nil, "", lerrors.Unsupported.Errorf("cannot extract value from clause %q (%s)", clause.cType, clause.sType)
+	}
+	value, _, err := clause.obj.getValue(true)
+	if err != nil {
+		return nil, "", err
+	}
+	if value.Type != storageLexeme {
+		return nil, "", lerrors.Internal.Errorf("descriptive clause requires a lexical value")
+	}
+	value.Lexeme.POS = "adjective"
+	return value, value.Lexeme.getValueType(), nil
 }
 
 func (sb *subjectGram) finishDeclaration(rec *record) error {
-	label, err := sb.getDeclareLabel()
-	if err != nil {
-		return err
-	}
+	label := string(sb.noun.rawBytes)
 	switch rec.Value.Type {
 	case storageLexeme:
-		var err error
-		if rec.Value.Runtime != nil {
-			// Native member projections are data bindings, not declarations of
-			// the configured member's lexical family.
-			err = rec.Value.Lexeme.reLabel(label)
-		} else {
-			err = rec.Value.Lexeme.declareFamily(label)
+		word := rec.Value.Lexeme
+		if word.callable && word.POS != "noun" {
+			return lerrors.Syntax.Errorf("a callable declaration requires a nominal type")
 		}
-		if err != nil {
+		if word.transfer && word.POS != "verb" {
+			return lerrors.Syntax.Errorf("Results requires a verb definition")
+		}
+		// Native projections are data bindings.
+		if err := rec.Value.Lexeme.applyLabel(label, rec.Value.Runtime == nil); err != nil {
 			return err
 		}
 	case storagePrimitive, storageApplicative, storageIterative:
@@ -325,59 +271,4 @@ func (sb *subjectGram) finishDeclaration(rec *record) error {
 		return lerrors.Internal.Errorf("invalid type to update: %s", rec.Value.Type)
 	}
 	return rec.compileMeta()
-}
-
-func (sb *subjectGram) passiveDeclaration(predicate *predicateGram) (extractedDeclaration, error) {
-	value, kind, err := predicate.getValue()
-	if err != nil {
-		return extractedDeclaration{}, err
-	}
-	if value == nil || kind == "" {
-		return extractedDeclaration{}, lerrors.Internal.Errorf("cannot extract declaration %q from %s", sb.recordID(), predicate.sType)
-	}
-	rec := &record{ID: sb.recordID(), Type: kind, Value: value}
-	if err := sb.finishDeclaration(rec); err != nil {
-		return extractedDeclaration{}, err
-	}
-	return extractedDeclaration{Token: sb.noun, Record: rec}, nil
-}
-
-// getValue returns a record entry and valueType for the assignable value of the predicate
-func (sb *predicateGram) getValue() (*entry, string, error) {
-	if sb == nil {
-		return nil, "", lerrors.Internal.Errorf("cannot extract value from a nil predicate")
-	}
-	switch sb.cType {
-	case "assign":
-		if sb.obj != nil {
-			return sb.obj.getValue(false)
-		}
-	case "descriptive":
-		if len(sb.clauses) > 0 {
-			return sb.clauses[0].getValue()
-		}
-	}
-	return nil, "", lerrors.Unsupported.Errorf("cannot extract value from predicate %q", sb.cType)
-}
-
-// getDeclarations retains each declaring node and its own visibility.
-func (sg *statementGram) getDeclarations() ([]extractedDeclaration, error) {
-	sites, err := sg.registrationSites()
-	if err != nil {
-		return nil, err
-	}
-	visibilities, err := sg.declarationVisibilities()
-	if err != nil {
-		return nil, err
-	}
-	var declarations []extractedDeclaration
-	for _, site := range sites {
-		extracted, err := site.declaration()
-		if err != nil {
-			return nil, err
-		}
-		extracted.Visibility = visibilities[extracted.Token]
-		declarations = append(declarations, extracted)
-	}
-	return declarations, nil
 }

@@ -4,26 +4,32 @@ import (
 	"github.com/l-programming-language/l/lerrors"
 )
 
-func buildConstructorPhrase(term grammarTerm, noun *token, modifiers []*token, named bool, tokens []*token, gram *grammar) (*phraseGram, error) {
+func (sb *nominalGram) constructorPhrase(dst **phraseGram, term grammarTerm, tokens []*token, named, coordinated bool) error {
+	noun, gram := sb.nounForm.projected(sb.noun), sb.gram
 	phrase, err := initPhraseGram(term.Name, tokens, gram)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if len(tokens) > 0 && tokens[0].hasRole("preposition", "definement.definitive") {
-		var err error
-		phrase.objectLimit, err = definitionGrammarSignature(noun, true, named)
-		if err == nil && gram.constructorSignature != nil {
-			phrase.objectLimit, err = gram.constructorSignature(noun, modifiers, named)
+		switch {
+		// Text owns one operand in a list. In a scalar position let textOperand diagnose surplus values.
+		case coordinated && noun != nil && noun.tType == "type.primitive.text" && nominalContext(nil, sb.adjectives):
+			phrase.objectLimit = grammarArity{Count: 1, Fixed: true}
+		case gram.constructorSignature != nil:
+			phrase.objectLimit, err = gram.constructorSignature(noun, sb.adjectives, named)
+		default:
+			phrase.objectLimit, err = definitionGrammarSignature(noun, true, named)
 		}
 		if err != nil {
 			gram.signatureError = err
-			return nil, err
+			return err
 		}
 	}
 	if err := phrase.build(); err != nil {
-		return nil, err
+		return err
 	}
-	return phrase, nil
+	*dst = phrase
+	return nil
 }
 
 // Fixed source signatures bound nested operands before a following sibling.
@@ -39,15 +45,11 @@ func definitionGrammarSignature(tok *token, constructor, named bool) (grammarAri
 	if tok == nil || tok.binding == nil || tok.binding.Record == nil {
 		return grammarArity{}, nil
 	}
-	if !constructor {
-		for scope := tok.scope; scope != nil; scope = scope.parent {
-			if function := scope.function; function != nil {
-				if function.Native && function.bindsReturn(tok) {
-					return grammarArity{Count: len(function.Constructor.Outputs), Fixed: true}, nil
-				}
-				break
-			}
-		}
+	if function := tok.scope.enclosingFunction(nil); !constructor && function != nil && function.Native && tok.binding.Record.transfersResults() {
+		return grammarArity{Count: len(function.Constructor.Outputs), Fixed: true}, nil
+	}
+	if word := tok.binding.Record.bindingWord(); !constructor && word != nil && len(word.Actions) > 0 && len(word.Inputs) == 1 {
+		return grammarArity{}, nil
 	}
 	header, err := recordHeader(tok.binding.Record, constructor, named)
 	return header.arity(), err
@@ -135,7 +137,9 @@ func buildBoundedGrammarObjects(term grammarTerm, tokens []*token, gram *grammar
 		if limit.Fixed && count == limit.Count {
 			return nil, nil, lerrors.Syntax.Errorf("source definition argument boundary")
 		}
-		object, err := buildGrammarNode(initObjectGram(term.Name, input, gram))
+		object, err := initObjectGram(term.Name, input, gram)
+		object.coordinated = term.Multiple
+		object, err = buildGrammarNode(object, err)
 		if err != nil {
 			return nil, nil, err
 		}

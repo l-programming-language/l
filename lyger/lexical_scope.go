@@ -13,6 +13,8 @@ type lexicalScope struct {
 	kind                scopeKind
 	unit                *SourceUnit
 	parent              *lexicalScope
+	apps                map[*App]*lexicalScope
+	outerApp            *lexicalScope
 	function            *sourceFunction
 	callableHeader      *lStatement
 	records             map[string]*record
@@ -31,6 +33,7 @@ const (
 	lexicalDictionary
 	lexicalParagraph
 	lexicalProcess
+	lexicalApp
 )
 
 // An explicit callable signature determines how its paragraph declarations bind.
@@ -45,6 +48,21 @@ func (s *lexicalScope) waitsForHeader(statement *lStatement) bool {
 }
 
 func (s *lexicalScope) isParagraph() bool { return s != nil && s.kind == lexicalParagraph }
+
+func (s *lexicalScope) appBody(app *App) *lexicalScope {
+	if s.apps == nil {
+		s.apps = make(map[*App]*lexicalScope)
+	}
+	if s.apps[app] == nil {
+		body := &lexicalScope{kind: lexicalApp, unit: s.unit, parent: s, records: make(map[string]*record)}
+		if s.isParagraph() {
+			body.outerApp = s.parent.appBody(app)
+		}
+		s.apps[app] = body
+	}
+	return s.apps[app]
+}
+
 func (s *lexicalScope) unitRoot() *lexicalScope {
 	for s != nil && (s.isParagraph() || s.kind == lexicalProcess) {
 		s = s.parent
@@ -74,22 +92,32 @@ type sourceParagraphKey struct {
 	Number     int
 }
 
+func (s *lexicalScope) candidates(raw []byte) map[string]*record {
+	if s.bindings != nil {
+		return s.bindings.words[newBindingQuery(raw).word]
+	}
+	return s.records
+}
+
 func (s *lexicalScope) lookupLocal(raw []byte, expected ...partOfSpeech) (*tokenBinding, lookupState, error) {
+	return s.lookupToken(&token{rawBytes: raw}, expected...)
+}
+
+func (s *lexicalScope) lookupToken(tok *token, expected ...partOfSpeech) (*tokenBinding, lookupState, error) {
 	// An unresolved local reserves every declared surface form before retries.
 	// This is inheritance, not activation: program/dictionary unit roots
 	// also reserve their local words before looking in the builtin parent.
 	if s.parent != nil {
-		for _, declaration := range s.reserved(raw) {
-			if declaration.Record == nil {
+		for _, declaration := range s.reserved(tok.rawBytes) {
+			if declaration.Record == nil && declaration.receiver != tok {
 				return nil, lookupPending, nil
 			}
 		}
 	}
-	records := s.records
-	if s.bindings != nil {
-		records = s.bindings.words[newBindingQuery(raw).word]
+	binding, err := resolveTokenBinding(tok.rawBytes, s.candidates(tok.rawBytes), expected...)
+	if binding == nil && err == nil && s.outerApp != nil {
+		return s.outerApp.lookupToken(tok, expected...)
 	}
-	binding, err := resolveTokenBinding(raw, records, expected...)
 	if err != nil || binding == nil {
 		return nil, lookupAbsent, err
 	}
@@ -115,14 +143,13 @@ func (s *lexicalScope) reserved(raw []byte) []*scopeDeclaration {
 func (d *scopeDeclaration) surfaceForms() []string {
 	prefix := ""
 	if d.Owner != nil {
-		// Owned members use their owner's table. Native type namespaces
-		// instead reserve the qualified form in the lexical environment.
-		name, _ := possessiveOwner(string(d.Owner.rawBytes))
-		kind, _ := checkType([]byte(name))
-		if kind == "Unknown" {
-			return nil
+		// Keep owner-member reservations distinct from native qualified
+		// names and dotted numeric tokens in the lexical namespace.
+		name := newBindingQuery(d.Owner.rawBytes).word
+		prefix = name + "'s "
+		if _, kind := checkType([]byte(name)); kind != storageUnknown {
+			prefix = name + "."
 		}
-		prefix = strings.ToLower(kind) + "."
 	}
 	label, err := parseDeclarationLabel(string(d.Token.rawBytes))
 	if err != nil {

@@ -24,27 +24,17 @@ func TestParagraphActivationFirstRunExitRetainsNestedInvocation(t *testing.T) {
 		t.Fatal("outer source invocation disappeared")
 	}
 	var operations int
-	var inspect func([]*instruction)
-	inspect = func(instructions []*instruction) {
-		for _, current := range instructions {
-			if current.Kind == instructionRun && current.CallSite != nil {
-				operations++
-				if current.CallSite != invocation {
-					t.Errorf("nested Run diagnostics point to %s:%d, want outer invocation at line %d", current.CallSite.source.Span.Path, current.CallSite.source.Span.Start.Line, invocation.source.Span.Start.Line)
-				}
-				if current.Statement == nil || !strings.HasPrefix(strings.TrimSpace(string(current.Statement.source.Raw)), "Create \"Launch") {
-					t.Error("nested Run lost its own definition-site attribution")
-				}
+	for _, current := range flattenedInstructions(result.Compilation.Semantics.Instructions) {
+		if current.Kind == instructionRun && current.CallSite != nil {
+			operations++
+			if current.CallSite != invocation {
+				t.Errorf("nested Run diagnostics point to %s:%d, want outer invocation at line %d", current.CallSite.source.Span.Path, current.CallSite.source.Span.Start.Line, invocation.source.Span.Start.Line)
 			}
-			inspect(current.Actions)
-			inspect(current.Then)
-			inspect(current.Else)
-			if current.Block != nil {
-				inspect(current.Block.Body)
+			if current.Statement == nil || !strings.HasPrefix(strings.TrimSpace(string(current.Statement.source.Raw)), "Create \"Launch") {
+				t.Error("nested Run lost its own definition-site attribution")
 			}
 		}
 	}
-	inspect(result.Compilation.Semantics.Instructions)
 	if operations != 1 {
 		t.Fatalf("nested Run operations = %d; want one source-expanded Run", operations)
 	}

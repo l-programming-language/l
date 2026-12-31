@@ -38,6 +38,39 @@ func TestAppBodyRetainsStaticCaptures(t *testing.T) {
 	}
 }
 
+func TestAppBodyChecksWholeScalarOperand(t *testing.T) {
+	const app = "Create \"Worker\" as a New Basic App.\n"
+	for _, operand := range []string{
+		"a New Text", "a New Text of 7", "a New Text of true", "a New Text of `a` and `b`",
+		"a New Text of a New Text of 7", "a New Text of Text",
+	} {
+		t.Run(operand, func(t *testing.T) {
+			distributionNegative(t, app+"Worker Prints "+operand+".\n", "main.l:2:", lerrors.TypeMismatch)
+		})
+	}
+	for _, operand := range []string{
+		"a New Text from Worker's Output", "a New Text of a New Text of Worker's Output",
+		"a New Text of `a` from Worker's Output", "a New Text with `ignored`",
+		"a New Text of No `text`", "a New Text of `a` or `b`", "a New `ignored`", "a Generic Text of `ignored`",
+	} {
+		t.Run(operand, func(t *testing.T) {
+			distributionNegative(t, app+"Worker Prints "+operand+".\n", "main.l:2:", lerrors.Unsupported)
+		})
+	}
+	conditional := "If Not true, define \"payload\" as `hidden`.\nUse payload as \"copy\".\n"
+	distributionNegative(t, conditional+app+"Worker Prints a New Text of copy.\n", "runtime value payload", lerrors.Unsupported)
+	distributionNegative(t, conditional+"Define \"message\" as a New Text of copy.\n"+app+"Worker Prints message.\n", "runtime value", lerrors.Unsupported)
+	distributionNegative(t, "Create \"Relay|-s|-ed|-ing|-er\" for Printing a New Text of any Text.\n"+app+"Worker Relays 7.\n", "requires Text", lerrors.TypeMismatch)
+	for _, operand := range []string{"a New Text of 7", "a New Text of `a` and `b`", "a New Text of Text"} {
+		distributionNegative(t, "Define \"message\" as "+operand+".\n"+app, "main.l:1:", lerrors.TypeMismatch)
+	}
+	for _, operand := range []string{"No Text", "No `ignored`", "a New Text of No `text`", "a New Text with `ignored`", "Text of `ignored`"} {
+		t.Run("declared "+operand, func(t *testing.T) {
+			distributionNegative(t, "Define \"message\" as "+operand+".\n"+app+"Worker Prints message.\n", "main.l:1:", lerrors.Unsupported)
+		})
+	}
+}
+
 func TestRuntimeRecordsFollowExpandedActionsAndAliases(t *testing.T) {
 	rec := planTestScalar("value", valueText, nil)
 	alias := planTestScalar("alias", valueText, nil)

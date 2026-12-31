@@ -12,13 +12,13 @@ import (
 // framing and replacement captures, including malformed and arbitrary bytes.
 func TestParserFramesPreserveExpressionSemantics(t *testing.T) {
 	for _, tc := range []struct {
-		kind              parseKind
+		kind              *parserPattern
 		open, close, expr string
 	}{
 		{parseLineStamp, "$$HEAD<", ">HEAD$$", `\$\$HEAD\<((?:.*?\r?\n?)*)\>HEAD\$\$`},
 		{parseInputs, "<@", "@>", `\<\@((?:.*?\r?\n?)*)\@\>`},
 	} {
-		t.Run(tc.kind.String(), func(t *testing.T) {
+		t.Run(tc.open, func(t *testing.T) {
 			oracle := regexp.MustCompile(tc.expr)
 			parts := []string{"", "plain", "雪\r\n\x00\xff", tc.open, tc.close, tc.open + tc.close,
 				tc.open + "one\r\ntwo" + tc.close, tc.open + tc.open + "nested" + tc.close,
@@ -52,11 +52,7 @@ func TestParserFramesPreserveExpressionSemantics(t *testing.T) {
 }
 
 func TestParserFramesKeepMultilineRepetition(t *testing.T) {
-	for _, kind := range []parseKind{parseLineStamp, parseInputs} {
-		pattern, err := kind.pattern()
-		if err != nil {
-			t.Fatal(err)
-		}
+	for _, pattern := range []*parserPattern{parseLineStamp, parseInputs} {
 		oracle := regexp.MustCompile(regexp.QuoteMeta(string(pattern.open)) + `((?:.*?\r?\n?)*)` + regexp.QuoteMeta(string(pattern.close)))
 		pieces := [][]byte{pattern.open, pattern.close, []byte("x"), []byte("\r"), []byte("\n"), []byte("\xff")}
 		random := rand.New(rand.NewSource(1)) //nolint:gosec // Fixed parser differential corpus, not security randomness.
@@ -66,13 +62,13 @@ func TestParserFramesKeepMultilineRepetition(t *testing.T) {
 				source = append(source, pieces[random.Intn(len(pieces))]...)
 			}
 			parser := newParser(source)
-			got, err := parser.parse(kind)
+			got, err := parser.parse(pattern)
 			if want := oracle.FindAll(source, -1); err != nil || !reflect.DeepEqual(got, want) {
-				t.Fatalf("%s parse %q: %q, %v; want %q", kind, source, got, err, want)
+				t.Fatalf("%s parse %q: %q, %v; want %q", pattern.open, source, got, err, want)
 			}
-			gotReplacement, err := parser.replaceAll(kind, []byte("<$1>"))
+			gotReplacement, err := parser.replaceAll(pattern, []byte("<$1>"))
 			if want := oracle.ReplaceAll(source, []byte("<$1>")); err != nil || !reflect.DeepEqual(gotReplacement, want) {
-				t.Fatalf("%s replace %q: %q, %v; want %q", kind, source, gotReplacement, err, want)
+				t.Fatalf("%s replace %q: %q, %v; want %q", pattern.open, source, gotReplacement, err, want)
 			}
 		}
 	}

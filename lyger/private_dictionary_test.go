@@ -27,7 +27,11 @@ func TestBuiltinPrivateDictionaryImport(t *testing.T) {
 	if c.Error != nil {
 		t.Fatal(c.Error)
 	}
-	bound, err := c.instantiateBuiltin("Internal.Place", map[string]DefinitionArgument{"Name": definitionReferenceArgument("target"), "Value": definitionReferenceArgument("source")})
+	selected, err := c.builtinRecord("Internal.Place")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bound, err := c.instantiateDefinition(selected, map[string]DefinitionArgument{"Name": definitionReferenceArgument("target"), "Value": definitionReferenceArgument("source")})
 	if err != nil || !strings.Contains(bound.Expression, "Value: ~source~") {
 		t.Fatalf("selected private composition: %s, %v", bound.Expression, err)
 	}

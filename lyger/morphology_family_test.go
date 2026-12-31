@@ -170,10 +170,7 @@ func TestMorphologySpellingPreservesSourceRoles(t *testing.T) {
 		t.Run(suffix, func(t *testing.T) {
 			spelling := "Fold" + suffix[1:]
 			source := fmt.Sprintf("Create %q for Printing any Text.\nCreate \"Worker\" as a New Basic App.\nWorker is %s `payload's,`.\n", "Fold|-s|"+suffix+"|-ing|-er", spelling)
-			c := paragraphPublicationSource(t, source)
-			if c.Error != nil {
-				t.Fatal(c.Error)
-			}
+			c := checkedPublication(t, source)
 			uses := 0
 			for _, statement := range testProgramStatements(c.Statements) {
 				for _, tok := range statement.tokens {
@@ -271,10 +268,7 @@ func TestMorphologySharedPassiveAndActorSpelling(t *testing.T) {
 	for _, actor := range []struct{ fix, spelling string }{{"-er", "Folder"}, {"-ed", "Folded"}} {
 		t.Run("constructor/"+actor.spelling, func(t *testing.T) {
 			source := strings.Replace(native, "%s", actor.fix, 1) + "Define \"Parcel|-s|-like|-ing\" as a New " + actor.spelling + " of 7.\n"
-			compilation := paragraphPublicationSource(t, source)
-			if compilation.Error != nil {
-				t.Fatal(compilation.Error)
-			}
+			compilation := checkedPublication(t, source)
 			found := false
 			for _, statement := range testProgramStatements(compilation.Statements) {
 				for _, tok := range statement.tokens {
@@ -297,10 +291,7 @@ func TestMorphologySharedPassiveAndActorSpelling(t *testing.T) {
 				"Define \"Marked\" as a New Adjective describing any Folded.\n" +
 				"It describes any Folded as `<DEF><@Folded@><DEF>`.\n" +
 				"Define \"Parcel|-s|-like|-ing\" as a " + construction + " Folded of 7.\n"
-			compilation := paragraphPublicationSource(t, source)
-			if compilation.Error != nil {
-				t.Fatal(compilation.Error)
-			}
+			compilation := checkedPublication(t, source)
 			for _, statement := range testProgramStatements(compilation.Statements) {
 				for _, tok := range statement.tokens {
 					if string(tok.rawBytes) == "Folded" && (tok.binding == nil || tok.binding.Record != compilation.Memory["Fold"] || tok.binding.Form != "objective") {
@@ -311,10 +302,7 @@ func TestMorphologySharedPassiveAndActorSpelling(t *testing.T) {
 		})
 	}
 	t.Run("passive", func(t *testing.T) {
-		compilation := paragraphPublicationSource(t, "Create \"Fold|-s|-ed|-ing|-ed\" for Printing any Text.\nCreate \"Worker\" as a New Basic App.\nWorker is Folded `payload`.\n")
-		if compilation.Error != nil {
-			t.Fatal(compilation.Error)
-		}
+		compilation := checkedPublication(t, "Create \"Fold|-s|-ed|-ing|-ed\" for Printing any Text.\nCreate \"Worker\" as a New Basic App.\nWorker is Folded `payload`.\n")
 		for _, statement := range testProgramStatements(compilation.Statements) {
 			for _, tok := range statement.tokens {
 				if string(tok.rawBytes) == "Folded" && (tok.binding == nil || tok.binding.Record != compilation.Memory["Fold"] || tok.binding.Form != "passive") {

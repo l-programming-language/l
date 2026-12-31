@@ -1,12 +1,8 @@
 package Lyger
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
-
-	nativetest "github.com/l-programming-language/l/internal/testsupport/native"
-	Logiceme "github.com/l-programming-language/l/logiceme"
 )
 
 const processPatternSource = "Define \"Dispatch|-es|-ed|-ing|-er\" to `<DEF>BOG^GI{|Key: ~<@Value@>~|}^(<@Payloadcase@>*<@Vacancy@>)<DEF>`.\n" +
@@ -25,12 +21,15 @@ func typedProcessSource(nativeType, signature, body string) string {
 
 func TestTypedProcessInputComposition(t *testing.T) {
 	source := typedProcessSource("String", "Inputs of \"payload\" as `String`", "Returning Payload")
-	c := compileDefinitionSource(t, source, "typed-process.l")
-	generated := generatedDefinitionSource(t, c, "Exercise")
-	if !strings.Contains(generated, ": String;") {
-		t.Fatalf("Process input annotation disappeared: %s", generated)
+	for _, body := range []string{"(<@Body@>)", "<@Body@>", "((<@Body@>))", "(((<@Body|Syllable@>)))"} {
+		t.Run(body, func(t *testing.T) {
+			c := compileDefinitionSource(t, strings.ReplaceAll(source, "(<@Body@>)", body), "typed-process.l")
+			if generated := generatedDefinitionSource(t, c, "Exercise"); !strings.Contains(generated, ": String;") {
+				t.Fatalf("Process input annotation disappeared: %s", generated)
+			}
+			testNativeDefinitionLibrary(t, c, "Exercise", "typed_process", `pub fn fallback()->String{String::new()}#[path="src/typed_process.rs"]mod generated;fn main(){assert_eq!(generated::exercise(Some(String::from("selected"))),"selected");assert_eq!(generated::exercise(None),"");}`)
+		})
 	}
-	testNativeDefinitionLibrary(t, c, "Exercise", "typed_process", `pub fn fallback()->String{String::new()}#[path="src/typed_process.rs"]mod generated;fn main(){assert_eq!(generated::exercise(Some(String::from("selected"))),"selected");assert_eq!(generated::exercise(None),"");}`)
 }
 
 func TestTypedProcessInputMovesOnlySelectedPayload(t *testing.T) {
@@ -58,24 +57,14 @@ func TestTypedProcessInputRejectsDoubleMove(t *testing.T) {
 func requireProcessNativeRejection(t *testing.T, source, diagnosticFragment string) {
 	t.Helper()
 	c := compileDefinitionSource(t, source, "process-input.l")
-	aml, err := c.ComposeLibrary("Exercise", "process_input")
-	if err != nil {
-		t.Fatal(err)
-	}
-	bundle, err := Logiceme.NewLogicemeService(c.Gram.resources).Evaluate(aml)
-	if err != nil {
-		t.Fatal(err)
-	}
-	files := make(map[string][]byte)
-	for index, name := range bundle.MapArrays[0] {
-		files[strings.TrimPrefix(name, "/")] = bundle.ByteArrays[0][index]
-	}
-	files["observe.rs"] = []byte(`pub fn fallback()->String{String::new()}pub fn consume(_:String){}#[path="src/process_input.rs"]mod generated;fn main(){let _=generated::exercise(None);}`)
-	directory := nativetest.Materialize(t, files)
-	tools := nativetest.Toolchain(t)
-	_, diagnostic, err := nativetest.BuildPrerequisite.Run(t, tools.Rustc, directory, nativetest.CleanEnvironment(tools.Rustc), "--edition=2024", "observe.rs", "-o", filepath.Join(directory, "observe"))
-	if err == nil || !strings.Contains(string(diagnostic), diagnosticFragment) {
-		t.Fatalf("typed Process lost native checking: %v: %s", err, diagnostic)
+	checkNativeLibrary(t, c, "Exercise", "process_input", `pub fn fallback()->String{String::new()}pub fn consume(_:String){}#[path="src/process_input.rs"]mod generated;fn main(){let _=generated::exercise(None);}`, diagnosticFragment)
+}
+
+func TestNativeMatchRequiresEveryReturn(t *testing.T) {
+	source := typedProcessSource("String", "Inputs of \"payload\" as `String`", "Returning Payload")
+	source = strings.Replace(source, "Returning a New Fallback", "Printing `empty`", 1)
+	if _, err := compileDefinitionSource(t, source, "partial.l").ComposeDefinition("Exercise"); err == nil || !strings.Contains(err.Error(), "does not return") {
+		t.Fatalf("missing branch return: %v", err)
 	}
 }
 
@@ -96,4 +85,13 @@ func TestStructuredProcessBindingArity(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestNativeMatchBranchLabels(t *testing.T) {
+	source := "Define \"Relay|-s|-ed|-ing|-er\" to `<DEF>KY{|Key: ~drop~, Inputs: ~&[0_u8]&~|}<DEF>`.\n" +
+		"Define \"Hold|-s|----eld|-ing|-er\" to `<DEF>OB{|Key: ~drop~, Value: ~<@Value@>~|}<DEF>`.\n" +
+		"Define \"Dispatch|-es|-ed|-ing|-er\" to `<DEF>BOG^GI{|Key: ~<@Value@>~|}^(E{|Statement: ~Some(job)~|}*<@Hit@>*E{|Statement: ~None~|}*<@Miss@>)<DEF>`.\n" +
+		strings.Replace(exerciseHeader, "No Inputs", "Inputs of \"value\" as `Option<f64>`", 1) +
+		"Dispatch Value, a New Process for Holding 7, and a New Process for Relaying.\nRelay.\nReturn 9.\n"
+	testNativeDefinitionLibrary(t, compileDefinitionSource(t, source, "branches.l"), "Exercise", "arms", `#[path="src/arms.rs"]mod generated;fn main(){for v in [Some(7.0),None]{assert_eq!(generated::exercise(v),9.0);}}`)
 }

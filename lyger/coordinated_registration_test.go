@@ -11,6 +11,19 @@ import (
 
 func TestProcessRegistrationFailureIsAtomic(t *testing.T) {
 	for _, tc := range []struct{ source, diagnostic string }{
+		{selectFunction + selectAlias + "Relay `value` as \"First\" and \"Last\".", "result names"},
+		{selectFunction + "Define \"Relayer\" as 7.\n" + selectAlias + "Show a New Relayer of `value`.", "ambiguous"},
+		{selectFunction + `Select as "Fetch|-es|-ed|-ing|-er" and then Use Fetch as "Relay|-s".`, "family"},
+		{selectFunction + "Select as \"Fetch|-es|-ed|-ing|-er\" and then Fetch `value` as \"First\" and \"Last\".", "result names"},
+		{selectFunction + "Select as \"Fetch|-es|-ed\" and then Show Fetch.", "family"},
+		{selectFunction + "Define \"Fetcher\" as 7.\nSelect as \"Fetch|-es|-ed|-ing|-er\" and then Show a New Fetcher of `value`.", "ambiguous"},
+		{`Define "first" as 1 and define No "last" as 2.`, "unsupported qualifier"},
+		{`Define "first" as 1 and use Print as No "Display|-s|-ed|-ing|-er".`, "unsupported qualifier"},
+		{`Create "Relay|-s|-ed|-ing|-er" for Using Print as No "Display|-s|-ed|-ing|-er".`, "unsupported qualifier"},
+		{`Create "Relay|-s|-ed|-ing|-er" for Using a New Print as "Display|-s|-ed|-ing|-er".`, "unsupported reference modifier"},
+		{"Create \"Hello\" as a New Basic App.\n" + `Create "Task|-s|-ed|-ing|-er" for Using Print from Hello's Error as "Display|-s|-ed|-ing|-er".`, "unsupported qualifier"},
+		{`Create "Task|-s|-ed|-ing|-er" for Using Print of a New Printer as "Display|-s|-ed|-ing|-er".`, "unsupported qualifier"},
+		{"Define \"Body|-ies|-like|-ing\" as a New Process with Inputs of \"payload\" as `String` for Creating No \"local|-s|-like|-ing\" as a New Process for Printing Payload.", "unsupported qualifier"},
 		{"Define \"Bare\" as a New Process with Inputs of \"payload\" as `String` for Printing Payload.", "family"},
 		{"Define \"Body|-ies|-like|-ing\" as a New Process with Inputs of \"payload\" as `String` and \"bad|-s\" as `String` for Printing Payload.", "family"},
 		{"Define \"Body|-ies|-like|-ing\" as a New Process with Inputs of \"payload\" as `String` for Creating \"local|-s\" as a New Process for Printing Payload.", "family"},
@@ -20,7 +33,7 @@ func TestProcessRegistrationFailureIsAtomic(t *testing.T) {
 		t.Run(tc.source, func(t *testing.T) {
 			c := paragraphPublicationSource(t, tc.source)
 			if c.Error == nil || !strings.Contains(c.Error.Error(), tc.diagnostic) {
-				t.Fatalf("invalid Process did not reject with %s: %v", tc.diagnostic, c.Error)
+				t.Fatalf("invalid registration did not reject with %s: %v", tc.diagnostic, c.Error)
 			}
 			var failed *lStatement
 			for _, statement := range c.Statements {
@@ -39,12 +52,12 @@ func TestProcessRegistrationFailureIsAtomic(t *testing.T) {
 					reservations[reservation] = *reservation
 				}
 			}
-			subjects, declarations := maps.Clone(c.Semantics.Subjects), maps.Clone(c.Semantics.Declarations)
+			subjects, declarations, aliases := maps.Clone(c.Semantics.Subjects), maps.Clone(c.Semantics.Declarations), maps.Clone(c.Semantics.Aliases)
 			for attempt := 0; attempt < 2; attempt++ {
 				if err := c.registerStatement(failed); err == nil {
 					t.Fatal("invalid registration succeeded on retry")
 				}
-				if !reflect.DeepEqual(subjects, c.Semantics.Subjects) || !reflect.DeepEqual(declarations, c.Semantics.Declarations) {
+				if !maps.Equal(subjects, c.Semantics.Subjects) || !maps.Equal(declarations, c.Semantics.Declarations) || !maps.Equal(aliases, c.Semantics.Aliases) {
 					t.Fatal("failed retry changed published semantic relationships")
 				}
 				for _, tok := range failed.tokens {
@@ -72,10 +85,7 @@ func TestProcessRegistrationFailureIsAtomic(t *testing.T) {
 }
 
 func TestProcessRegistrationNestedShadowing(t *testing.T) {
-	c := paragraphPublicationSource(t, "Define \"payload\" as `outside`.\nDefine \"Body|-ies|-like|-ing\" as a New Process with Inputs of \"payload\" as `String` for Printing Payload and then Processing a New Process with Inputs of \"payload\" as `String` for Printing Payload.")
-	if c.Error != nil {
-		t.Fatal(c.Error)
-	}
+	c := checkedPublication(t, "Define \"payload\" as `outside`.\nDefine \"Body|-ies|-like|-ing\" as a New Process with Inputs of \"payload\" as `String` for Printing Payload and then Processing a New Process with Inputs of \"payload\" as `String` for Printing Payload.")
 	var inputs []*record
 	for _, tok := range c.Statements[len(c.Statements)-1].tokens {
 		if rec := c.Semantics.Subjects[tok]; rec != nil && rec.definitionArgument != nil && rec.definitionArgument.processType != nil {
@@ -109,10 +119,7 @@ func TestCoordinatedRegistrationAliasAndScalar(t *testing.T) {
 			if tc.local {
 				prefix += "\n    "
 			}
-			compilation := paragraphPublicationSource(t, prefix+tc.sentence+"\n")
-			if compilation.Error != nil {
-				t.Fatal(compilation.Error)
-			}
+			compilation := checkedPublication(t, prefix+tc.sentence+"\n")
 			alias := paragraphBindingDeclarations(t, compilation, "Primary", 1)[0]
 			count := paragraphBindingDeclarations(t, compilation, "count", 1)[0]
 			worker := compilation.Memory["Worker"]
@@ -147,11 +154,8 @@ func TestCoordinatedRegistrationAliasAndScalar(t *testing.T) {
 func TestCoordinatedRegistrationAliasesKeepTheirOwnSources(t *testing.T) {
 	for _, second := range []string{"Worker", "Other"} {
 		t.Run(second, func(t *testing.T) {
-			compilation := paragraphPublicationSource(t, "\"Worker\" is an App.\n\"Other\" is an App.\n"+
+			compilation := checkedPublication(t, "\"Worker\" is an App.\n\"Other\" is an App.\n"+
 				"Use Worker as \"Primary\" and use "+second+" as \"Secondary\".\n")
-			if compilation.Error != nil {
-				t.Fatal(compilation.Error)
-			}
 			for _, pair := range [][2]string{{"Primary", "Worker"}, {"Secondary", second}} {
 				alias := compilation.Memory[pair[0]]
 				canonical, err := canonicalRecord(alias, compilation.Semantics.Aliases)
@@ -169,11 +173,8 @@ func TestCoordinatedRegistrationAliasesKeepTheirOwnSources(t *testing.T) {
 func TestCoordinatedRegistrationDefinitionLiteralOwnership(t *testing.T) {
 	const first = "`<DEF>E{|Statement: ~first()~|}<DEF>`"
 	const second = "`<DEF>E{|Statement: ~second()~|}<DEF>`"
-	compilation := paragraphPublicationSource(t, "Define \"Alpha|-s|-like|-ing\" as "+first+" and define \"Beta|-s|-like|-ing\" as "+second+".\n"+
+	compilation := checkedPublication(t, "Define \"Alpha|-s|-like|-ing\" as "+first+" and define \"Beta|-s|-like|-ing\" as "+second+".\n"+
 		"Use Beta as \"Alias|-es|-like|-ing\".\n")
-	if compilation.Error != nil {
-		t.Fatal(compilation.Error)
-	}
 	alpha := paragraphBindingDeclarations(t, compilation, "Alpha", 1)[0]
 	beta := paragraphBindingDeclarations(t, compilation, "Beta", 1)[0]
 	if alpha.record == beta.record || alpha.statement != beta.statement {
@@ -199,15 +200,11 @@ func TestCoordinatedRegistrationDefinitionLiteralOwnership(t *testing.T) {
 func TestCoordinatedRegistrationInvalidDescriptorIsAtomic(t *testing.T) {
 	const source = `"Shape" is a New Adjective describing any App or Service`
 	statement, err := paragraphGrammarStatement(t, source, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	statement.source = &SourceStatement{Raw: []byte(source), Span: SourceSpan{Path: "descriptor-batch.l", Paragraph: 1, Start: SourcePosition{Line: 1, Column: 1}}}
 	compilation := &Compilation{Memory: make(map[string]*record), Semantics: newSemanticProgram()}
 	compilation.Scope, err = planSourceScopes([]*lStatement{statement}, compilation.Memory, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	var target, declaration *token
 	for _, tok := range statement.tokens {
 		if string(tok.rawBytes) == "Service" {
@@ -233,9 +230,7 @@ func TestCoordinatedRegistrationInvalidDescriptorIsAtomic(t *testing.T) {
 	}
 	// Retrying the same source tokens must produce one complete publication.
 	target.rawBytes = original
-	if err := compilation.registerStatement(statement); err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, compilation.registerStatement(statement))
 	record := compilation.Memory["Shape"]
 	descriptor := compilation.Semantics.Descriptors[record]
 	if record == nil || descriptor == nil || len(descriptor.Targets) != 2 || len(statement.records) != 1 || compilation.Semantics.Declarations[record] != statement || compilation.Semantics.Subjects[declaration] != record {
@@ -275,24 +270,16 @@ func TestCoordinatedRegistrationAliasOutputAndShowInstructions(t *testing.T) {
 func coordinatedRegistrationPrepared(t *testing.T, compilation *Compilation, source string) (*lStatement, statementRegistration) {
 	t.Helper()
 	statement, err := paragraphGrammarStatement(t, source, compilation.Memory)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	previous := compilation.Statements[len(compilation.Statements)-1].source
 	statement.source = &SourceStatement{Raw: []byte(source), Span: SourceSpan{Path: previous.Span.Path, Paragraph: previous.Span.Paragraph, Start: SourcePosition{Line: 7, Column: 1}}, occurrence: previous.occurrence}
 	statements := append(append([]*lStatement(nil), compilation.Statements...), statement)
 	compilation.Scope, err = planSourceScopes(statements, compilation.Memory, compilation.SourceOccurrences)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	sites, err := statement.sGram.registrationSites()
-	if err != nil {
-		t.Fatal(err)
-	}
-	prepared, err := compilation.prepareRegistration(statement, sites)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
+	var prepared statementRegistration
+	requireFrontendSuccess(t, compilation.prepareRegistration(statement, sites, &prepared))
 	return statement, prepared
 }
 
@@ -300,10 +287,7 @@ func TestCoordinatedRegistrationLaterFailureRollsBackEarlierMetadata(t *testing.
 	for _, first := range []string{"alias", "descriptor"} {
 		for _, failure := range []string{"invalid value", "duplicate"} {
 			t.Run(first+"/"+failure, func(t *testing.T) {
-				compilation := paragraphPublicationSource(t, "\"Worker\" is an App.\n\"later\" is 9.\n")
-				if compilation.Error != nil {
-					t.Fatal(compilation.Error)
-				}
+				compilation := checkedPublication(t, "\"Worker\" is an App.\n\"later\" is 9.\n")
 				source := `Use Worker as "Earlier" and publicly define "later" as 2`
 				if first == "descriptor" {
 					source = `"Earlier" is a New Adjective describing any App and publicly define "later" as 2`
@@ -342,10 +326,7 @@ func TestCoordinatedRegistrationLaterFailureRollsBackEarlierMetadata(t *testing.
 }
 
 func TestCoordinatedRegistrationFailedRefinementPreservesPublishedDescriptor(t *testing.T) {
-	compilation := paragraphPublicationSource(t, "\"Shape\" is a New Adjective describing any App.\nIt describes any App.\n")
-	if compilation.Error != nil {
-		t.Fatal(compilation.Error)
-	}
+	compilation := checkedPublication(t, "\"Shape\" is a New Adjective describing any App.\nIt describes any App.\n")
 	record := compilation.Memory["Shape"]
 	original := compilation.Semantics.Descriptors[record]
 	if original == nil || len(original.Rules) != 1 {
@@ -370,9 +351,7 @@ func TestCoordinatedRegistrationFailedRefinementPreservesPublishedDescriptor(t *
 		t.Fatal("failed batch mutated an existing descriptor or published a sibling")
 	}
 	prepared.declarations[0].Record.Value = validValue
-	if err := compilation.publishRegistration(statement, prepared); err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, compilation.publishRegistration(statement, prepared))
 	current := compilation.Semantics.Descriptors[record]
 	if current == original || current.Record != record || len(current.Rules) != len(rules)+1 || current.Rules[len(rules)].Source != statement || current.Rules[0] != rules[0] || !reflect.DeepEqual(original.Rules, rules) || !reflect.DeepEqual(original.Targets, targets) {
 		t.Fatal("successful retry lost canonical identity, rule order, source attribution, or snapshot isolation")
@@ -384,11 +363,8 @@ func TestCoordinatedRegistrationFailedRefinementPreservesPublishedDescriptor(t *
 
 func TestCoordinatedRegistrationDescriptorDoesNotBorrowSiblingLiteral(t *testing.T) {
 	const literal = "`<DEF>E{|Statement: ~unrelated()~|}<DEF>`"
-	compilation := paragraphPublicationSource(t, "\"Unrelated|-s|-like|---ing\" is "+literal+" and \"Shape\" is a New Adjective describing any App.\n"+
+	compilation := checkedPublication(t, "\"Unrelated|-s|-like|---ing\" is "+literal+" and \"Shape\" is a New Adjective describing any App.\n"+
 		"It describes any App.\n")
-	if compilation.Error != nil {
-		t.Fatal(compilation.Error)
-	}
 	record := compilation.Memory["Shape"]
 	descriptor := compilation.Semantics.Descriptors[record]
 	if descriptor == nil || len(descriptor.Rules) != 1 || descriptor.Rules[0].Template != nil || record.Value.Lexeme.Value != "" {
@@ -412,10 +388,7 @@ func TestCoordinatedRegistrationDescriptorVisibilityAndNominalAlias(t *testing.T
 		}
 		t.Run(name, func(t *testing.T) {
 			source := paragraphDescriptorWidget + "Use Widget as \"Handle|-s|-like|--ing\".\n\n    \"count\" is 1 and \"Shape\" is a New " + modifier + "Adjective describing any Handle.\nIt describes any Widget.\n"
-			compilation := paragraphPublicationSource(t, source)
-			if compilation.Error != nil {
-				t.Fatal(compilation.Error)
-			}
+			compilation := checkedPublication(t, source)
 			shape := paragraphBindingDeclarations(t, compilation, "Shape", 1)[0]
 			widget := compilation.Memory["Widget"]
 			descriptor := compilation.Semantics.Descriptors[shape.record]

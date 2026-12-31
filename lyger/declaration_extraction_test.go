@@ -2,6 +2,24 @@ package Lyger
 
 import "testing"
 
+// getDeclarations retains each declaring node and its own visibility.
+func (sg *statementGram) getDeclarations() ([]extractedDeclaration, error) {
+	sites, err := sg.registrationSites()
+	if err != nil {
+		return nil, err
+	}
+	var declarations []extractedDeclaration
+	for _, site := range sites {
+		extracted, err := site.declaration()
+		if err != nil {
+			return nil, err
+		}
+		extracted.Visibility = sg.visibility[extracted.Token]
+		declarations = append(declarations, extracted)
+	}
+	return declarations, nil
+}
+
 func TestDeclarationExtractionSourceTokens(t *testing.T) {
 	for _, tc := range []struct {
 		name, source string

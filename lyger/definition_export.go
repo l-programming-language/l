@@ -25,40 +25,36 @@ func (c *Compilation) exportedRecord(name string) (*record, error) {
 	if c.Error != nil {
 		return nil, c.Error
 	}
-	path := strings.Split(name, ".")
-	binding, _, err := c.Scope.Root.lookupLocal([]byte(path[0]))
-	if err != nil {
-		return nil, err
-	}
-	if binding == nil {
+	rec, err := c.localDefinition(c.Scope.Root, strings.Split(name, "."))
+	if err == nil && rec == nil {
 		return nil, lerrors.UnresolvedReference.Errorf("definition %s is not exported", name)
 	}
-	rec, err := canonicalRecord(binding.Record, c.Semantics.Aliases)
-	if err != nil {
+	return rec, err
+}
+
+// The unit owns the root. Each later name is resolved only on its owner.
+func (c *Compilation) localDefinition(root *lexicalScope, path []string) (*record, error) {
+	binding, _, err := root.lookupLocal([]byte(path[0]))
+	for err == nil && binding != nil {
+		resolved, resolveErr := c.visibleDefinition(binding.Record)
+		if resolveErr != nil || len(path) == 1 {
+			return resolved, resolveErr
+		}
+		path = path[1:]
+		binding, _, err = c.resolver().lookupMember(resolved, []byte(path[0]))
+	}
+	return nil, err
+}
+
+func (c *Compilation) visibleDefinition(rec *record) (*record, error) {
+	if err := c.checkAssigned(rec, nil); err != nil {
 		return nil, err
 	}
-	for _, member := range path[1:] {
-		binding, _, err = c.resolver().lookupMember(rec, []byte(member))
-		if err != nil {
-			return nil, err
-		}
-		if binding == nil {
-			return nil, lerrors.UnresolvedReference.Errorf("definition %s is not exported", name)
-		}
-		rec, err = canonicalRecord(binding.Record, c.Semantics.Aliases)
-		if err != nil {
-			return nil, err
-		}
-	}
-	return rec, nil
+	return canonicalRecord(rec, c.Semantics.Aliases)
 }
 
 func (c *Compilation) composeExport(rec *record) (DefinitionInstance, error) {
-	rec, err := canonicalRecord(rec, c.Semantics.Aliases)
-	if err != nil {
-		return DefinitionInstance{}, err
-	}
-	if function := rec.function; function != nil && function.Native {
+	if function := rec.function; function != nil {
 		return c.functionDefinition(function, make(map[*record]bool), nil)
 	}
 	bound, err := c.instantiateCall(rec, nil, make(map[*record]bool))
@@ -74,23 +70,11 @@ func (c *Compilation) ComposeLibrary(name, filename string) ([]byte, error) {
 	if err := validateAMLName(filename); err != nil {
 		return nil, err
 	}
-	declarations, err := c.composeExports(name)
-	if err != nil {
-		return nil, err
-	}
-	if len(declarations) == 0 {
-		return nil, lerrors.InvalidInput.Errorf("Dictionary %s has no public source declarations", name)
-	}
-	definitions, err := definitionClosure(declarations...)
-	if err != nil {
-		return nil, err
-	}
-	return renderLibrary(filename, filename, definitions)
-}
-
-func (c *Compilation) composeExports(name string) ([]DefinitionInstance, error) {
 	rec, err := c.exportedRecord(name)
 	if err != nil {
+		return nil, err
+	}
+	if err := c.checkFunctionBodies(); err != nil {
 		return nil, err
 	}
 	roots := []*record{rec}
@@ -102,6 +86,9 @@ func (c *Compilation) composeExports(name string) ([]DefinitionInstance, error) 
 			return nil, err
 		}
 	}
+	if len(roots) == 0 {
+		return nil, lerrors.InvalidInput.Errorf("Dictionary %s has no public source declarations", name)
+	}
 	var declarations []DefinitionInstance
 	for _, root := range roots {
 		definition, err := c.composeExport(root)
@@ -110,7 +97,11 @@ func (c *Compilation) composeExports(name string) ([]DefinitionInstance, error) 
 		}
 		declarations = append(declarations, definition)
 	}
-	return declarations, nil
+	definitions, err := definitionClosure(declarations...)
+	if err != nil {
+		return nil, err
+	}
+	return renderLibrary(filename, filename, definitions)
 }
 
 func renderLibrary(name, filename string, definitions []DefinitionInstance) ([]byte, error) {
@@ -145,19 +136,19 @@ func (c *Compilation) publicExports(owner *record, active map[*record]bool) ([]*
 			if member == nil || owner.members[member.ID] != member {
 				continue
 			}
-			visibility, err := ordered.Statement.sGram.declarationVisibility(token)
+			if ordered.Statement.sGram.visibility[token] != visibilityPublic {
+				continue
+			}
+			resolved, err := c.visibleDefinition(member)
 			if err != nil {
 				return nil, err
-			}
-			if visibility != visibilityPublic {
-				continue
 			}
 			kind, err := instructionType(member)
 			if err != nil {
 				return nil, err
 			}
 			if kind != valueDictionary {
-				result = append(result, member)
+				result = append(result, resolved)
 			}
 			children, err := c.publicExports(member, active)
 			if err != nil {

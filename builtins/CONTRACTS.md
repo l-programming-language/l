@@ -259,7 +259,7 @@ detailed boundary. Removing unsupported markers does not complete other forms.
 
 The current distribution supplies no lifecycle, capture or process-supervision
 runtime. The [build contract](../docs/cli-build.md) supports one standalone App
-with core Print; scheduling templates do not widen that boundary.
+with typed Functions and core Print. Scheduling templates do not widen that boundary.
 
 ## Review checklist
 

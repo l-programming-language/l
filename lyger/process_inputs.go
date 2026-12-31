@@ -6,22 +6,6 @@ import (
 	"github.com/l-programming-language/l/lerrors"
 )
 
-// Retain signature/body labels before grammar classification without reserving
-// them in the enclosing scope. Publication assigns their actual lexical owner.
-func reserveSignatureDeclarations(stmt *lStatement, declarations []scopeDeclaration) []scopeDeclaration {
-	seen := make(map[*token]bool)
-	for _, declaration := range declarations {
-		seen[declaration.Token] = true
-	}
-	for index, tok := range stmt.tokens {
-		if tok.isDeclare() && !seen[tok] {
-			declarations = append(declarations, scopeDeclaration{SubjectID: tok.declarationRoot(), Token: tok, TokenIndex: index, provisional: true})
-			seen[tok] = true
-		}
-	}
-	return declarations
-}
-
 // A Process is a source-defined W sequence, not a callable or a native closure.
 // Aliases resolve before inspecting this existing structural definition.
 func (c *Compilation) processTemplate(object *objectGram) (bool, error) {
@@ -38,58 +22,30 @@ func (c *Compilation) processTemplate(object *objectGram) (bool, error) {
 // nothing about whether the body runs or returns from its caller.
 func ownsProcessDefinitionBody(template *DefinitionTemplate) bool {
 	return template != nil && len(template.Slots) == 1 && template.Slots[0].Type == "Syllables" &&
-		len(template.parts) >= 2 && strings.HasPrefix(strings.TrimSpace(template.parts[0].text), "W^")
+		strings.HasPrefix(template.shape, "W^")
 }
 
 // Only a transparent W sequence carries an unconditional exit from its body.
 func isProcessDefinitionTemplate(template *DefinitionTemplate) bool {
-	return template != nil && len(template.Slots) == 1 && template.Slots[0].Type == "Syllables" &&
-		len(template.parts) == 3 && strings.TrimSpace(template.parts[0].text) == "W^" &&
-		template.parts[1].slot != nil && strings.TrimSpace(template.parts[2].text) == ""
+	return template != nil && template.wraps("W^") && template.parts[1].slot.Type == "Syllables"
 }
 
 func (c *Compilation) prepareProcessInputs(stmt *lStatement, prepared *statementRegistration) error {
-	seen := make(map[*objectGram]bool)
-	var object func(*objectGram) error
-	phrase := func(p *phraseGram) error {
-		for ; p != nil; p = p.phrase {
-			for _, child := range p.orderedObjects() {
-				if err := object(child); err != nil {
-					return err
-				}
-			}
-		}
-		return nil
-	}
-	object = func(o *objectGram) error {
-		if o == nil || seen[o] {
-			return nil
-		}
-		seen[o] = true
-		if o.directivePhrase() != nil {
-			process, err := c.processTemplate(o)
+	return stmt.sGram.walkRegistration(func(site registrationSite, _ []*token, _ bool) error {
+		for _, object := range site.directives {
+			process, err := c.processTemplate(object)
 			if err != nil {
 				return err
 			}
 			if process {
-				if err := c.bindProcessInputs(stmt, o, prepared); err != nil {
+				if err := c.bindProcessInputs(stmt, object, prepared); err != nil {
 					return err
 				}
 			}
 		}
-		return phrase(o.phrase)
-	}
-	return stmt.sGram.walkRegistration(func(site registrationSite, _ []*token, _ bool) error {
-		if site.subject != nil {
-			if err := phrase(site.subject.phrase); err != nil {
-				return err
-			}
-		}
-		if err := object(site.valueObject()); err != nil {
-			return err
-		}
 		if site.subject != nil && site.subject.noun != nil {
 			if binding := prepared.processBindings[site.subject.noun]; binding != nil && binding.Record == nil {
+				site.label = site.subject.noun
 				if handled, err := c.prepareDefinitionBindingSite(stmt, site, prepared); err != nil {
 					return err
 				} else if handled {
@@ -98,14 +54,6 @@ func (c *Compilation) prepareProcessInputs(stmt *lStatement, prepared *statement
 					binding.Scope.storeBinding(binding.Record.ID, binding.Record)
 				}
 			}
-		}
-		if site.clause != nil {
-			for _, o := range site.clause.orderedObjects() {
-				if err := object(o); err != nil {
-					return err
-				}
-			}
-			return phrase(site.clause.phrase)
 		}
 		return nil
 	})
@@ -133,7 +81,7 @@ func (c *Compilation) bindProcessInputs(stmt *lStatement, object *objectGram, pr
 			return lerrors.Unsupported.Errorf("Process input requires an explicit native type or selected native declaration")
 		}
 		tok := input.noun
-		rec, err := nativeReferenceRecord(stmt, tok, "")
+		rec, err := nativeReferenceRecord(stmt, tok, "", nativeType == "&str")
 		if err != nil {
 			return err
 		}
@@ -180,12 +128,9 @@ func (c *Compilation) bindProcessInputs(stmt *lStatement, object *objectGram, pr
 // Only tokens are borrowed during preparation. Reservations and records remain
 // in fresh Process scopes until the whole statement passes publication checks.
 func (prepared *statementRegistration) processToken(c *Compilation, tok *token, scope *lexicalScope) (*scopeDeclaration, error) {
-	if prepared.processTokens == nil {
-		prepared.processTokens = make(map[*token]token)
+	prepared.borrow(tok)
+	if prepared.processBindings == nil {
 		prepared.processBindings = make(map[*token]*scopeDeclaration)
-	}
-	if _, saved := prepared.processTokens[tok]; !saved {
-		prepared.processTokens[tok] = *tok
 	}
 	tok.scope = scope
 	if !tok.isDeclare() {
@@ -201,11 +146,11 @@ func (prepared *statementRegistration) processToken(c *Compilation, tok *token, 
 		reservation = &copy
 		prepared.processBindings[tok] = reservation
 	}
-	moveProcessReservation(reservation, scope)
+	moveReservation(reservation, scope)
 	return reservation, nil
 }
 
-func moveProcessReservation(reservation *scopeDeclaration, scope *lexicalScope) {
+func moveReservation(reservation *scopeDeclaration, scope *lexicalScope) {
 	previous := reservation.Scope
 	for index, entry := range previous.declarations {
 		if entry == reservation {
@@ -215,34 +160,24 @@ func moveProcessReservation(reservation *scopeDeclaration, scope *lexicalScope) 
 		}
 	}
 	reservation.Scope = scope
-	reservation.provisional = false
 	scope.declarations = append(scope.declarations, reservation)
 }
 
 func (c *Compilation) processInputArguments(object *objectGram) []DefinitionArgument {
-	if object == nil || object.directivePhrase() == nil {
+	signature := object.signaturePhrase()
+	if signature == nil {
 		return nil
 	}
 	var inputs []DefinitionArgument
-	var subjects []*subjectGram
-	if signature := object.signaturePhrase(); signature != nil {
-		subjects = signature.subjects
-	}
-	for _, input := range subjects {
+	for _, input := range signature.subjects {
 		rec := c.Semantics.Subjects[input.noun]
 		if rec == nil || rec.storageScope.kind != lexicalProcess {
 			continue
 		}
 		argument := *rec.definitionArgument
-		argument.reference = c.definitionLabel()
-		*rec.definitionArgument = argument
+		argument.reference = c.definitionLabel("")
+		c.locals[rec] = argument
 		inputs = append(inputs, argument)
-	}
-	for _, tok := range object.directivePhrase().tokens {
-		if rec := c.Semantics.Subjects[tok]; tok.isDeclare() && rec != nil && rec.staticConstructor != nil {
-			name := c.definitionLabel()
-			rec.staticConstructor.Name, rec.definitionArgument.reference = name, name
-		}
 	}
 	return inputs
 }
@@ -258,7 +193,7 @@ func (c *Compilation) annotateProcessInputs(body DefinitionInstance, inputs []De
 			continue
 		}
 		annotation, err := composeNativeAML("OB{|Key: ~<@Temporary|Label@>~, Value: ~<@Value@>~|}*BO{|Key: ~<@Name|Label@>~, Type: ~<@Type|Type@>~|}*O{|Key: ~<@Name|Label@>~, Value: ~<@Temporary|Label@>~|}", input.source, map[string]DefinitionArgument{
-			"Temporary": definitionReferenceArgument(c.definitionLabel()), "Name": input, "Type": *input.processType, "Value": input,
+			"Temporary": definitionReferenceArgument(c.definitionLabel("")), "Name": input, "Type": *input.processType, "Value": input,
 		})
 		if err != nil {
 			return DefinitionInstance{}, err
@@ -268,24 +203,7 @@ func (c *Compilation) annotateProcessInputs(body DefinitionInstance, inputs []De
 	if len(annotations) == 0 {
 		return body, nil
 	}
-	steps := append([]DefinitionInstance(nil), annotations...)
-	for _, step := range definitionSteps(body) {
-		steps = appendDefinitionSequence(steps, step)
-	}
-	expressions := make([]string, len(steps))
-	for index, step := range steps {
-		expressions[index] = step.Expression
-	}
-	var bindings []DefinitionBinding
-	var dependencies []DefinitionInstance
-	for _, annotation := range annotations {
-		bindings = append(bindings, annotation.Bindings...)
-		dependencies = append(dependencies, annotation.Dependencies...)
-	}
-	body.Bindings = append(bindings, body.Bindings...)
-	body.Dependencies = append(dependencies, body.Dependencies...)
-	body.Expression, body.sequence, body.before = strings.Join(expressions, "*"), steps, nil
-	return body, nil
+	return composeDefinitionSequence(append(annotations, definitionSteps(body)...)), nil
 }
 
 func scopedDefinitionArguments(template *DefinitionTemplate, args []DefinitionArgument) ([]DefinitionArgument, error) {

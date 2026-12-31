@@ -1,6 +1,6 @@
 # Build L from this checkout
 
-Use the current checkout's compiler for the core-only standalone App/Print path. Previously released binaries can embed removed dictionaries and runtime behavior.
+Use the current checkout's compiler for standalone Apps. Previously released binaries can embed removed dictionaries and runtime behavior.
 
 ## Prerequisites
 

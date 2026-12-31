@@ -141,12 +141,8 @@ func (p *WorkspacePlan) allocateCargoBinaryNames() {
 			selectedBinary[binaryKey] = true
 			continue
 		}
-		name := "l_app"
-		for suffix := 1; occupied[strings.ToLower(name)]; suffix++ {
-			name = fmt.Sprintf("l_app_%d", suffix)
-		}
-		occupied[strings.ToLower(name)] = true
-		selectedBinary[strings.ToLower(name)] = true
+		name := allocateName(occupied, "l_app")
+		selectedBinary[name] = true
 		app, content := *item.app, *item.book
 		app.Meta = cloneWorkspaceMetadata(app.Meta)
 		app.buildID, app.Meta["AppName"], content.Name = name, name, name

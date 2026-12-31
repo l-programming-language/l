@@ -5,33 +5,27 @@ import (
 	Logiceme "github.com/l-programming-language/l/logiceme"
 	"strings"
 	"testing"
-	"testing/fstest"
 )
 
-// the standalone App needs no Runtime composition.
 func TestCanonicalFunctionDefinitionsOwnEmission(t *testing.T) {
 	const core = "builtins/eng/core.l"
-	const marker = "/* selected_Function */"
+	const marker = "'selected_function"
 	files := dictionaryIndexFilesystem(t)
-	original := bytes.Clone(files[core].Data)
-	from := []byte("^(<@Process@>)")
+	original := bytes.ReplaceAll(files[core].Data, []byte("Return"), []byte("Finish"))
+	from := []byte("}Func|}")
 	if bytes.Count(original, from) != 1 {
 		t.Fatal("mutation must select exactly the core Function composition")
 	}
-	selected := bytes.Replace(original, from, []byte("^(W^(BOD^E{|Statement: ~"+marker+"~|})*<@Process@>)"), 1)
-	files[core] = &fstest.MapFile{Data: selected}
+	selected := bytes.Replace(original, from, []byte("}Func, Lifetimes: ~"+marker+"~|}"), 1)
+	files[core].Data = bytes.Clone(selected)
 	result, err := NewLygerService(Options{Resources: files}).Compile([]byte("Create \"Child\" as a New Basic App.\nThe App Prints `selected`.\n"), "selected-function.l")
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	units, err := result.ApplicationUnits()
 	if err != nil || len(units) != 1 {
 		t.Fatalf("standalone App units: %v, %v", units, err)
 	}
 	bundle, err := Logiceme.NewLogicemeService(files).Evaluate(units[0].BackendAML)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	if !bytes.Contains(units[0].BackendAML, []byte(marker)) || !strings.Contains(generatedRustSource(bundle), marker) {
 		t.Fatal("selected Function definition did not control App AML and Rust")
 	}

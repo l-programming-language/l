@@ -3,28 +3,11 @@ package Lyger
 import (
 	"bytes"
 	"regexp"
-	"strconv"
 
 	"github.com/l-programming-language/l/lerrors"
 )
 
-type parseKind uint8
-
-const (
-	parseInvalid parseKind = iota
-	parseLineStamp
-	parseInputs
-	parseKindCount
-)
-
-var parseKindNames = [parseKindCount]string{
-	parseLineStamp: "lineStamp", parseInputs: "inputs",
-}
-
-var parserPatterns = [parseKindCount]*parserPattern{
-	parseLineStamp: newParserPattern("$$HEAD<", ">HEAD$$"),
-	parseInputs:    newParserPattern("<@", "@>"),
-}
+var parseLineStamp = newParserPattern("$$HEAD<", ">HEAD$$")
 
 // Single-line frames end at their first closing delimiter. Multiline frames
 // retain the original expression's repetition semantics. Literal scanning
@@ -63,20 +46,6 @@ func (p *parserPattern) next(source []byte, offset int) ([4]int, bool) {
 	return [4]int{start, end + len(p.close), body, end}, true
 }
 
-func (kind parseKind) String() string {
-	if kind >= parseKindCount {
-		return "parseKind(" + strconv.Itoa(int(kind)) + ")"
-	}
-	return parseKindNames[kind]
-}
-
-func (kind parseKind) pattern() (*parserPattern, error) {
-	if kind == parseInvalid || kind >= parseKindCount {
-		return nil, lerrors.Internal.Errorf("invalid parser mode %d", kind)
-	}
-	return parserPatterns[kind], nil
-}
-
 // parser borrows content for the fixed lexical operations that remain in use.
 type parser struct {
 	contentBytes []byte
@@ -86,10 +55,9 @@ func newParser(content []byte) *parser {
 	return &parser{contentBytes: content}
 }
 
-func (p *parser) parse(kind parseKind) ([][]byte, error) {
-	pattern, err := kind.pattern()
-	if err != nil {
-		return [][]byte{}, err
+func (p *parser) parse(pattern *parserPattern) ([][]byte, error) {
+	if pattern == nil || pattern.expansion == nil {
+		return nil, lerrors.Internal.Errorf("invalid parser pattern")
 	}
 	var matches [][]byte
 	for offset := 0; ; {
@@ -102,10 +70,9 @@ func (p *parser) parse(kind parseKind) ([][]byte, error) {
 	}
 }
 
-func (p *parser) replaceAll(kind parseKind, replacement []byte) ([]byte, error) {
-	pattern, err := kind.pattern()
-	if err != nil {
-		return []byte{}, err
+func (p *parser) replaceAll(pattern *parserPattern, replacement []byte) ([]byte, error) {
+	if pattern == nil || pattern.expansion == nil {
+		return nil, lerrors.Internal.Errorf("invalid parser pattern")
 	}
 	var result []byte
 	offset := 0
@@ -150,7 +117,7 @@ func (p *parser) statementScanBytes() ([]byte, error) {
 			continue
 		}
 		if bytes.HasPrefix(p.contentBytes[i:], []byte("$$HEAD<")) {
-			if match, ok := parserPatterns[parseLineStamp].next(p.contentBytes, i); ok {
+			if match, ok := parseLineStamp.next(p.contentBytes, i); ok {
 				if masked == nil {
 					masked = bytes.Clone(p.contentBytes)
 				}

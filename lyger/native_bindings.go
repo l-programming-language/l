@@ -16,15 +16,40 @@ func composeNativeAML(expression string, span SourceSpan, arguments map[string]D
 	return template.Instantiate(arguments)
 }
 
-// bindDefinitionResult stages an expression exactly once. Explicit source
-// results retain their ordered prerequisites and are rebound by reference.
-func bindDefinitionResult(name, value DefinitionArgument) (DefinitionInstance, error) {
-	span := value.source
-	original := value.Definition
-	if original != nil {
-		span = original.Span
+// Preserve the type of an existing reference or a single Function output.
+func (instance *DefinitionInstance) operand() DefinitionArgument {
+	arg := DefinitionArgument{Kind: definitionArgDefinition.String(), Definition: instance}
+	if instance.result != nil {
+		arg.Kind, arg.callable = instance.result.Kind, instance.result.callable
+	} else if call := instance.call; call != nil && call.outputs == 1 {
+		if call.signature != nil {
+			arg.setReferenceType(nil, &call.signature.Outputs[0])
+		} else if call.nativeText {
+			arg.Kind = definitionArgText.String()
+		}
 	}
-	value, before := value.boundResult()
+	return arg
+}
+
+// A native expression without a source signature stays an untyped reference.
+func (name *DefinitionArgument) inheritType(value DefinitionArgument) {
+	if value.atoms != nil && len(*value.atoms) == 1 {
+		value = (*value.atoms)[0]
+	}
+	if value.Kind != definitionArgDefinition.String() {
+		name.Kind = value.Kind
+	}
+	name.callable = value.callable
+}
+
+// bindResult stages an expression exactly once. Explicit source
+// results retain their ordered prerequisites and are rebound by reference.
+func (instance DefinitionInstance) bindResult(name DefinitionArgument) (DefinitionInstance, error) {
+	if err := instance.checkOperand(); err != nil {
+		return DefinitionInstance{}, err
+	}
+	value, before := instance.operand().boundResult()
+	name.inheritType(value)
 	expression := "OB{|Key: ~<@Name|Label@>~, Value: ~<@Value@>~|}"
 	if value.Definition != nil {
 		form, err := definitionValueBindingForm(*value.Definition)
@@ -33,63 +58,41 @@ func bindDefinitionResult(name, value DefinitionArgument) (DefinitionInstance, e
 		}
 		expression = form + "{|Key: ~<@Name|Label@>~|}^(<@Value@>)"
 	}
-	result, err := composeNativeAML(expression, span, map[string]DefinitionArgument{"Name": name, "Value": value})
+	result, err := composeNativeAML(expression, instance.Span, map[string]DefinitionArgument{"Name": name, "Value": value})
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
 	result.before = append(before, result.before...)
 	result.result = &name
-	if original != nil {
-		result.Bindings = append(append([]DefinitionBinding(nil), original.Bindings...), result.Bindings...)
-	}
+	result.call = instance.call
+	result.Bindings = append(append([]DefinitionBinding(nil), instance.Bindings...), result.Bindings...)
 	return result, nil
 }
 
 // Inspect the AML root, not rendered source. Sibling statements and declarations
 // do not acquire an implicit last value. The backend validates child roles.
 func definitionValueBindingForm(instance DefinitionInstance) (string, error) {
-	expression, err := normalizeDefinitionGroups(instance.Expression)
+	expression, siblings, err := normalizeDefinitionGroups(instance.Expression)
 	if err != nil {
 		return "", err
 	}
-	expression = strings.TrimSpace(expression)
-	depth := 0
-	for i := 0; i < len(expression); i++ {
-		if strings.HasPrefix(expression[i:], "{|") {
-			end, err := definitionMetadataEnd(expression, i)
-			if err != nil {
-				return "", err
-			}
-			i = end + 1
-			continue
-		}
-		switch expression[i] {
-		case '(':
-			depth++
-		case ')':
-			depth--
-		case '*':
-			if depth == 0 {
-				return "", lerrors.TypeMismatch.Errorf("composition requires an explicit result binding")
-			}
-		}
+	if siblings {
+		return "", lerrors.TypeMismatch.Errorf("composition requires an explicit result binding")
 	}
+	expression = strings.TrimSpace(expression)
 	end := 0
 	for end < len(expression) && expression[end] >= 'A' && expression[end] <= 'Z' {
 		end++
 	}
-	var form string
 	switch expression[:end] {
 	case "E", "DE", "GE", "CE", "ME":
-		form = "DOB"
+		return "DOB", nil
 	case "I", "GI", "CI", "MI":
-		form = "GOB"
+		return "GOB", nil
 	case "KY", "KYC", "MY", "HY", "FY", "DY":
-		form = "MOB"
+		return "MOB", nil
 	case "BW":
-		form = "KOB"
-	default:
-		return "", lerrors.TypeMismatch.Errorf("composition requires an explicit result binding")
+		return "KOB", nil
 	}
-	return form, nil
+	return "", lerrors.TypeMismatch.Errorf("composition requires an explicit result binding")
 }

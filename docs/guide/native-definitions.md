@@ -4,7 +4,7 @@ Compose library algorithms in L and keep each native leaf to one bounded call, o
 
 ## Start from the existing foundation
 
-[Core](../../builtins/eng/core.l) supplies Process, Function, Invoke, Return, Main, Basic and Print. Invoke is a root verb for applying a selected native-backed source Function, while Return belongs to the selected Function constructor. Print composes a Process using its private Log action, whose native body performs one `println!` call. Print accepts Text and appends one newline. That leaf supplies output, not a runtime.
+[Core](../../builtins/eng/core.l) defines Function through FW. Its Return member uses a [Results slot](../spec/definitions.md#typed-slots). Print composes a Process using private Log, which performs one `println!` call.
 
 Before adding a leaf, identify the missing target operation, the typed inputs and result, and the policy that remains in L. Inspect any native callee: a single call to a new helper can conceal an entire algorithm.
 
@@ -14,7 +14,7 @@ A Process supplies a composition body. Typed inputs and intermediate labels belo
 
 ## Compose a wrapper
 
-A wrapper must retain its canonical base, original operands and result identity. State moves, borrows, evaluation order and failure behavior. Do not silently clone a consumed value or communicate through fixed generated names. The former IO and Storage wrappers are absent and are not current examples.
+A wrapper retains its canonical base, operands and result. State moves, borrows, evaluation order and failure behavior. Never clone implicitly or rely on fixed generated names.
 
 ## Typed slots cross an encoding boundary
 
@@ -24,13 +24,11 @@ Text is encoded safely for native use, and Number uses finite binary64 encoding.
 
 ## Apply a selected native Function
 
-[Invoke](../reference/word-glossary.md#word-builtin-invoke) uses a Callable slot followed by terminal Atoms. Callable selects a source Function binding that has its own complete verb family and a native-backed source definition. Atoms carries that target's arguments in order, with the count checked against its signature. The pair is determined by slot roles and order, not by the labels Target and Arguments.
+Read takes one native `f64`. Exercise calls it and returns the result.
 
-This native-authoring fragment declares Read with one native `f64` input, then uses the actor Invoker to apply Read to 7 inside Exercise. Each Function owns its Return. The maintained `TestCoreInvokeArguments` witness in [family registration tests](../../lyger/authored_family_registration_test.go) supplies the source pattern. This fragment is static source evidence, not a complete standalone App or an execution result.
+<!-- example:native-function -->
 
-<!-- example:native-invoke -->
-
-A complete verb alias or copy can select the same native-backed Function. A single ordinary value label or noun alias cannot supply the required invocation family. Text such as a native name or path cannot stand in for the Callable binding. Ordinary runtime Function values and callbacks remain unavailable.
+As bare operands, `Read` and `Reader` pass a reference. Both `a New Reader of 7` and `Reader of 7` call Read through KY. Construction requires the actor, so `a New Read of 7` and `Read of 7` reject here. A [renamed verb](../spec/names-and-scope.md#aliases-and-canonical-identity) needs its own five forms.
 
 ## Read a complete backend witness
 

@@ -1,21 +1,12 @@
 package Lyger
 
 import (
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/l-programming-language/l/lerrors"
 )
-
-func (v declarationVisibility) destination(local, root *lexicalScope) (*lexicalScope, error) {
-	switch v {
-	case visibilityDefault:
-		return local, nil
-	case visibilityPublic:
-		return root, nil
-	default:
-		return nil, lerrors.Internal.Errorf("invalid declaration visibility %d", v)
-	}
-}
 
 type declarationPublication struct {
 	declaration extractedDeclaration
@@ -30,23 +21,16 @@ type declarationPublication struct {
 // publishRegistration connects grammar declarations to their reserved source
 // bindings. Public adds an index to the same record, never a second value.
 func (c *Compilation) publishRegistration(stmt *lStatement, prepared statementRegistration) error {
-	positions := make(map[*token]int, len(stmt.tokens))
-	for index, tok := range stmt.tokens {
-		positions[tok] = index
-	}
 	var pending []declarationPublication
 	for _, declaration := range prepared.declarations {
 		tok, rec := declaration.Token, declaration.Record
-		index, exists := positions[tok]
-		if !exists || tok == nil || !tok.isDeclare() || rec == nil {
-			return lerrors.Internal.Errorf("declaration token does not belong to its source statement")
-		}
 		if c.Scope == nil {
 			return lerrors.Internal.Errorf("publication requires source scope")
 		}
 		reservation := c.Scope.declarations[tok]
-		if reservation == nil {
-			return lerrors.Internal.Errorf("declaration %q has no source binding", tok.rawBytes)
+		if tok == nil || !tok.isDeclare() || rec == nil || reservation == nil ||
+			reservation.TokenIndex < 0 || reservation.TokenIndex >= len(stmt.tokens) || stmt.tokens[reservation.TokenIndex] != tok {
+			return lerrors.Internal.Errorf("declaration token does not belong to its source statement")
 		}
 		staged := *rec
 		rec = &staged
@@ -62,13 +46,18 @@ func (c *Compilation) publishRegistration(stmt *lStatement, prepared statementRe
 		if err != nil {
 			return err
 		}
-		id, err := c.resolver().declarationID(stmt, index)
+		label, err := parseDeclarationLabel(string(tok.rawBytes))
 		if err != nil {
 			return err
 		}
-		destination, err := declaration.Visibility.destination(tok.scope, tok.scope.unitRoot())
-		if err != nil {
-			return err
+		id, destination := label.Root, tok.scope
+		if tok.scope.kind == lexicalApp && (reservation.Owner != nil || declaration.Visibility == visibilityPublic) {
+			return lerrors.Unsupported.Errorf("an App body cannot publish %s outside the App", id)
+		}
+		if declaration.Visibility == visibilityPublic {
+			destination = tok.scope.unitRoot()
+		} else if declaration.Visibility != visibilityDefault {
+			return lerrors.Internal.Errorf("invalid declaration visibility %d", declaration.Visibility)
 		}
 		var owner *record
 		var namespace *dictionary
@@ -80,7 +69,7 @@ func (c *Compilation) publishRegistration(stmt *lStatement, prepared statementRe
 			if !ready {
 				return lerrors.UnresolvedReference.Errorf("member declaration owner is unresolved")
 			}
-			owner = resolved.Record
+			owner, id = resolved.Record, resolved.Namespace+"."+id
 			if owner != nil && owner.storageScope != nil && owner.storageScope.unit != nil && owner.storageScope.unit.Kind == SourceDictionary && owner.storageScope.unit != reservation.Scope.unit {
 				return lerrors.Unsupported.Errorf("cannot modify dictionary %s member %s from another source unit", owner.storageScope.unit.Origin.Name, id)
 			}
@@ -100,7 +89,7 @@ func (c *Compilation) publishRegistration(stmt *lStatement, prepared statementRe
 		if destination == nil {
 			destination = c.Scope.Root
 		}
-		rejectDuplicate := stmt.source.imported == nil && (destination.isParagraph() || destination.kind == lexicalProcess || destination.kind == lexicalDictionary || declaration.Visibility == visibilityPublic)
+		rejectDuplicate := stmt.source.imported == nil && (destination.kind != lexicalProgram && destination.kind != lexicalBuiltin || declaration.Visibility == visibilityPublic)
 		var prior *record
 		for _, candidate := range pending {
 			if rejectDuplicate && candidate.destination == destination && strings.EqualFold(candidate.staged.ID, id) {
@@ -159,28 +148,47 @@ func (c *Compilation) publishRegistration(stmt *lStatement, prepared statementRe
 		if descriptor == nil || descriptor.Record == nil || descriptor.Targets == nil {
 			return lerrors.Internal.Errorf("invalid prepared descriptor")
 		}
-		known := c.Semantics.Descriptors[descriptor.Record] != nil
-		for _, publication := range pending {
-			if publication.declaration.Record == descriptor.Record {
-				known = true
-				break
-			}
-		}
-		if !known {
+		if c.Semantics.Descriptors[descriptor.Record] == nil && !slices.ContainsFunc(pending, func(p declarationPublication) bool {
+			return p.declaration.Record == descriptor.Record
+		}) {
 			return lerrors.Internal.Errorf("descriptor %s has no prepared or published declaration", descriptor.Record.ID)
 		}
 	}
-	returns := make([]*record, len(prepared.functions))
-	for index, function := range prepared.functions {
-		selected, err := canonicalRecord(function.Return, c.Semantics.Aliases)
+	// Check same-statement references against all visible siblings before
+	// publishing any of them. A conflicting inflection invalidates the batch.
+	uses := make(map[*token]*tokenBinding)
+	for _, tok := range stmt.tokens {
+		if tok.pendingDeclaration == nil {
+			continue
+		}
+		records := make(map[string]*record, len(pending))
+		maps.Copy(records, tok.scope.candidates(tok.rawBytes))
+		var target *declarationPublication
+		for i := range pending {
+			p := &pending[i]
+			if p.reservation.Scope == tok.scope {
+				records[p.staged.ID] = &p.staged
+				if p.declaration.Token == tok.pendingDeclaration {
+					target = p
+				}
+			}
+		}
+		binding, err := resolveTokenBinding(tok.rawBytes, records)
 		if err != nil {
 			return err
 		}
-		returns[index] = selected
+		if target == nil || binding == nil || binding.Record != &target.staged {
+			return lerrors.UnresolvedReference.Errorf("same-statement declaration %s was not published", tok.rawBytes)
+		}
+		binding.Record = target.declaration.Record
+		if tok.binding != nil && tok.binding.Record == binding.Record {
+			binding = tok.binding // Keep the form selected by grammar.
+		}
+		uses[tok] = binding
 	}
 	for tok, reservation := range prepared.processBindings {
 		scope, original := reservation.Scope, c.Scope.declarations[tok]
-		moveProcessReservation(original, scope)
+		moveReservation(original, scope)
 		for index, binding := range scope.declarations {
 			if binding == reservation {
 				scope.declarations[index] = original
@@ -193,15 +201,16 @@ func (c *Compilation) publishRegistration(stmt *lStatement, prepared statementRe
 	for _, publication := range pending {
 		publication.commit(c, stmt)
 	}
+	for tok, binding := range uses {
+		tok.binding, tok.tType, tok.mem = binding, binding.lexicalType(), &entry{}
+		tok.mem.bindFrom(binding.Record.Value)
+		tok.pendingDeclaration = nil
+	}
 	for _, descriptor := range prepared.descriptors {
 		c.Semantics.Descriptors[descriptor.Record] = descriptor
 	}
-	for index, function := range prepared.functions {
-		if function.Native && function.Constructor.Name == "" {
-			function.Constructor.Name = sourceModuleName(strings.ToLower(function.Record.ID))
-		}
+	for _, function := range prepared.functions {
 		function.Record.function = function
-		c.Semantics.Returns[returns[index]] = true
 		if !function.Native {
 			c.Semantics.Functions[function.Record] = function
 		}
@@ -244,8 +253,13 @@ func (p declarationPublication) commit(c *Compilation, stmt *lStatement) {
 		stmt.records = append(stmt.records, rec)
 	}
 	if p.value.Type == valueApp && c.Semantics.Aliases[rec] == nil && rec.Value.Runtime == nil {
-		app := p.value.Data.(*App) //nolint:errcheck // Declaration preparation validates the tagged payload before this atomic commit.
-		app.ID = id
+		// App value copies share the original declaration, scope and body.
+		app := rec.Value.Applicative.App
+		if owner := c.Semantics.appOwners[app]; owner != nil {
+			c.Semantics.Aliases[rec] = owner
+			return
+		}
+		c.Semantics.appOwners[app], app.ID = rec, id
 		c.Semantics.Apps = append(c.Semantics.Apps, app)
 	}
 }

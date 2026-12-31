@@ -15,7 +15,7 @@ attach a lock only after the actual manifest matches its independently maintaine
 expectation. `native/` retains the locked test dependency seed used by native
 build helpers. These resources are not bundled Runtime implementations.
 
-The current executable boundary is a standalone App using core Print. Run
+One standalone App can call typed Functions and core Print. Run
 `scripts/l-check` for the [temporary hello-world gate](../../docs/development-harness.md#temporary-core-only-gate).
 It is not a full frontend or runtime suite claim. Use focused generic compiler
 checks when changing their corresponding behavior, preserving pins, deadlines,

@@ -106,7 +106,7 @@ func TestDistributionBuiltins(t *testing.T) {
 		}
 	})
 	t.Run("BI03-no-primitive-spelling-dispatch", func(t *testing.T) {
-		g := configuredGrammar(t)
+		g := scopeTestGrammar(t)
 		for _, word := range []string{"start", "execute", "print"} {
 			if lex, _, err := g.lex.lookup([]byte(word)); !errors.Is(err, lerrors.UnresolvedReference) || (lex != nil && lex.Root != "") {
 				t.Errorf("source word %s is in primitive vocabulary: %+v, %v", word, lex, err)

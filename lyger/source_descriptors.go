@@ -1,7 +1,8 @@
 package Lyger
 
 import (
-	"strings"
+	"maps"
+	"slices"
 
 	"github.com/l-programming-language/l/lerrors"
 )
@@ -10,13 +11,10 @@ import (
 // wrapper from a constructor replacement. The surrounding source constructor
 // retains ordinary lexical selection, argument checking and dependencies.
 func (c *Compilation) sourceDescriptorObject(rule *descriptorRule) (*objectGram, bool, error) {
-	if rule.Template != nil || rule.Object == nil || rule.Object.phrase == nil || rule.Object.phrase.gType != "phrase.declarative" {
+	if rule.Template != nil || rule.Object == nil || rule.Object.phrase == nil || rule.Object.phrase.gType != "phrase.declarative" || rule.Object.phrase.obj == nil {
 		return nil, false, nil
 	}
 	object := rule.Object.phrase.obj
-	if object == nil {
-		return nil, false, nil
-	}
 	count := 0
 	for _, argument := range constructorOperands(object) {
 		base, err := c.descriptorBaseArgument(rule, argument)
@@ -34,7 +32,7 @@ func (c *Compilation) sourceDescriptorObject(rule *descriptorRule) (*objectGram,
 }
 
 func (c *Compilation) descriptorBaseArgument(rule *descriptorRule, object *objectGram) (bool, error) {
-	if object == nil || object.article == nil || !object.article.hasRole("article", "variable") {
+	if object == nil || !object.article.hasRole("article", "variable") {
 		return false, nil
 	}
 	identity, err := c.resolver().nominalIdentity(object.noun)
@@ -42,28 +40,21 @@ func (c *Compilation) descriptorBaseArgument(rule *descriptorRule, object *objec
 }
 
 func (c *Compilation) instantiateSourceDescriptor(rule *descriptorRule, base DefinitionInstance, original []DefinitionArgument, name string, local map[string]DefinitionArgument, used map[string]bool, active, dynamic map[*record]bool) (DefinitionInstance, error) {
-	leave, err := c.sourceDescriptorScope(rule)
+	object, leave, err := c.sourceDescriptorScope(rule)
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
 	defer leave()
-	object, _, err := c.sourceDescriptorObject(rule)
-	if err != nil {
-		return DefinitionInstance{}, err
-	}
-	if object == nil {
-		return DefinitionInstance{}, lerrors.Internal.Errorf("source descriptor has no constructor")
-	}
 	node, err := c.constructObject(object, make(map[*descriptorRule]bool))
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
-	if len(node.Arguments) == 0 && used != nil {
-		node.Name = name
-		return c.instantiateNamedConstruction(node, local, used, active, dynamic, original...)
-	}
+	node.Name = name
 	var arguments []DefinitionArgument
 	if len(node.Arguments) == 0 {
+		if used != nil {
+			return c.instantiateNamedConstruction(node, local, used, active, dynamic, original...)
+		}
 		arguments = original
 	}
 	forward := 0
@@ -75,7 +66,7 @@ func (c *Compilation) instantiateSourceDescriptor(rule *descriptorRule, base Def
 		switch {
 		case isBase:
 			arguments = append(arguments, DefinitionArgument{Kind: definitionArgDefinition.String(), Definition: &base})
-		case parameter.article != nil && parameter.article.hasRole("article", "variable"):
+		case parameter.article.hasRole("article", "variable"):
 			if forward == len(original) {
 				return DefinitionInstance{}, lerrors.InvalidInput.Errorf("descriptor for %s forwards more arguments than its target accepts", rule.Target)
 			}
@@ -89,20 +80,27 @@ func (c *Compilation) instantiateSourceDescriptor(rule *descriptorRule, base Def
 			arguments = append(arguments, argument)
 		}
 	}
-	node.Arguments, node.Parameters, node.Name = nil, nil, name
+	node.Arguments, node.Parameters = nil, nil
 	instance, _, err := c.instantiateStaticConstruction(node, arguments, active, dynamic)
 	return instance, err
 }
 
-func (c *Compilation) sourceDescriptorScope(rule *descriptorRule) (func(), error) {
+func (c *Compilation) sourceDescriptorScope(rule *descriptorRule) (*objectGram, func(), error) {
 	if c.definitionDescriptors[rule] {
-		return nil, lerrors.Cycle.Errorf("recursive source descriptor for %s", rule.Target)
+		return nil, nil, lerrors.Cycle.Errorf("recursive source descriptor for %s", rule.Target)
+	}
+	object, _, err := c.sourceDescriptorObject(rule)
+	if err != nil {
+		return nil, nil, err
+	}
+	if object == nil {
+		return nil, nil, lerrors.Internal.Errorf("source descriptor has no constructor")
 	}
 	if c.definitionDescriptors == nil {
 		c.definitionDescriptors = make(map[*descriptorRule]bool)
 	}
 	c.definitionDescriptors[rule] = true
-	return func() { delete(c.definitionDescriptors, rule) }, nil
+	return object, func() { delete(c.definitionDescriptors, rule) }, nil
 }
 
 // One selected header supplies grammar boundaries, result naming and the ordered
@@ -135,8 +133,8 @@ func templateHeader(template *DefinitionTemplate, constructor, named bool) defin
 		if constructor && template.IsFunction() && template.signatureSlots[slot.Name] != "" {
 			continue
 		}
-		header.fixed = header.fixed && slot.Type != "Syllables" && slot.Type != "Atoms"
-		header.parameters = append(header.parameters, definitionParameter{DefinitionSlot: slot, Forward: template.identitySlot() != nil, Value: template.metadataSlots[slot.Name] && (slot.Type == "" || slot.Type == "Atoms" || slot.Type == "Callable")})
+		header.fixed = header.fixed && slot.Type != "Syllables" && !slot.variadic()
+		header.parameters = append(header.parameters, definitionParameter{DefinitionSlot: slot, Forward: template.identitySlot() != nil, Value: template.valueSlot(slot)})
 	}
 	return header
 }
@@ -145,10 +143,17 @@ func recordHeader(rec *record, constructor, named bool) (definitionHeader, error
 	if rec == nil {
 		return definitionHeader{}, nil
 	}
-	if function := rec.function; function != nil && function.Native {
+	if function := rec.function; function != nil {
 		header := definitionHeader{fixed: true}
 		for _, input := range function.Constructor.Inputs {
 			header.parameters = append(header.parameters, definitionParameter{DefinitionSlot: DefinitionSlot{Name: input.Key}, Value: true})
+		}
+		return header, nil
+	}
+	if rec.isFunction() && rec.runtimeType != nil {
+		header := definitionHeader{fixed: true}
+		for range rec.runtimeType.Inputs {
+			header.parameters = append(header.parameters, definitionParameter{Value: true})
 		}
 		return header, nil
 	}
@@ -173,16 +178,24 @@ func (header definitionHeader) arity() grammarArity {
 	return grammarArity{Count: len(header.parameters), Fixed: header.fixed}
 }
 
+func (header definitionHeader) parameter(index int) *definitionParameter {
+	n := len(header.parameters)
+	if index < n {
+		return &header.parameters[index]
+	}
+	if n > 0 && header.parameters[n-1].variadic() {
+		return &header.parameters[n-1]
+	}
+	return nil
+}
+
 func constructorOperands(object *objectGram) (arguments []*objectGram) {
 	for phrase := object.phrase; phrase != nil; phrase = phrase.phrase {
 		if phrase.gType != "phrase.signature" && phrase.gType != "phrase.directive" {
 			arguments = append(arguments, phrase.orderedObjects()...)
 		}
 	}
-	if object.clause != nil {
-		arguments = append(arguments, object.clause.orderedObjects()...)
-	}
-	return arguments
+	return append(arguments, object.clause.orderedObjects()...)
 }
 
 func (c *Compilation) constructionHeader(node *constructionNode, named bool, active map[*record]bool) (definitionHeader, []*DefinitionTemplate, int, error) {
@@ -194,15 +207,11 @@ func (c *Compilation) constructionHeader(node *constructionNode, named bool, act
 		if wrappers[selected] != nil {
 			return templateHeader(wrappers[selected], true, named), wrappers, selected, nil
 		}
-		leave, err := c.sourceDescriptorScope(node.Wrappers[selected])
+		object, leave, err := c.sourceDescriptorScope(node.Wrappers[selected])
 		if err != nil {
 			return definitionHeader{}, nil, -1, err
 		}
 		defer leave()
-		object, _, err := c.sourceDescriptorObject(node.Wrappers[selected])
-		if err != nil {
-			return definitionHeader{}, nil, -1, err
-		}
 		parameters, err := c.sourceParametersIn(node.Wrappers[selected].Source, object.tokens)
 		if err == nil && len(parameters) == 0 {
 			header, err := c.inheritedHeader([]*objectGram{object}, node.Nominal, named, active)
@@ -225,16 +234,9 @@ func (site registrationSite) parameterTokens() []*token {
 	return tokens
 }
 
-func sourceParametersIn(source *lStatement, tokens []*token) ([]definitionParameter, error) {
-	owned := make(map[*token]bool)
-	for _, tok := range tokens {
-		owned[tok] = true
-	}
+func sourceParametersIn(source *lStatement, tokens []*token, sites []registrationSite) ([]definitionParameter, error) {
+	owned := selectTokens(tokens)
 	// A declaration nested in this body owns its own generic arguments.
-	sites, err := source.sGram.registrationSites()
-	if err != nil {
-		return nil, err
-	}
 	for _, nested := range sites {
 		if nested.subject != nil && owned[nested.subject.noun] {
 			for _, tok := range nested.parameterTokens() {
@@ -260,25 +262,17 @@ func sourceParametersIn(source *lStatement, tokens []*token) ([]definitionParame
 	return parameters, nil
 }
 
-func (c *Compilation) sourceParameters(rec *record) ([]definitionParameter, error) {
-	source, site, err := c.Semantics.definitionSite(rec)
-	if err != nil || site == nil {
-		return nil, err
-	}
-	return c.sourceParametersIn(source, site.parameterTokens())
-}
-
 func (c *Compilation) sourceParametersIn(source *lStatement, tokens []*token) ([]definitionParameter, error) {
-	parameters, err := sourceParametersIn(source, tokens)
+	parameters, err := sourceParametersIn(source, tokens, source.sGram.sites)
+	if err != nil || len(parameters) == 0 {
+		return parameters, err
+	}
+	process, err := c.builtinRecord("Process")
 	if err != nil {
 		return nil, err
 	}
 	for index, formal := range parameters {
 		typ, err := c.resolver().reference(formal.token)
-		if err != nil {
-			return nil, err
-		}
-		process, err := c.builtinRecord("Process")
 		if err != nil {
 			return nil, err
 		}
@@ -294,15 +288,8 @@ func (c *Compilation) sourceHeader(rec *record, named bool, active map[*record]b
 	if err != nil {
 		return definitionHeader{}, err
 	}
-	if rec == nil || rec.function != nil {
+	if rec == nil || rec.function != nil || rec.isFunction() {
 		return recordHeader(rec, true, named)
-	}
-	if active[rec] {
-		return definitionHeader{}, lerrors.Cycle.Errorf("recursive constructor signature %s", rec.ID)
-	}
-	if active != nil {
-		active[rec] = true
-		defer delete(active, rec)
 	}
 	shape, err := c.Semantics.selectedDefinition(rec)
 	if err != nil {
@@ -314,13 +301,21 @@ func (c *Compilation) sourceHeader(rec *record, named bool, active map[*record]b
 	if shape.template != nil {
 		return templateHeader(shape.template, true, named), nil
 	}
-	header := definitionHeader{fixed: true}
+	return c.compositionHeader(rec, shape, named, active)
+}
+
+func (c *Compilation) compositionHeader(rec *record, shape selectedDefinition, named bool, active map[*record]bool) (definitionHeader, error) {
 	if active == nil {
-		return header, nil
+		return definitionHeader{fixed: true}, nil
 	}
-	header.parameters, err = c.sourceParameters(rec)
-	if err != nil || len(header.parameters) > 0 {
-		return header, err
+	if active[rec] {
+		return definitionHeader{}, lerrors.Cycle.Errorf("recursive constructor signature %s", rec.ID)
+	}
+	active[rec] = true
+	defer delete(active, rec)
+	parameters, err := c.sourceParametersIn(shape.source, shape.site.parameterTokens())
+	if err != nil || len(parameters) > 0 {
+		return definitionHeader{parameters: parameters, fixed: true}, err
 	}
 	var objects []*objectGram
 	if object := shape.object; object != nil {
@@ -356,7 +351,11 @@ func (c *Compilation) inheritedHeader(objects []*objectGram, owner string, named
 			objects = append(objects, operands...)
 			continue
 		}
-		if rec := node.Definition; rec == nil || rec.definitionArgument != nil || rec.bindingWord() == nil {
+		rec := node.Definition
+		if rec == nil || rec.definitionArgument != nil || rec.bindingWord() == nil {
+			continue
+		}
+		if (rec.function != nil || rec.isFunction()) && !nominalContext(nil, object.adjectives) {
 			continue
 		}
 		child, _, _, err := c.constructionHeader(node, object.name != nil, active)
@@ -377,13 +376,9 @@ func (c *Compilation) inheritedHeader(objects []*objectGram, owner string, named
 			header.fixed = child.fixed
 		}
 		for index := range header.parameters {
-			other := index
-			if other >= len(child.parameters) && len(child.parameters) > 0 && child.parameters[len(child.parameters)-1].Type == "Atoms" {
-				other = len(child.parameters) - 1
-			}
-			if other < len(child.parameters) {
-				header.parameters[index].Value = header.parameters[index].Value || child.parameters[other].Value
-				header.parameters[index].Forward = header.parameters[index].Forward && child.parameters[other].Forward
+			if other := child.parameter(index); other != nil {
+				header.parameters[index].Value = header.parameters[index].Value || other.Value
+				header.parameters[index].Forward = header.parameters[index].Forward && other.Forward
 			}
 		}
 		inherited = true
@@ -394,11 +389,7 @@ func (c *Compilation) inheritedHeader(objects []*objectGram, owner string, named
 // An exact forwarding template acquires a value role only from a checked
 // consuming parameter. Unrelated structural/body slots remain structural.
 func (c *Compilation) wrapperValueRoles(node *constructionNode, header *definitionHeader, selected int) error {
-	forwarding := false
-	for _, parameter := range header.parameters {
-		forwarding = forwarding || parameter.Forward
-	}
-	if !forwarding {
+	if !slices.ContainsFunc(header.parameters, func(p definitionParameter) bool { return p.Forward }) {
 		return nil
 	}
 	for _, rule := range node.Wrappers[:selected] {
@@ -439,25 +430,27 @@ func (c *Compilation) wrapperValueRoles(node *constructionNode, header *definiti
 // every wrapper share these checked references and the outer prerequisites.
 func (c *Compilation) bindWrapperOperands(header definitionHeader, values []DefinitionArgument, local map[string]DefinitionArgument) ([]DefinitionArgument, map[string]DefinitionArgument, []DefinitionInstance, error) {
 	bound := make(map[string]DefinitionArgument, len(local))
-	for key, argument := range local {
-		bound[key] = argument
-	}
-	values = append([]DefinitionArgument(nil), values...)
+	maps.Copy(bound, local)
 	named := len(values) == 0
 	if named {
 		values = make([]DefinitionArgument, len(header.parameters))
-		for index, parameter := range header.parameters {
-			argument, _, err := namedDefinitionArgument(parameter.Name, bound, nil)
+	} else {
+		values = slices.Clone(values)
+	}
+	var before []DefinitionInstance
+	for index := range values {
+		parameter := header.parameter(index)
+		if parameter == nil {
+			break
+		}
+		var key string
+		if named {
+			var err error
+			key, err = definitionArgumentKey(parameter.Name, local, nil)
 			if err != nil {
 				return nil, nil, nil, err
 			}
-			values[index] = argument
-		}
-	}
-	var before []DefinitionInstance
-	for index, parameter := range header.parameters {
-		if index >= len(values) {
-			break
+			values[index] = local[key]
 		}
 		if parameter.Value {
 			argument, err := c.atomArgument(values[index])
@@ -468,12 +461,11 @@ func (c *Compilation) bindWrapperOperands(header definitionHeader, values []Defi
 			values[index], steps = argument.boundResult()
 			before = append(before, steps...)
 		}
-		if named {
-			for key := range bound {
-				if strings.EqualFold(key, parameter.Name) {
-					bound[key] = values[index]
-				}
-			}
+		if parameter.token != nil {
+			values[index].formal = parameter
+		}
+		if key != "" {
+			bound[key] = values[index]
 		}
 	}
 	return values, bound, before, nil

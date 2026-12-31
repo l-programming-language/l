@@ -8,7 +8,7 @@ Lyger resolves source, Logiceme generates Rust and Cargo builds the App. `l buil
 
 ## Targets and process ownership
 
-The CLI accepts one App and no additional Service libraries. It builds the App's own source bundle, with no generated launcher or process-supervision runtime. See the [build contract](../cli-build.md).
+The CLI builds one App without additional Service libraries or a process supervisor. An App declared inside a Function cannot serve as the entry point. See the [build contract](../cli-build.md).
 
 ## Build, Run, Stop, and Await
 
@@ -16,7 +16,7 @@ Source-level lifecycle effects reject during the reset. Start and Execute remain
 
 ## Invocations and ordering
 
-The supported program runs its Print body directly. There is no enclosing invocation scheduler. The compiler must preserve source ordering and reject unsupported effects instead of dropping them.
+Standalone validation and library composition check every [Function body](applicational-types.md#functions-properties-and-operations), including unused declarations. Generation includes only the selected target and its dependencies. A Function runs when called. Its statements cannot add actions to an outer App.
 
 ## Continuations and activation
 

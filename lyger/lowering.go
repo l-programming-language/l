@@ -2,53 +2,36 @@ package Lyger
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/l-programming-language/l/lerrors"
 )
 
 // definitionSite identifies one authored declaration for both literal and source
 // constructions. Aliases are resolved by callers before selecting that site.
-func (s *semanticProgram) definitionSite(rec *record) (*lStatement, *registrationSite, error) {
-	source := s.Declarations[rec]
-	if source == nil {
-		return nil, nil, nil
-	}
-	sites, err := source.sGram.registrationSites()
-	if err != nil {
-		return nil, nil, err
-	}
-	for _, site := range sites {
-		target, err := site.target()
-		if err != nil {
-			return nil, nil, err
-		}
-		if s.Subjects[target] == rec {
-			return source, &site, nil
+func (s *semanticProgram) definitionSite(rec *record) *registrationSite {
+	if source := s.Declarations[rec]; source != nil {
+		for i, site := range source.sGram.sites {
+			if s.Subjects[site.label] == rec {
+				return &source.sGram.sites[i]
+			}
 		}
 	}
-	return source, nil, nil
+	return nil
 }
 
-func (site registrationSite) actionClauses() []*clauseGram {
-	if site.subject != nil && site.subject.phrase != nil && site.subject.phrase.gType == "phrase.directive" {
+func (site *registrationSite) actionClauses() []*clauseGram {
+	if site != nil && site.subject != nil && site.subject.phrase != nil && site.subject.phrase.gType == "phrase.directive" {
 		return site.subject.phrase.clauses
 	}
 	return nil
 }
 
-func (s *semanticProgram) definitionActions(rec *record) ([]*clauseGram, error) {
-	_, site, err := s.definitionSite(rec)
-	if err != nil || site == nil {
-		return nil, err
-	}
-	return site.actionClauses(), nil
-}
-
 func (c *Compilation) recordTemplate(rec *record) (*DefinitionTemplate, error) {
-	template, _, err := c.recordDefinition(rec)
-	return template, err
+	selected, err := c.recordDefinition(rec)
+	return selected.template, err
 }
 
 // A selected shape is pure source structure; lowering attaches dependencies.
@@ -60,45 +43,42 @@ type selectedDefinition struct {
 }
 
 func (s *semanticProgram) selectedDefinition(rec *record) (selectedDefinition, error) {
-	source, site, err := s.definitionSite(rec)
-	selected := selectedDefinition{source: source, site: site}
-	if err != nil || site == nil {
-		return selected, err
+	site := s.definitionSite(rec)
+	selected := selectedDefinition{source: s.Declarations[rec], site: site}
+	if site == nil {
+		return selected, nil
 	}
 	literal, err := site.literal()
 	if err != nil {
 		return selected, err
 	}
 	if literal != nil {
-		selected.template, err = ParseDefinitionTemplate(literal.rawBytes, source.source.Span)
+		selected.template, err = ParseDefinitionTemplate(literal.rawBytes, selected.source.source.Span)
 	} else if object := site.valueObject(); object != nil && object.noun != nil && object.noun.binding != nil && s.Declarations[object.noun.binding.Record] != nil {
 		selected.object = object
 	}
 	return selected, err
 }
 
-func (c *Compilation) recordDefinition(rec *record) (*DefinitionTemplate, *objectGram, error) {
+func (c *Compilation) recordDefinition(rec *record) (selectedDefinition, error) {
 	rec, err := canonicalRecord(rec, c.Semantics.Aliases)
 	if err != nil {
-		return nil, nil, err
+		return selectedDefinition{}, err
 	}
 	if rec == nil {
-		return nil, nil, lerrors.Internal.Errorf("definition reference has no record")
+		return selectedDefinition{}, lerrors.Internal.Errorf("definition reference has no record")
 	}
 	selected, err := c.Semantics.selectedDefinition(rec)
 	if err != nil {
-		return nil, nil, err
+		return selectedDefinition{}, err
 	}
-	if selected.source == nil {
-		return nil, nil, lerrors.Internal.Errorf("definition %s has no source declaration", rec.ID)
-	}
-	if selected.site == nil {
-		return nil, nil, lerrors.Internal.Errorf("definition %s has no source declaration site", rec.ID)
+	if selected.source == nil || selected.site == nil {
+		return selectedDefinition{}, lerrors.Internal.Errorf("definition %s has no source declaration site", rec.ID)
 	}
 	if selected.template != nil {
 		selected.template.dependencies, err = c.declarationDependencies(rec)
 	}
-	return selected.template, selected.object, err
+	return selected, err
 }
 
 func bindDefinitionArguments(template *DefinitionTemplate, args []DefinitionArgument, named map[string]DefinitionArgument, used map[string]bool) (map[string]DefinitionArgument, error) {
@@ -119,7 +99,7 @@ func bindDefinitionArguments(template *DefinitionTemplate, args []DefinitionArgu
 				continue // Instantiate reports the missing named parameter.
 			}
 		}
-		if slot.Type == "Atoms" {
+		if slot.variadic() {
 			bindings[slot.Name] = definitionAtomListArgument(args[next:]...)
 			next = len(args)
 			continue
@@ -147,12 +127,8 @@ func bindDefinitionArguments(template *DefinitionTemplate, args []DefinitionArgu
 			return nil, lerrors.InvalidInput.Errorf("missing argument for %s", slot.Name)
 		}
 		argument := args[next]
-		if slot.Type == "" {
-			kind, _ := parseDefinitionArgKindExact(argument.Kind)
-			switch kind {
-			case definitionArgText, definitionArgNumber, definitionArgTruth, definitionArgNull:
-				argument = definitionAtomListArgument(argument)
-			}
+		if kind, _ := parseDefinitionArgKindExact(argument.Kind); slot.Type == "" && argument.Definition == nil && kind.scalar() {
+			argument = definitionAtomListArgument(argument)
 		}
 		bindings[slot.Name] = argument
 		next++
@@ -164,23 +140,19 @@ func bindDefinitionArguments(template *DefinitionTemplate, args []DefinitionArgu
 }
 
 func (c *Compilation) instantiateCall(rec *record, args []DefinitionArgument, active map[*record]bool) (DefinitionInstance, error) {
-	if len(c.definitionTemporaries) == 0 {
+	if c.locals == nil {
 		defer c.definitionScope()()
 	}
 	dynamic, err := c.Semantics.runtimeRecords()
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
-	return c.instantiateStaticCall(rec, args, active, dynamic)
-}
-
-func (c *Compilation) instantiateStaticCall(rec *record, args []DefinitionArgument, active, dynamic map[*record]bool) (DefinitionInstance, error) {
-	return c.instantiateSourceCall(rec, args, nil, nil, active, dynamic)
+	return c.instantiateSourceCall(rec, nil, args, nil, nil, active, dynamic)
 }
 
 // Named and positional calls share selected definitions, cycle detection and
 // source expansion. Only the binding of caller operands differs.
-func (c *Compilation) instantiateSourceCall(rec *record, args []DefinitionArgument, named map[string]DefinitionArgument, used map[string]bool, active, dynamic map[*record]bool) (result DefinitionInstance, resultErr error) {
+func (c *Compilation) instantiateSourceCall(rec *record, construction *objectGram, args []DefinitionArgument, named map[string]DefinitionArgument, used map[string]bool, active, dynamic map[*record]bool) (result DefinitionInstance, resultErr error) {
 	if c.contractRecorder != nil {
 		defer func() {
 			if resultErr == nil {
@@ -188,6 +160,7 @@ func (c *Compilation) instantiateSourceCall(rec *record, args []DefinitionArgume
 			}
 		}()
 	}
+	binding := rec
 	rec, err := canonicalRecord(rec, c.Semantics.Aliases)
 	if err != nil {
 		return DefinitionInstance{}, err
@@ -195,40 +168,46 @@ func (c *Compilation) instantiateSourceCall(rec *record, args []DefinitionArgume
 	if rec == nil {
 		return DefinitionInstance{}, lerrors.Internal.Errorf("definition invocation has no record")
 	}
-	if dynamic[rec] || (rec.Value != nil && rec.Value.Runtime != nil) {
-		return DefinitionInstance{}, lerrors.Unsupported.Errorf("runtime value %s cannot be captured by an App body", rec.ID)
+	target, function, err := c.callable(binding, active, dynamic)
+	if err != nil {
+		return DefinitionInstance{}, err
 	}
-	if function := rec.function; function != nil && function.Native {
-		if used != nil && len(args) == 0 {
+	if target.callable != nil {
+		if construction != nil {
+			if err := construction.requireActor(); err != nil {
+				return DefinitionInstance{}, err
+			}
+		}
+		if function != nil && len(args) == 0 && used != nil {
 			args = make([]DefinitionArgument, len(function.Constructor.Inputs))
 			for i, input := range function.Constructor.Inputs {
-				argument, found, err := namedDefinitionArgument(input.Key, named, used)
+				key, err := definitionArgumentKey(input.Key, named, used)
 				if err != nil {
 					return DefinitionInstance{}, lerrors.InvalidInput.Errorf("ambiguous argument for %s", input.Key)
 				}
-				if !found {
+				if key == "" {
 					return DefinitionInstance{}, lerrors.InvalidInput.Errorf("missing argument for %s", input.Key)
 				}
-				args[i] = argument
+				args[i] = named[key]
 			}
 		}
-		return c.invokeFunctionDefinition(function, args, active, dynamic)
+		instance, err := c.applyCallable(target, args)
+		instance.definition = rec
+		return instance, err
 	}
-	if c.Semantics.Returns[rec] {
-		context := c.definitionReturn
-		context.implementation = rec
-		defer c.withDefinitionReturn(context)()
+	if dynamic[rec] || rec.Value != nil && rec.Value.Runtime != nil {
+		return DefinitionInstance{}, lerrors.Unsupported.Errorf("runtime value %s cannot be captured by an App body", rec.ID)
 	}
 	if active[rec] {
 		return DefinitionInstance{}, lerrors.Cycle.Errorf("recursive definition invocation: %s", rec.ID)
 	}
 	active[rec] = true
 	defer delete(active, rec)
-	template, object, err := c.recordDefinition(rec)
+	shape, err := c.recordDefinition(rec)
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
-	if template != nil {
+	if template := shape.template; template != nil {
 		bindings, err := bindDefinitionArguments(template, args, named, used)
 		if err != nil {
 			return DefinitionInstance{}, fmt.Errorf("%s: %w", rec.ID, err)
@@ -238,169 +217,94 @@ func (c *Compilation) instantiateSourceCall(rec *record, args []DefinitionArgume
 		instance.definition = rec
 		return instance, err
 	}
-	if used != nil {
-		if object != nil {
-			return c.instantiateNamedObject(object, named, used, active, dynamic, args...)
-		}
-		if len(args) > 0 {
-			return DefinitionInstance{}, lerrors.TypeMismatch.Errorf("constructor %s requires a declared parameter signature", rec.ID)
-		}
-		return c.composeSourceActions(rec, func(action *clauseGram) (DefinitionInstance, error) {
-			instance, _, err := c.instantiateSourceAction(action, active, dynamic, func(object *objectGram) (DefinitionArgument, bool, error) {
-				return c.namedObjectArgument(object, named, used, active, dynamic)
-			})
-			return instance, err
-		})
+	if shape.object != nil && used != nil {
+		return c.instantiateNamedObject(shape.object, named, used, active, dynamic, args...)
 	}
-	var before []DefinitionInstance
-	parameters, err := c.sourceParameters(rec)
+	if used != nil && len(args) > 0 {
+		return DefinitionInstance{}, lerrors.TypeMismatch.Errorf("constructor %s requires a declared parameter signature", rec.ID)
+	}
+	header, err := c.compositionHeader(rec, shape, false, make(map[*record]bool))
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
-	if len(parameters) > 0 {
-		if len(args) != len(parameters) {
-			return DefinitionInstance{}, lerrors.InvalidInput.Errorf("source definition requires %d arguments, got %d", len(parameters), len(args))
-		}
-		args, _, before, err = c.bindWrapperOperands(definitionHeader{parameters: parameters}, args, nil)
+	var before []DefinitionInstance
+	if n := len(header.parameters); n > 0 && used == nil && header.fixed && len(args) != n {
+		return DefinitionInstance{}, lerrors.InvalidInput.Errorf("source definition requires %d arguments, got %d", n, len(args))
+	}
+	if len(args) > 0 || len(named) > 0 {
+		args, named, before, err = c.bindWrapperOperands(header, args, named)
 		if err != nil {
 			return DefinitionInstance{}, err
-		}
-		for index := range parameters {
-			args[index].formal = &parameters[index]
 		}
 	}
 	var bound DefinitionInstance
 	forwarded := false
-	if object != nil {
-		bound, forwarded, err = c.instantiateStaticObject(object, args, active, dynamic)
+	if shape.object != nil {
+		bound, forwarded, err = c.instantiateStaticObject(shape.object, args, active, dynamic)
 		bound.Symbol, bound.definition = rec.ID, rec
 	} else {
-		resultSymbol := ""
-		var resultDefinition *record
-		bound, err = c.composeSourceActions(rec, func(action *clauseGram) (DefinitionInstance, error) {
-			instance, used, err := c.instantiateStaticAction(action, args, active, dynamic)
-			if err != nil {
-				return DefinitionInstance{}, err
-			}
-			forwarded = forwarded || used
-			if resultDefinition != nil && (resultDefinition != instance.definition || resultSymbol != instance.Symbol) {
-				return DefinitionInstance{}, lerrors.TypeMismatch.Errorf("action definition %s returns incompatible nominal types", rec.ID)
-			}
-			resultSymbol, resultDefinition = instance.Symbol, instance.definition
-			return instance, nil
+		body := shape.site.actionClauses()
+		if len(body) == 0 {
+			return DefinitionInstance{}, lerrors.InvalidInput.Errorf("%s has no action definition", rec.ID)
+		}
+		dependencies, depErr := c.declarationDependencies(rec)
+		if depErr != nil {
+			return DefinitionInstance{}, depErr
+		}
+		bound, forwarded, err = c.composeActions(body, false, func(action *clauseGram) (DefinitionInstance, bool, error) {
+			return c.instantiateSourceAction(action, args, named, used, active, dynamic)
 		})
-		bound.Symbol, bound.definition = resultSymbol, resultDefinition
+		bound.Dependencies = append(dependencies, bound.Dependencies...)
+		bound.Original, bound.Span = append([]byte(nil), shape.source.source.Raw...), shape.source.source.Span
+		bound.OriginalExpression = bound.Expression
 	}
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
-	if len(args) > 0 && !forwarded {
+	if used == nil && len(args) > 0 && !forwarded {
 		return DefinitionInstance{}, lerrors.InvalidInput.Errorf("%s received %d unused arguments", rec.ID, len(args))
 	}
 	bound.before = append(before, bound.before...)
 	return bound, nil
 }
 
-// Both named and positional invocations expand the same source action sequence.
-// Operand binding stays with the caller; ordering, provenance and dependency
-// ownership remain one generic definition operation.
-func (c *Compilation) composeSourceActions(rec *record, invoke func(*clauseGram) (DefinitionInstance, error)) (DefinitionInstance, error) {
-	source := c.Semantics.Declarations[rec]
-	body, err := c.Semantics.definitionActions(rec)
-	if err != nil {
-		return DefinitionInstance{}, err
-	}
-	if len(body) == 0 {
-		return DefinitionInstance{}, lerrors.InvalidInput.Errorf("%s has no action definition", rec.ID)
-	}
-	dependencies, err := c.declarationDependencies(rec)
-	if err != nil {
-		return DefinitionInstance{}, err
-	}
-	bound := DefinitionInstance{Symbol: rec.ID, definition: rec, Original: append([]byte(nil), source.source.Raw...), Span: source.source.Span, Dependencies: dependencies}
-	var actions []DefinitionInstance
-	var expressions []string
-	for _, action := range body {
-		if action.verb == nil || action.verb.binding == nil {
-			return DefinitionInstance{}, lerrors.TypeMismatch.Errorf("source action in %s is not a definition", rec.ID)
-		}
-		instance, err := invoke(action)
-		if err != nil {
-			return DefinitionInstance{}, err
-		}
-		if instance.Expression == "" && (len(body) != 1 || instance.result == nil) {
-			return DefinitionInstance{}, lerrors.TypeMismatch.Errorf("source action %s requires a composed syllable", rec.ID)
-		}
-		if len(body) == 1 {
-			bound.result = instance.result
-		}
-		actions = append(actions, instance)
-		for _, step := range definitionSteps(instance) {
-			expressions = append(expressions, step.Expression)
-		}
-		bound.Bindings = append(bound.Bindings, instance.Bindings...)
-		bound.Dependencies = append(bound.Dependencies, instance.Dependencies...)
-	}
-	bound.Expression = strings.Join(expressions, "*")
-	bound.sequence = pureDefinitionSequence(actions)
-	bound.OriginalExpression = bound.Expression
-	return bound, nil
-}
-
 // instantiateStaticAction is shared by directive expansion and typed native
 // Function bodies. It resolves operands at their authored lexical scope.
 func (c *Compilation) instantiateStaticAction(action *clauseGram, inherited []DefinitionArgument, active, dynamic map[*record]bool) (DefinitionInstance, bool, error) {
-	return c.instantiateSourceAction(action, active, dynamic, func(object *objectGram) (DefinitionArgument, bool, error) {
-		return c.staticObjectArgument(object, inherited, active, dynamic)
-	})
+	return c.instantiateSourceAction(action, inherited, nil, nil, active, dynamic)
 }
 
-func (c *Compilation) instantiateSourceAction(action *clauseGram, active, dynamic map[*record]bool, operand func(*objectGram) (DefinitionArgument, bool, error)) (DefinitionInstance, bool, error) {
-	if action.verb == nil || action.verb.binding == nil {
-		return DefinitionInstance{}, false, lerrors.UnresolvedReference.Errorf("source operation has no definition")
-	}
-	// Directives require the selected binding's invocation family. Nominal
-	// construction reaches instantiateSourceCall through its own role check.
-	if binding := action.verb.binding.Record; !binding.hasInvocationFamily() {
-		function, err := c.nativeFunctionReference(binding)
-		if err != nil {
-			return DefinitionInstance{}, false, err
-		}
-		if function != nil {
-			return DefinitionInstance{}, false, lerrors.Syntax.Errorf("Function invocation requires this binding's complete verb family")
-		}
-	}
-	var arguments []DefinitionArgument
-	var ledger []DefinitionBinding
-	used := false
-	for _, object := range action.orderedObjects() {
-		argument, forwarded, err := operand(object)
-		if err != nil {
-			return DefinitionInstance{}, false, err
-		}
-		used = used || forwarded
-		if argument.Definition != nil {
-			ledger = append(ledger, argument.Definition.Bindings...)
-		}
-		arguments = append(arguments, argument)
-	}
-	for _, value := range action.values {
-		argument, _, err := c.staticObjectArgument(&objectGram{nominalGram: nominalGram{noun: value.noun}}, nil, active, dynamic)
-		if err != nil {
-			return DefinitionInstance{}, false, err
-		}
-		arguments = append(arguments, argument)
-	}
-	selected, _, err := sourceReturnBinding(c.Semantics, action.verb, c.definitionReturn)
+func (c *Compilation) instantiateSourceAction(action *clauseGram, inherited []DefinitionArgument, named map[string]DefinitionArgument, namedUsed map[string]bool, active, dynamic map[*record]bool) (DefinitionInstance, bool, error) {
+	selected, err := c.Semantics.sourceOperation(action.verb)
 	if err != nil {
 		return DefinitionInstance{}, false, err
 	}
-	instance, err := c.instantiateStaticCall(selected, arguments, active, dynamic)
+	objects := action.operands()
+	var template *DefinitionTemplate
+	if slices.ContainsFunc(objects, func(o *objectGram) bool { return o.directivePhrase() != nil }) {
+		shape, err := c.Semantics.selectedDefinition(selected)
+		if err != nil {
+			return DefinitionInstance{}, false, err
+		}
+		template = shape.template
+	}
+	arguments, used, err := c.composeOperands(template, objects, inherited, named, namedUsed, active, dynamic)
 	if err != nil {
+		return DefinitionInstance{}, false, err
+	}
+	ledger := operandBindings(arguments)
+	instance, err := c.instantiateSourceCall(action.verb.binding.Record, nil, arguments, nil, nil, active, dynamic)
+	if err != nil {
+		return DefinitionInstance{}, false, err
+	}
+	if err := c.definitionReturn.checkTransfer(action.verb, instance.returns); err != nil {
 		return DefinitionInstance{}, false, err
 	}
 	instance.Bindings = append(ledger, instance.Bindings...)
-	return instance, used, nil
+	if labels := action.resultLabels(); len(labels) > 0 {
+		instance, err = c.bindCallResults(instance, labels)
+	}
+	return instance, used, err
 }
 
 // The same operand rules serve source directives, constructors and App bodies.
@@ -418,31 +322,49 @@ func (c *Compilation) formalArgument(tok *token, arguments []DefinitionArgument)
 }
 
 func (c *Compilation) staticObjectArgument(object *objectGram, inherited []DefinitionArgument, active, dynamic map[*record]bool) (DefinitionArgument, bool, error) {
-	if object != nil {
-		if argument, found := c.formalArgument(object.noun, inherited); found {
-			if kind, _ := parseDefinitionArgKindExact(argument.Kind); kind >= definitionArgText && kind <= definitionArgNull && argument.reference == "" {
-				name, err := nominalType(argument.formal.token)
-				if err != nil {
-					return DefinitionArgument{}, false, err
-				}
-				if _, err := argument.renderFor(DefinitionSlot{Type: name}); err != nil {
-					return DefinitionArgument{}, false, err
-				}
-			}
-			return argument, true, nil
-		}
-	}
-	return c.definitionOperand(object, active, dynamic, func(child *objectGram) (DefinitionInstance, bool, error) {
-		return c.instantiateStaticObject(child, inherited, active, dynamic)
-	})
+	return c.definitionOperand(object, inherited, nil, nil, active, dynamic, nil)
 }
 
-func (c *Compilation) definitionOperand(object *objectGram, active, dynamic map[*record]bool, compose func(*objectGram) (DefinitionInstance, bool, error)) (DefinitionArgument, bool, error) {
+func (c *Compilation) definitionOperand(object *objectGram, inherited []DefinitionArgument, named map[string]DefinitionArgument, namedUsed map[string]bool, active, dynamic map[*record]bool, parent *DefinitionTemplate) (DefinitionArgument, bool, error) {
 	if object == nil || object.noun == nil {
 		return DefinitionArgument{}, false, lerrors.InvalidInput.Errorf("source operand has no value")
 	}
-	if reference, ok, err := c.functionReferenceArgument(object, active, dynamic); err != nil || ok {
-		return reference, false, err
+	input, err := object.textOperand()
+	if err != nil {
+		return DefinitionArgument{}, false, c.operandSource(object.noun).wrapError(err)
+	}
+	if input != object {
+		value, used, err := c.definitionOperand(input, inherited, named, namedUsed, active, dynamic, parent)
+		if err == nil && value.Kind != "Text" {
+			err = lerrors.TypeMismatch.Errorf("Text construction requires Text, got %s", value.Kind)
+		}
+		return value, used, c.operandSource(object.noun).wrapError(err)
+	}
+	if argument, found := c.formalArgument(object.noun, inherited); found {
+		if kind, _ := parseDefinitionArgKindExact(argument.Kind); kind.scalar() {
+			if err := object.checkScalar(); err != nil {
+				return DefinitionArgument{}, false, c.operandSource(object.noun).wrapError(err)
+			}
+			_, err = argument.renderFor(DefinitionSlot{Type: argument.formal.Name})
+		}
+		return argument, true, err
+	}
+	binding, err := c.transparentReference(object)
+	if err != nil {
+		return DefinitionArgument{}, false, err
+	}
+	if binding != nil {
+		arg, _, err := c.callable(binding, active, dynamic)
+		if err != nil {
+			return DefinitionArgument{}, false, err
+		}
+		if arg.callable != nil {
+			if err := object.checkScalar(); err != nil {
+				return DefinitionArgument{}, false, c.operandSource(object.noun).wrapError(err)
+			}
+			arg.source = c.operandSource(object.noun)
+			return arg, false, nil
+		}
 	}
 	if object.noun.binding != nil || object.noun.isPronoun() {
 		rec, err := c.resolver().reference(object.noun)
@@ -450,34 +372,45 @@ func (c *Compilation) definitionOperand(object *objectGram, active, dynamic map[
 			return DefinitionArgument{}, false, err
 		}
 		if rec != nil {
-			if dynamic[rec] || rec.Value != nil && rec.Value.Runtime != nil {
+			if local, ok := c.locals[rec]; ok && local.callable == nil {
+				return local, false, object.checkScalar()
+			}
+			if rec.function == nil && c.locals[rec].callable == nil && (dynamic[rec] || rec.Value != nil && rec.Value.Runtime != nil) {
 				return DefinitionArgument{}, false, lerrors.Unsupported.Errorf("runtime value %s cannot be captured by an App body", rec.ID)
 			}
 			if rec.definitionArgument != nil {
-				return *rec.definitionArgument, false, nil
+				return DefinitionArgument{}, false, lerrors.Unsupported.Errorf("local %s is out of scope", rec.ID)
 			}
-			if rec.Value != nil && rec.Value.Type == storageLexeme {
-				child, used, err := compose(object)
+			if rec.function != nil || rec.isFunction() || rec.Value != nil && rec.Value.Type == storageLexeme {
+				if parent != nil && object.directivePhrase() != nil && (len(parent.branches) > 0 || len(parent.patterns) > 0 || len(parent.scopedLabels) > 0) {
+					defer c.branchScope()()
+				}
+				var child DefinitionInstance
+				var used bool
+				if namedUsed != nil {
+					child, err = c.instantiateNamedObject(object, named, namedUsed, active, dynamic)
+				} else {
+					child, used, err = c.instantiateStaticObject(object, inherited, active, dynamic)
+				}
 				if err == nil && child.result != nil && child.result.callable != nil {
 					selected, selectionErr := c.Semantics.selectedDefinition(rec)
 					if selectionErr != nil {
 						return DefinitionArgument{}, false, selectionErr
 					}
-					reference, referenceErr := c.transparentReference(object)
-					if referenceErr != nil {
-						return DefinitionArgument{}, false, referenceErr
-					}
-					if selected.object != nil || reference != nil {
-						// Reading an authored value definition selects that label's
-						// family, not the permission of the value it forwards.
-						value, proof := *child.result, *child.result.callable
-						proof.binding = object.noun.binding.Record
-						value.callable, child.result = &proof, &value
+					if selected.object != nil || binding != nil {
+						value := child.result.selected(object.noun.binding.Record)
+						child.result = &value
 					}
 				}
-				return DefinitionArgument{Kind: definitionArgDefinition.String(), Definition: &child}, used, err
+				return child.operand(), used, err
 			}
 		}
+	}
+	if err := object.checkScalar(); err != nil {
+		return DefinitionArgument{}, false, c.operandSource(object.noun).wrapError(err)
+	}
+	if object.noun.getPOS(true) == "type" && object.noun.tType != "type.primitive.null" {
+		return DefinitionArgument{}, false, c.operandSource(object.noun).wrapError(lerrors.TypeMismatch.Errorf("type %q requires a value", object.noun.rawBytes))
 	}
 	argument, err := c.staticOperandArgument(object.noun)
 	return argument, false, err
@@ -503,73 +436,100 @@ func (c *Compilation) instantiateStaticObject(object *objectGram, inherited []De
 // source's formal token, member spelling and lexical environment supply the
 // selection; no operation/type helper registry or caller namespace is consulted.
 func (c *Compilation) bindFormalMember(object *objectGram, arguments []DefinitionArgument) (*objectGram, []DefinitionArgument, error) {
-	var owner *token
-	for i, tok := range object.tokens {
-		if tok == object.noun && i > 0 {
-			if _, possessive := possessiveOwner(string(object.tokens[i-1].rawBytes)); possessive {
-				owner = object.tokens[i-1]
-			}
-			break
-		}
-	}
-	if owner == nil {
+	i := slices.Index(object.tokens, object.noun)
+	if i <= 0 {
 		return object, arguments, nil
 	}
-	if argument, found := c.formalArgument(owner, arguments); found {
-		formal := argument.formal
-		name, _ := possessiveOwner(string(formal.token.rawBytes))
-		wanted, _ := checkType([]byte(name))
-		if _, err := argument.renderFor(DefinitionSlot{Type: wanted}); err != nil {
-			return nil, nil, formal.source.source.Span.wrapError(err)
-		}
-		resolved, ready, err := c.resolver().member(semanticOwner{Namespace: argument.Kind}, object.noun, formal.source)
-		if err != nil {
-			return nil, nil, err
-		}
-		if !ready || resolved.Binding == nil {
-			return nil, nil, lerrors.UnresolvedReference.Errorf("%s has no selected member %s", argument.Kind, object.noun.rawBytes)
-		}
-		selected := object.clone()
-		noun := *object.noun
-		noun.binding, noun.mem, noun.tType = resolved.Binding, resolved.Value, resolved.Type
-		selected.noun = &noun
-		return &selected, []DefinitionArgument{argument}, nil
+	owner := object.tokens[i-1]
+	_, possessive := possessiveOwner(string(owner.rawBytes))
+	argument, found := c.formalArgument(owner, arguments)
+	if !possessive || !found {
+		return object, arguments, nil
 	}
-
-	return object, arguments, nil
+	formal := argument.formal
+	name, _ := possessiveOwner(string(formal.token.rawBytes))
+	wanted, _ := checkType([]byte(name))
+	if _, err := argument.renderFor(DefinitionSlot{Type: wanted}); err != nil {
+		return nil, nil, formal.source.source.Span.wrapError(err)
+	}
+	resolved, ready, err := c.resolver().member(semanticOwner{Namespace: argument.Kind}, object.noun, formal.source)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !ready || resolved.Binding == nil {
+		return nil, nil, lerrors.UnresolvedReference.Errorf("%s has no selected member %s", argument.Kind, object.noun.rawBytes)
+	}
+	selected := object.clone()
+	noun := *object.noun
+	noun.binding, noun.mem, noun.tType = resolved.Binding, resolved.Value, resolved.Type
+	selected.noun = &noun
+	return &selected, []DefinitionArgument{argument}, nil
 }
 
-func (c *Compilation) instantiateStaticConstruction(node *constructionNode, inherited []DefinitionArgument, active, dynamic map[*record]bool) (DefinitionInstance, bool, error) {
-	if err := node.validateRole(dynamic); err != nil {
-		return DefinitionInstance{}, false, err
+func (h definitionHeader) bindsResult() bool {
+	return h.implicitName != nil && (h.implicitName.Type == "Label" || h.template.hasDeclarationName())
+}
+
+func operandBindings(arguments []DefinitionArgument) (ledger []DefinitionBinding) {
+	for _, argument := range arguments {
+		if argument.Definition != nil {
+			ledger = append(ledger, argument.Definition.Bindings...)
+		}
 	}
-	inputs := c.processInputArguments(node.Source)
-	header, wrappers, selected, err := c.constructionHeader(node, node.Source != nil && node.Source.name != nil, make(map[*record]bool))
+	return ledger
+}
+
+// A pattern owns each Process body. W alone shares its caller's block.
+func (c *Compilation) composeOperands(t *DefinitionTemplate, objects []*objectGram, inherited []DefinitionArgument, named map[string]DefinitionArgument, used map[string]bool, active, dynamic map[*record]bool) ([]DefinitionArgument, bool, error) {
+	var arguments []DefinitionArgument
+	forwarded := false
+	for _, object := range objects {
+		argument, consumed, err := c.definitionOperand(object, inherited, named, used, active, dynamic, t)
+		if err != nil {
+			return nil, false, err
+		}
+		forwarded = forwarded || consumed
+		arguments = append(arguments, argument)
+	}
+	return arguments, forwarded, nil
+}
+
+func (c *Compilation) instantiateStaticConstruction(original *constructionNode, inherited []DefinitionArgument, active, dynamic map[*record]bool) (DefinitionInstance, bool, error) {
+	if rec := original.Definition; original.local != nil && rec != nil && (rec.definitionArgument != nil || rec.runtimeType != nil) && len(original.Wrappers) == 0 && !original.Source.callsFunction() {
+		value, _, err := c.staticObjectArgument(original.Source, inherited, active, dynamic)
+		if err != nil {
+			return DefinitionInstance{}, false, err
+		}
+		copy, err := (DefinitionInstance{result: &value}).bindResult(definitionReferenceArgument(c.definitionLabel(original.Name)))
+		if err == nil {
+			c.locals[original.local] = copy.result.selected(original.local)
+		}
+		return copy, false, err
+	}
+	node := *original // Names belong to this expansion, not the shared declaration.
+	header, wrappers, selected, err := c.prepareConstruction(&node, dynamic, true)
 	if err != nil {
 		return DefinitionInstance{}, false, err
 	}
+	var inputs []DefinitionArgument
 	template := header.template
-	if node.Name == "" && (header.implicitName != nil && (header.implicitName.Type == "Label" || template.hasDeclarationName()) || template == nil && len(wrappers) > 0) {
-		node.Name = c.definitionLabel()
+	if node.Name == "" && (header.bindsResult() || template == nil && len(wrappers) > 0) {
+		node.Name = c.definitionLabel("")
 	}
-	arguments := inherited
-	forwarded := len(node.Arguments) == 0
-	if template != nil && len(template.Slots) == 0 && len(node.Arguments) == 0 {
-		arguments, forwarded = nil, false
+	arguments, forwarded, err := c.composeOperands(template, node.Arguments, inherited, nil, nil, active, dynamic)
+	if err != nil {
+		return DefinitionInstance{}, false, err
 	}
-	if len(node.Arguments) > 0 {
-		arguments = nil
-		for _, parameter := range node.Arguments {
-			argument, used, err := c.staticObjectArgument(parameter, inherited, active, dynamic)
-			if err != nil {
-				return DefinitionInstance{}, false, err
-			}
-			forwarded = forwarded || used
-			arguments = append(arguments, argument)
-		}
+	if len(node.Arguments) == 0 && node.Source.directivePhrase() == nil && (!header.fixed || len(header.parameters) != 0) {
+		arguments, forwarded = inherited, true
 	}
-	if node.Source != nil && node.Source.directivePhrase() != nil {
+	if node.Source.directivePhrase() != nil {
+		// A Process scopes L bindings but W emits in the surrounding native block.
+		outer := c.locals
+		c.locals = maps.Clone(outer)
+		inputs = c.processInputArguments(node.Source)
 		body, used, err := c.directiveComposition(node.Source, inherited, active, dynamic)
+		c.locals = outer
 		if err != nil {
 			return DefinitionInstance{}, false, err
 		}
@@ -577,28 +537,18 @@ func (c *Compilation) instantiateStaticConstruction(node *constructionNode, inhe
 		if err != nil {
 			return DefinitionInstance{}, false, err
 		}
-		if len(node.Arguments) == 0 {
-			arguments, forwarded = nil, used
-		} else {
-			forwarded = forwarded || used
-		}
+		forwarded = forwarded || used
 		arguments = append(arguments, DefinitionArgument{Kind: definitionArgDefinition.String(), Definition: &body})
 	}
 	if template != nil && template.IsFunction() {
 		if len(arguments) != 1 {
 			return DefinitionInstance{}, false, lerrors.InvalidInput.Errorf("Function constructor must own one body composition")
 		}
-		constructor := *node
-		constructor.Arguments = nil
-		instance, err := c.instantiateFunctionConstructor(&constructor, arguments[0], false, active)
+		node.Arguments = nil
+		instance, err := c.instantiateFunctionConstructor(&node, arguments[0], false, active)
 		return instance, forwarded, err
 	}
-	var ledger []DefinitionBinding
-	for _, argument := range arguments {
-		if argument.Definition != nil {
-			ledger = append(ledger, argument.Definition.Bindings...)
-		}
-	}
+	ledger := operandBindings(arguments)
 	var bindings map[string]DefinitionArgument
 	var used map[string]bool
 	if template != nil {
@@ -618,19 +568,27 @@ func (c *Compilation) instantiateStaticConstruction(node *constructionNode, inhe
 		}
 		arguments, used = nil, make(map[string]bool)
 	}
-	instance, err := c.instantiateConstruction(node, header, wrappers, selected, arguments, bindings, used, active, dynamic)
+	instance, err := c.instantiateConstruction(&node, header, wrappers, selected, arguments, bindings, used, active, dynamic)
 	instance.Bindings = append(ledger, instance.Bindings...)
 	instance.inputs = inputs
+	if err == nil && node.Source != nil {
+		err = c.definitionReturn.checkTransfer(node.Source.noun, instance.returns)
+	}
 	return instance, forwarded, err
 }
 
-func (c *Compilation) operandSource(tok *token) SourceSpan {
-	for _, scoped := range c.Scope.Ordered {
-		for _, candidate := range scoped.Statement.tokens {
-			if candidate == tok {
-				return scoped.Statement.source.Span
-			}
+func (c *Compilation) operandStatement(tok *token) *scopedStatement {
+	for i, scoped := range c.Scope.Ordered {
+		if slices.Contains(scoped.Statement.tokens, tok) {
+			return &c.Scope.Ordered[i]
 		}
+	}
+	return nil
+}
+
+func (c *Compilation) operandSource(tok *token) SourceSpan {
+	if s := c.operandStatement(tok); s != nil {
+		return s.Source
 	}
 	return SourceSpan{}
 }
@@ -644,16 +602,14 @@ func (c *Compilation) staticOperandArgument(tok *token) (DefinitionArgument, err
 }
 
 func argumentFromToken(tok *token) (DefinitionArgument, error) {
-	if tok != nil && tok.binding != nil && tok.binding.Record.definitionArgument != nil {
-		return *tok.binding.Record.definitionArgument, nil
-	}
 	if tok == nil || tok.mem == nil {
 		return DefinitionArgument{}, lerrors.Internal.Errorf("argument has no value")
 	}
-	if tok.mem.Runtime != nil {
-		return DefinitionArgument{}, lerrors.Unsupported.Errorf("runtime %s.%s is unavailable during source generation", tok.mem.Runtime.OwnerID, tok.mem.Runtime.Member)
+	mem := tok.operandEntry()
+	if mem.Runtime != nil {
+		return DefinitionArgument{}, lerrors.Unsupported.Errorf("runtime %s.%s is unavailable during source generation", mem.Runtime.OwnerID, mem.Runtime.Member)
 	}
-	value, err := tok.mem.value()
+	value, err := mem.value()
 	if err != nil {
 		return DefinitionArgument{}, err
 	}
@@ -673,60 +629,6 @@ func argumentFromToken(tok *token) (DefinitionArgument, error) {
 	return argument, nil
 }
 
-func (c *Compilation) statementApp(stmt *lStatement) (*App, error) {
-	if stmt.sGram.subject == nil || stmt.sGram.subject.noun == nil {
-		return nil, nil
-	}
-	noun := stmt.sGram.subject.noun
-	if noun.isDeclare() {
-		return nil, nil
-	}
-	if noun.binding != nil {
-		rec, err := c.resolver().reference(noun)
-		if err != nil {
-			return nil, err
-		}
-		if rec != nil {
-			value, err := rec.Value.value()
-			if err != nil {
-				return nil, err
-			}
-			if value.Type == valueApp {
-				return value.Data.(*App), nil //nolint:errcheck // value() validates the tagged payload before this type-specific projection.
-			}
-			if rec.Value.Type == storageApplicative {
-				return nil, nil
-			}
-		}
-	}
-	nominal, err := nominalType(noun)
-	if err != nil {
-		return nil, err
-	}
-	if nominal != "app" {
-		return nil, nil
-	}
-	for _, scoped := range c.Scope.Ordered {
-		if scoped.Statement != stmt {
-			continue
-		}
-		rec, err := c.resolver().reference(scoped.IncomingSubjectToken)
-		if err != nil {
-			return nil, err
-		}
-		if rec != nil {
-			value, err := rec.Value.value()
-			if err != nil {
-				return nil, err
-			}
-			if value.Type == valueApp {
-				return value.Data.(*App), nil //nolint:errcheck // value() validates the tagged payload before this type-specific projection.
-			}
-		}
-	}
-	return nil, lerrors.UnresolvedReference.Errorf("definite App reference has no application subject in its paragraph")
-}
-
 func (c *Compilation) lowerAppBody(app *App) ([]DefinitionInstance, error) {
 	defer c.definitionScope()()
 	dynamic, err := c.Semantics.runtimeRecords()
@@ -734,18 +636,11 @@ func (c *Compilation) lowerAppBody(app *App) ([]DefinitionInstance, error) {
 		return nil, err
 	}
 	var body []DefinitionInstance
-	for _, stmt := range c.Statements {
-		if stmt.passiveLifecycle() || stmt.passivePut() {
-			continue
-		}
-		target, err := c.statementApp(stmt)
-		if err != nil {
-			return nil, err
-		}
-		if target != app {
-			continue
-		}
+	for _, stmt := range c.Semantics.AppBodies[app] {
 		for _, action := range stmt.sGram.predicate.clauses {
+			if (registrationSite{clause: action}).isAlias() {
+				continue
+			}
 			if action.verb == nil || action.verb.binding == nil {
 				if action.verb != nil {
 					if role, native := action.verb.nativeRole(); native {
@@ -758,7 +653,19 @@ func (c *Compilation) lowerAppBody(app *App) ([]DefinitionInstance, error) {
 			}
 			instance, _, err := c.instantiateStaticAction(action, nil, make(map[*record]bool), dynamic)
 			if err != nil {
-				return nil, err
+				return nil, stmt.source.Span.wrapError(err)
+			}
+			if len(instance.before) != 0 || instance.call != nil || len(action.resultLabels()) > 0 || instance.sequence != nil && (instance.definition == nil || instance.definition.function != nil) {
+				steps, err := appendStatement(nil, instance)
+				if err != nil {
+					return nil, stmt.source.Span.wrapError(err)
+				}
+				sequence := composeDefinitionSequence(steps)
+				instance, err = c.process(sequence)
+				instance.Bindings = append(instance.Bindings, sequence.Bindings...)
+				if err != nil {
+					return nil, err
+				}
 			}
 			body = append(body, instance)
 		}
@@ -777,82 +684,53 @@ func (c *Compilation) instantiateFunctionConstructor(node *constructionNode, bod
 	if node.Definition == nil {
 		return DefinitionInstance{}, lerrors.InvalidInput.Errorf("function %s has no definition", node.Name)
 	}
-	template, err := c.callableTemplate(node.Definition, make(map[*record]bool))
+	template, wrappers, selected, err := c.callableTemplate(node, make(map[*record]bool))
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
-	callable := template != nil && template.IsFunction()
-	wrappers, selected, err := c.constructionTemplates(node)
-	if err != nil {
-		return DefinitionInstance{}, err
-	}
-	if selected >= 0 {
-		template = wrappers[selected]
-	} else {
-		selected = len(wrappers)
-	}
-	if !callable || template == nil || !template.IsFunction() {
-		return DefinitionInstance{}, lerrors.TypeMismatch.Errorf("%s does not define a function structure", node.Nominal)
+	if template == nil || !template.IsFunction() {
+		return DefinitionInstance{}, lerrors.TypeMismatch.Errorf("%s does not define a callable structure", node.Nominal)
 	}
 	if node.Name == "" || !node.InputsDefined || !node.OutputsDefined {
 		return DefinitionInstance{}, lerrors.InvalidInput.Errorf("function constructor requires name and explicit signature")
 	}
-	bindings, err := template.signatureArguments(node.Name, node.Inputs, node.Outputs)
+	bindings, err := template.signatureArguments(node)
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
-	remaining, supplied := 0, 0
+	arguments := node.Arguments
 	for _, slot := range template.Slots {
-		if _, signature := bindings[slot.Name]; signature {
+		if slot.Type != "Type" {
 			continue
 		}
-		if slot.Type != "" {
-			if slot.Type != "Type" || supplied >= len(node.Arguments) {
-				return DefinitionInstance{}, lerrors.Unsupported.Errorf("unsupported or unbound function slot %s: %s", slot.Name, slot.Type)
-			}
-			argument, _, err := c.staticObjectArgument(node.Arguments[supplied], nil, active, nil)
-			if err != nil {
-				return DefinitionInstance{}, err
-			}
-			bindings[slot.Name] = argument
-			supplied++
-			continue
+		if len(arguments) == 0 {
+			return DefinitionInstance{}, lerrors.Unsupported.Errorf("unsupported or unbound function slot %s: %s", slot.Name, slot.Type)
 		}
-		if declared {
-			matched := false
-			for _, object := range node.Parameters {
-				nominal, err := nominalType(object.noun)
-				if err != nil {
-					return DefinitionInstance{}, err
-				}
-				if strings.EqualFold(nominal, slot.Name) && object.noun.binding != nil {
-					matched = true
-					if supplied < len(node.Arguments) && node.Arguments[supplied] == object {
-						supplied++
-					}
-				}
-			}
-			if !matched {
-				return DefinitionInstance{}, lerrors.InvalidInput.Errorf("function slot %s has no declared constructor parameter", slot.Name)
-			}
+		bindings[slot.Name], _, err = c.staticObjectArgument(arguments[0], nil, active, nil)
+		if err != nil {
+			return DefinitionInstance{}, err
 		}
-		if !declared && supplied < len(node.Arguments) {
-			argument, _, err := c.staticObjectArgument(node.Arguments[supplied], []DefinitionArgument{body}, active, nil)
-			if err != nil {
-				return DefinitionInstance{}, err
-			}
-			body = argument
-			supplied++
+		arguments = arguments[1:]
+	}
+	process := template.Slots[len(template.Slots)-1].Name
+	if declared {
+		if len(node.Parameters) == 0 || node.Parameters[0].noun.binding == nil {
+			return DefinitionInstance{}, lerrors.InvalidInput.Errorf("function slot %s has no declared constructor parameter", process)
 		}
-		bindings[slot.Name] = body
-		remaining++
+		for len(arguments) > 0 && slices.Contains(node.Parameters, arguments[0]) {
+			arguments = arguments[1:]
+		}
+	} else if len(arguments) > 0 {
+		body, _, err = c.staticObjectArgument(arguments[0], []DefinitionArgument{body}, active, nil)
+		if err != nil {
+			return DefinitionInstance{}, err
+		}
+		arguments = arguments[1:]
 	}
-	if supplied != len(node.Arguments) {
-		return DefinitionInstance{}, lerrors.InvalidInput.Errorf("Function constructor received %d unused arguments", len(node.Arguments)-supplied)
+	if len(arguments) != 0 {
+		return DefinitionInstance{}, lerrors.InvalidInput.Errorf("Function constructor received %d unused arguments", len(arguments))
 	}
-	if !declared && remaining != 1 {
-		return DefinitionInstance{}, lerrors.InvalidInput.Errorf("Function constructor must own one body composition")
-	}
+	bindings[process] = body
 	instance, err := c.instantiateConstruction(node, templateHeader(template, true, true), wrappers, selected, nil, bindings, make(map[string]bool), active, nil)
 	if err != nil {
 		return DefinitionInstance{}, err

@@ -24,14 +24,10 @@ func TestDefinitionLifetimeFraming(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			raw := []byte("<DEF>" + expression + "<DEF>")
 			template, err := ParseDefinitionTemplate(raw, SourceSpan{})
-			if err != nil {
-				t.Fatal(err)
-			}
+			requireFrontendSuccess(t, err)
 			for count := 0; count < 2; count++ {
 				instance, err := template.Instantiate(nil)
-				if err != nil {
-					t.Fatal(err)
-				}
+				requireFrontendSuccess(t, err)
 				// Source framing decodes only its documented quote/backslash escapes.
 				want := decodeDefinitionEscapes(expression)
 				if instance.Expression != want {
@@ -51,13 +47,13 @@ func TestDefinitionLifetimeFraming(t *testing.T) {
 		}
 	}
 	fields := `Key: borrow, Inputs: &[Prop{Key: value, Type: &'a (u8, u16)}Prop]&, Outputs: ["&'a (u8, u16)"]`
-	got, err := splitDefinitionFields(fields)
+	got, err := splitDefinitionFields(fields, ',')
 	want := []string{`Key: borrow`, ` Inputs: &[Prop{Key: value, Type: &'a (u8, u16)}Prop]&`, ` Outputs: ["&'a (u8, u16)"]`}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("lifetime field framing: %#v, %v", got, err)
 	}
 	for _, malformed := range []string{`E{|Statement: ~r##"unterminated"#~|}`, `E{|Statement: ~"unterminated~|}`} {
-		if _, err := normalizeDefinitionFunctions(malformed); err == nil || !errors.Is(err, lerrors.Syntax) {
+		if _, _, err := normalizeDefinitionGroups(malformed); err == nil || !errors.Is(err, lerrors.Syntax) {
 			t.Errorf("missing classified unterminated literal: %q: %v", malformed, err)
 		}
 	}
@@ -93,9 +89,7 @@ func TestDefinitionNullIsTypedAtom(t *testing.T) {
 	for _, kind := range []string{"Thing", "Null"} {
 		template := parseTestDefinition(t, `<DEF>E{|Statement: ~<@Value|`+kind+`@>~|}<DEF>`)
 		instance, err := template.Instantiate(map[string]DefinitionArgument{"Value": {Kind: "Null"}})
-		if err != nil {
-			t.Fatal(err)
-		}
+		requireFrontendSuccess(t, err)
 		if instance.Expression != `E{|Statement: ~`+want+`~|}` {
 			t.Fatalf("Null atom: %s", instance.Expression)
 		}
@@ -125,9 +119,7 @@ func TestDefinitionLifetimeCompleteApplication(t *testing.T) {
 	document := `<PROGRAM><STRUCTURE><BOOK "Worker"><OUTLINE><JSON>{"AppMeta":{"AppGenDir":"/src"}}</JSON><JSON>{"Services":[{"Name":"main","Location":"/src/","GenericObjects":["main"]}]}</JSON><JSON>{"Objects":[{"Name":"main","Type":"root"}]}</JSON></OUTLINE><SETTINGS></SETTINGS><CONTENT><CHAPTER "main"><SENTENCE "main">` + words.String() + `</SENTENCE></CHAPTER></CONTENT></BOOK></STRUCTURE></PROGRAM>`
 	bundle, err := Logiceme.NewLogicemeService(canonicalTestOptions().Resources).Evaluate([]byte(document))
 	recordBundle(t, bundle)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	binary := buildActualBundle(t, bundle, "Worker")
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

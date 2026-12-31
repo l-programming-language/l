@@ -1,6 +1,7 @@
 package Lyger
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -23,19 +24,10 @@ const (
 	definitionArgKindCount
 )
 
-var definitionArgKinds = [definitionArgKindCount]struct {
-	name   string
-	folded string
-}{
-	definitionArgText:       {"Text", "text"},
-	definitionArgNumber:     {"Number", "number"},
-	definitionArgTruth:      {"Truth", "truth"},
-	definitionArgNull:       {"Null", "null"},
-	definitionArgSyllable:   {"Syllable", "syllable"},
-	definitionArgSyllables:  {"Syllables", "syllables"},
-	definitionArgProps:      {"Props", "props"},
-	definitionArgTexts:      {"Texts", "texts"},
-	definitionArgDefinition: {"Definition", "definition"},
+var definitionArgKinds = [definitionArgKindCount]string{
+	definitionArgText: "Text", definitionArgNumber: "Number", definitionArgTruth: "Truth",
+	definitionArgNull: "Null", definitionArgSyllable: "Syllable", definitionArgSyllables: "Syllables",
+	definitionArgProps: "Props", definitionArgTexts: "Texts", definitionArgDefinition: "Definition",
 }
 
 func (kind definitionArgKind) Valid() bool {
@@ -46,46 +38,32 @@ func (kind definitionArgKind) String() string {
 	if kind >= definitionArgKindCount {
 		return "definitionArgKind(" + strconv.Itoa(int(kind)) + ")"
 	}
-	return definitionArgKinds[kind].name
+	return definitionArgKinds[kind]
 }
 
 // Constructor binding recognizes canonical spelling without broadening source
 // function and variadic slot acceptance.
 func parseDefinitionArgKindExact(raw string) (definitionArgKind, bool) {
-	for kind := definitionArgInvalid + 1; kind < definitionArgKindCount; kind++ {
-		if raw == definitionArgKinds[kind].name {
-			return kind, true
-		}
-	}
-	return definitionArgInvalid, false
+	i := slices.Index(definitionArgKinds[1:], raw) + 1
+	return definitionArgKind(i), i != 0
 }
 
 // Rendering historically compares strings.ToLower results. EqualFold accepts
 // additional Unicode equivalents and would change reference-slot behavior.
 func parseDefinitionArgKindFolded(raw string) (definitionArgKind, bool) {
 	folded := strings.ToLower(raw)
-	for kind := definitionArgInvalid + 1; kind < definitionArgKindCount; kind++ {
-		if folded == definitionArgKinds[kind].folded {
-			return kind, true
-		}
-	}
-	return definitionArgInvalid, false
+	i := slices.IndexFunc(definitionArgKinds[1:], func(name string) bool { return strings.ToLower(name) == folded }) + 1
+	return definitionArgKind(i), i != 0
 }
 
-// DefinitionArgKind covers stored scalars currently accepted as source-call
-// arguments. Other forms accepted by public definition binding do not imply
-// that a stored value can be lowered into those forms.
+func (kind definitionArgKind) scalar() bool {
+	return kind >= definitionArgText && kind <= definitionArgNull
+}
+
+// Only stored scalars can supply literal source-call arguments.
 func (k valueType) DefinitionArgKind() (definitionArgKind, bool) {
-	switch k {
-	case valueText:
-		return definitionArgText, true
-	case valueNumber:
-		return definitionArgNumber, true
-	case valueTruth:
-		return definitionArgTruth, true
-	case valueNull:
-		return definitionArgNull, true
-	default:
-		return definitionArgInvalid, false
+	if kind, _ := parseDefinitionArgKindExact(k.String()); kind.scalar() {
+		return kind, true
 	}
+	return definitionArgInvalid, false
 }

@@ -7,19 +7,7 @@ import (
 
 func memberBindingStatement(t *testing.T) *lStatement {
 	t.Helper()
-	config := canonicalTestOptions()
-	gram, err := loadGrammar(config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	statement, err := newLStatement([]byte(`Use Library's Render as "Alias"`), gram)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := statement.tokenize(); err != nil {
-		t.Fatal(err)
-	}
-	return statement
+	return grammarTestStatement(t, `Use Library's Render as "Alias"`, scopeTestGrammar(t))
 }
 
 func memberBindingRecord(t *testing.T, id string) *record {

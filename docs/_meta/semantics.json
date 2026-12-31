@@ -5,30 +5,36 @@
   ],
   "executedStages": [],
   "sourceHashes": {
-    "builtins/eng/core.l": "ab7b40904901e1a1b3736c131247bc5ade337d2dc099a857eb88b07125053125",
+    "builtins/eng/core.l": "f0678545b5ac8bd81038e18de2f5c836b775557714d0a713747920f82f59ce65",
     "lexicon/eng/vocabulary.json": "813f9a15964c30ba66c95b4537ee1700589fac22a874016198d1353d9596fe9c",
     "lyger/authored_names.go": "62c89f7e5ad9651e34db707347fd103776b51c2b4b13c5aa02f8d07dc9fd36a3",
-    "lyger/binding.go": "12ec1f499d9d63e469ceef62b3487dc4e7927d23a6fe60e8df70a723894b89a2",
+    "lyger/binding.go": "20727eeb41d53cfd3044e0208d3b5f40b85eca090338893c5c64b652e057597b",
     "lyger/builder.go": "62964b71f110d8ca51c725d708eedd150945d43b5233b96089f0ab6adda56738",
-    "lyger/builtin_bindings.go": "000b82c6180290edeb46a3a7850957926588c924eddf5424a5432cfd2ccb7b00",
-    "lyger/definition_bindings.go": "e1f9620bed75d9a6055925007b0c86cf511725e7f999312a31beaf86119d1643",
-    "lyger/function_composition.go": "42082f318421fd4a4e1566579f074597849c37d64d8f72a8c3038adc08f52287",
-    "lyger/function_definitions.go": "08cca2ec62e3db95731b99bff08a55232be34a6be812df725e5004167e165fdf",
+    "lyger/builtin_bindings.go": "10b53a30d66ee0e7914c9ff7920135426d1cbc9c40a3869048cd88f6f208d838",
+    "lyger/definition_bindings.go": "4418cae32959895ffb8cd63b8898d9abc1ff9a2d0be29a9d235430db74a2003e",
+    "lyger/function_composition.go": "9d5e86cdec3f19ef9d852ebab6f7452b347b1c21a0f24d2c6f708bf5ec7639bf",
+    "lyger/function_definitions.go": "dd70c31806ae5bd58034e0bf8541105d567c8399cd48dd6c2c77024aed178b6d",
     "lyger/grammar.go": "a70f120dea002e1bf256a520e14c01e9cd6a30c99871e18e728d6acb8d77618d",
-    "lyger/grammar_extraction.go": "327898de705a5c29dd073ef8ef5372f3d0d3f78d94bd04038036d29b79c7760c",
-    "lyger/grammar_types.go": "5cee8e4907c9e827cb301f2802f0ec56719730428b4c443837b81632be2f4f97",
-    "lyger/lexical_types.go": "a62b2acc1e4981ee9a364f980ffdb45d1f6af56146f9c33560377f5ab06950ce",
-    "lyger/lowering.go": "8cd5c06a90d73a68acb5b9b69916f2012a7c6fb3cc36631ea92b8437a3ee5397",
-    "lyger/native_bindings.go": "8d84fb1a479c721cdf04803d3e96ff0b371f17c286c8edf8f82a749c189ce9db",
-    "lyger/native_composition.go": "2fc09276079f68c54f1ddf74c3450cbc55836a0c633545d0e875709f1e68b7d2",
-    "lyger/runtime_types.go": "68e235a0c65f596b91f5e2a6326b260f5722d772547f914d011a917384dd7bb0",
-    "lyger/scope.go": "09f0205d2f9a6e9959e24148685975fa58c07dd3fa8634fdfe575ca2fbd80d3c",
-    "lyger/semantics.go": "131a6dd8a353a2bd204617e3e9b8ea44b71753afaacb004b4730de13f817b67e",
-    "lyger/source_descriptors.go": "73dc0e3c1cd387dd7f41fa07b03a22ad77321c68b70c7a6b6860c9b4fc51fad5",
-    "lyger/source_functions.go": "60bcf48563ba76df5a10f71675d6944328439b37516cba39da151b8adc46efd1",
+    "lyger/grammar_extraction.go": "2a732bf1897111a62e0f6660392e09c77029def4d15dcb5c16805b0cdd2d404c",
+    "lyger/grammar_types.go": "eae6d76956316b71bd19046ab652d192365bf6681bdfa31317bed695d66dd0e0",
+    "lyger/lexical_types.go": "6a620ce08bd4e3e4e69aad944559db86d37c1dd4bf87438822ea1d6c613141ab",
+    "lyger/lowering.go": "71c267066c7b2e811e9d1154a919ecc8ce7d47d0c0151dcd421df88dec4e4ddc",
+    "lyger/native_bindings.go": "9b05fe72751e7cce6278bdc732a4a870870160dbcdcd7d8309ad67f9073956f6",
+    "lyger/native_composition.go": "cbe5ba732a2c3fa3d1f74d57ed2e3bae265d95af45f010d84234079d36adb0a0",
+    "lyger/registration.go": "d85e378ac2cbc0051daacc76a2d284b72e8ff731cf8cfba9efeaf6f273762c17",
+    "lyger/runtime_types.go": "22758131872b9741f5f7437e00d852ef52faa67b77c87ee2665d30ee48c5f7ab",
+    "lyger/runtime_values_source.go": "cc25e0d2cfe075594bfe776a42007076b4c09180732056198a5311ed59483d8e",
+    "lyger/scope.go": "39a71c97561bdc8be6f6b94f09e98e0811010d690a27bcf6efc06b6fec7f1c5f",
+    "lyger/semantics.go": "9c20c26d4513753b02a84444c6be9aba1fee650bd336774de366cbfe86460646",
+    "lyger/source_descriptors.go": "42528bd56da85bd2cdf4e28b33a30db2975ce0f1da7628828cc35f8b4c49f789",
+    "lyger/source_functions.go": "ae0ed767fa0d1d100afb87a05c326208dabe6eb2a3f3b6c343500959c7b68846",
+    "lyger/source_hierarchy.go": "f81cc7ebfff71da4a3be24895d9ce9e4bd42e0f40a06223049adf84be10f8afb",
+    "lyger/source_return_context.go": "d0ad41742c67abb1412a03f18b7319c98bca390f0dda2c3829d117cfa1d33fae",
+    "lyger/source_units_topology.go": "ad745ca070430fd5c2372988939c239bd4a458b681ff0530a168b392b477d80b",
+    "lyger/standalone.go": "40c3bfb5db87e5c1b22483d5bf9d11ad1a533d4915d8c583fbc4c82a13b717ad",
     "lyger/token_forms.go": "5b7700f6f57f2d3d122310241e572579156a739785ada163ef2d07f80eda13c9",
     "lyger/types.go": "667c8e349b66253dd4f8297ff1980d981b86f275d1a0dba247b616fda9b0dd75",
-    "lyger/utilities.go": "983a90ab216d8e565ea18bd4fbfbe980095bd621aba752d71f0ba93a5f4b0d40",
+    "lyger/utilities.go": "6558e3d02f66ab282077970a421a1bbce9c976bfaec54e51084862e1cd42e0eb",
     "lyger/value_kinds.go": "9b4100396374e6c04d3c749587890aaf41f83ed88f2a9a1324b2f454e0a02488",
     "lyger/word_families.go": "fd88e14af504bec33fd6914e71365e40910b59ed94b33b83578518cad7ac96a6"
   },
@@ -41,9 +47,14 @@
       "support": "partial",
       "doc": "docs/reference/word-glossary.md#text",
       "sources": [
-        "lexicon/eng/vocabulary.json"
+        "lexicon/eng/vocabulary.json",
+        "lyger/runtime_values_source.go",
+        "lyger/semantics.go",
+        "lyger/lowering.go"
       ],
-      "witnesses": [],
+      "witnesses": [
+        "cmd/l/core_hello_world_test.go"
+      ],
       "evidence": "static-declaration-inspection; no-execution-claim",
       "word": {
         "partOfSpeech": "noun",
@@ -71,7 +82,7 @@
         "Text",
         "Texts"
       ],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text."
+      "notes": "A New Text preserves one Text operand, including a typed parameter or stored result, without replaying the call. Conversions and unavailable runtime reads reject."
     },
     {
       "id": "type:number",
@@ -111,7 +122,7 @@
         "Number",
         "Numbers"
       ],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text."
+      "notes": "Static review covers declaration and compiler analysis."
     },
     {
       "id": "type:truth",
@@ -151,7 +162,7 @@
         "Truth",
         "Truths"
       ],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text."
+      "notes": "Static review covers declaration and compiler analysis."
     },
     {
       "id": "type:thing",
@@ -164,7 +175,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "word": {
         "partOfSpeech": "noun",
@@ -231,7 +242,7 @@
         "Byte",
         "Bytes"
       ],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text."
+      "notes": "Static review covers declaration and compiler analysis."
     },
     {
       "id": "type:bytes",
@@ -244,7 +255,7 @@
         "lyger/utilities.go"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "word": {
         "partOfSpeech": "noun",
@@ -279,7 +290,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "word": {
         "partOfSpeech": "noun",
@@ -319,7 +330,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "word": {
         "partOfSpeech": "noun",
@@ -359,7 +370,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "word": {
         "partOfSpeech": "noun",
@@ -426,7 +437,7 @@
         "Dictionary",
         "Dictionaries"
       ],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text."
+      "notes": "Static review covers declaration and compiler analysis."
     },
     {
       "id": "type:app",
@@ -436,9 +447,12 @@
       "support": "partial",
       "doc": "docs/reference/word-glossary.md#app",
       "sources": [
-        "lexicon/eng/vocabulary.json"
+        "lexicon/eng/vocabulary.json",
+        "lyger/standalone.go"
       ],
-      "witnesses": [],
+      "witnesses": [
+        "cmd/l/core_hello_world_test.go"
+      ],
       "evidence": "static-declaration-inspection; no-execution-claim",
       "word": {
         "partOfSpeech": "noun",
@@ -466,7 +480,7 @@
         "App",
         "Apps"
       ],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text."
+      "notes": "Static review covers declaration and compiler analysis."
     },
     {
       "id": "type:service",
@@ -479,7 +493,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "word": {
         "partOfSpeech": "noun",
@@ -546,7 +560,7 @@
         "Class",
         "Classes"
       ],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text."
+      "notes": "Static review covers declaration and compiler analysis."
     },
     {
       "id": "type:object",
@@ -586,7 +600,7 @@
         "Object",
         "Objects"
       ],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text."
+      "notes": "Static review covers declaration and compiler analysis."
     },
     {
       "id": "type:attribute",
@@ -626,7 +640,7 @@
         "Attribute",
         "Attributes"
       ],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text."
+      "notes": "Static review covers declaration and compiler analysis."
     },
     {
       "id": "type:definition",
@@ -666,7 +680,7 @@
         "Definition",
         "Definitions"
       ],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text."
+      "notes": "Static review covers declaration and compiler analysis."
     },
     {
       "id": "type:function",
@@ -692,16 +706,21 @@
         "lyger/lexical_types.go",
         "lyger/grammar_extraction.go",
         "lyger/authored_names.go",
-        "lyger/grammar_types.go"
+        "lyger/grammar_types.go",
+        "lyger/builtin_bindings.go",
+        "lyger/source_descriptors.go"
       ],
       "witnesses": [
         "lyger/authored_family_registration_test.go",
         "lyger/function_invocation_words_test.go",
         "lyger/same_spelling_forms_test.go",
         "lyger/morphology_family_test.go",
-        "lyger/function_member_composition_test.go"
+        "lyger/function_member_composition_test.go",
+        "lyger/composed_constructor_test.go",
+        "cmd/l/core_hello_world_test.go",
+        "lyger/source_functions_test.go"
       ],
-      "notes": "Named Function invocations require explicit five-form verb families. A single ordinary label can store or forward a Function value; a newly named invocation, including an invoked Function parameter or result, declares its own complete family. The current CLI builds one standalone App with core Print and Text; this is compiler analysis, not runtime evidence. Invocation uses the selected core root Invoke definition; only Return remains a constructor member. The Callable role accepts native-backed source Functions under their complete invocation family, not ordinary runtime Function values.",
+      "notes": "Lyger checks the selected binding's five-form verb and FW signature before applying KY, including for actors and callbacks. Plain labels and noun aliases carry references.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "wordRef": "builtin:function"
     },
@@ -721,7 +740,7 @@
       ],
       "witnesses": [],
       "evidence": "static-declaration-inspection; no-execution-claim",
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text."
+      "notes": "Static review covers declaration and compiler analysis."
     },
     {
       "id": "type:operation",
@@ -739,7 +758,7 @@
       ],
       "witnesses": [],
       "evidence": "static-declaration-inspection; no-execution-claim",
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text."
+      "notes": "Static review covers declaration and compiler analysis."
     },
     {
       "id": "type:noun",
@@ -782,7 +801,7 @@
       "inflections": [
         "Noun"
       ],
-      "notes": "An authored noun family requires root, plural, descriptive and active forms. Missing, empty, malformed, surplus or all-identical expanded families reject. Ordinary value, parameter and result labels and non-callable applicational names may remain single labels. Configured JSON vocabulary retains its existing forms. The current CLI builds one standalone App with core Print and Text; this is compiler analysis, not runtime evidence."
+      "notes": "An authored noun family requires root, plural, descriptive and active forms. Missing, empty, malformed, surplus or all-identical expanded families reject. Ordinary value, parameter and result labels and non-callable applicational names may remain single labels. Configured JSON vocabulary retains its existing forms."
     },
     {
       "id": "type:verb",
@@ -827,7 +846,7 @@
       "inflections": [
         "Verb"
       ],
-      "notes": "An authored verb family requires root, active, passive, applicative and objective forms, including source actions and named Functions. At least one expanded derived form differs from its root case-insensitively; individual forms may share spellings. Configured JSON vocabulary keeps its existing forms. The current CLI builds one standalone App with core Print and Text; this is compiler analysis, not runtime evidence."
+      "notes": "An authored verb family requires root, active, passive, applicative and objective forms, including source actions and named Functions. At least one expanded derived form differs from its root case-insensitively; individual forms may share spellings. Configured JSON vocabulary keeps its existing forms."
     },
     {
       "id": "type:adjective",
@@ -841,7 +860,7 @@
       ],
       "witnesses": [],
       "evidence": "static-declaration-inspection; no-execution-claim",
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "word": {
         "partOfSpeech": "noun",
         "definitions": [
@@ -897,7 +916,7 @@
       "inflections": [
         "Adverb"
       ],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text."
+      "notes": "Static review covers declaration and compiler analysis."
     },
     {
       "id": "value-tag:Thing",
@@ -910,7 +929,7 @@
         "lyger/value_kinds.go"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim"
     },
     {
@@ -924,7 +943,7 @@
         "lyger/value_kinds.go"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim"
     },
     {
@@ -938,7 +957,7 @@
         "lyger/value_kinds.go"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim"
     },
     {
@@ -952,7 +971,7 @@
         "lyger/value_kinds.go"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim"
     },
     {
@@ -966,7 +985,7 @@
         "lyger/value_kinds.go"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim"
     },
     {
@@ -980,7 +999,7 @@
         "lyger/value_kinds.go"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim"
     },
     {
@@ -994,7 +1013,7 @@
         "lyger/value_kinds.go"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim"
     },
     {
@@ -1008,7 +1027,7 @@
         "lyger/value_kinds.go"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim"
     },
     {
@@ -1022,7 +1041,7 @@
         "lyger/value_kinds.go"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim"
     },
     {
@@ -1036,7 +1055,7 @@
         "lyger/value_kinds.go"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim"
     },
     {
@@ -1050,7 +1069,7 @@
         "lyger/value_kinds.go"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim"
     },
     {
@@ -1064,7 +1083,7 @@
         "lyger/value_kinds.go"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim"
     },
     {
@@ -1078,7 +1097,7 @@
         "lyger/value_kinds.go"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim"
     },
     {
@@ -1092,7 +1111,7 @@
         "lyger/value_kinds.go"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim"
     },
     {
@@ -1106,7 +1125,7 @@
         "lyger/value_kinds.go"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim"
     },
     {
@@ -1120,7 +1139,7 @@
         "lyger/value_kinds.go"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim"
     },
     {
@@ -1134,7 +1153,7 @@
         "lyger/value_kinds.go"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim"
     },
     {
@@ -1148,7 +1167,7 @@
         "lyger/value_kinds.go"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim"
     },
     {
@@ -1162,7 +1181,7 @@
         "lyger/value_kinds.go"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim"
     },
     {
@@ -1176,7 +1195,7 @@
         "lyger/value_kinds.go"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim"
     },
     {
@@ -1190,7 +1209,7 @@
         "lyger/value_kinds.go"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim"
     },
     {
@@ -1204,7 +1223,7 @@
         "lyger/value_kinds.go"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim"
     },
     {
@@ -1218,7 +1237,7 @@
         "lyger/value_kinds.go"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim"
     },
     {
@@ -1274,7 +1293,7 @@
         "Starting",
         "Starter"
       ],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text."
+      "notes": "Static review covers declaration and compiler analysis."
     },
     {
       "id": "builtin:execute",
@@ -1329,7 +1348,7 @@
         "Executing",
         "Executor"
       ],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text."
+      "notes": "Static review covers declaration and compiler analysis."
     },
     {
       "id": "builtin:build",
@@ -1342,7 +1361,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "word": {
         "partOfSpeech": "verb",
@@ -1394,10 +1413,13 @@
       "support": "rejected",
       "doc": "docs/reference/word-glossary.md#run",
       "sources": [
-        "lexicon/eng/vocabulary.json"
+        "lexicon/eng/vocabulary.json",
+        "lyger/grammar_types.go"
       ],
-      "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "witnesses": [
+        "lyger/lifecycle_grammar_test.go"
+      ],
+      "notes": "The passive accepts Run and Ran. Other roles cannot stand in for the passive. Source-level lifecycle effects remain unavailable.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "word": {
         "partOfSpeech": "verb",
@@ -1452,7 +1474,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "word": {
         "partOfSpeech": "verb",
@@ -1507,7 +1529,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "word": {
         "partOfSpeech": "verb",
@@ -1599,7 +1621,7 @@
         "Showing",
         "Shower"
       ],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text."
+      "notes": "Static review covers declaration and compiler analysis."
     },
     {
       "id": "builtin:exit",
@@ -1654,7 +1676,7 @@
         "Exiting",
         "Exiter"
       ],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text."
+      "notes": "Static review covers declaration and compiler analysis."
     },
     {
       "id": "builtin:output",
@@ -1667,7 +1689,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "word": {
         "partOfSpeech": "noun",
@@ -1707,7 +1729,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "word": {
         "partOfSpeech": "noun",
@@ -1744,11 +1766,13 @@
       "support": "partial",
       "doc": "docs/reference/word-glossary.md#process",
       "sources": [
-        "builtins/eng/core.l"
+        "builtins/eng/core.l",
+        "lyger/lowering.go",
+        "lyger/native_composition.go"
       ],
       "witnesses": [],
       "evidence": "static-declaration-inspection; no-execution-claim",
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "A Process preserves the order of the statements in an expanded action. A statement sequence cannot supply a scalar operand.",
       "word": {
         "partOfSpeech": "noun",
         "audience": "authoring",
@@ -1803,16 +1827,19 @@
         "lyger/grammar_extraction.go",
         "lyger/authored_names.go",
         "lyger/grammar_types.go",
-        "lyger/token_forms.go"
+        "lyger/token_forms.go",
+        "lyger/function_definitions.go"
       ],
       "witnesses": [
         "lyger/authored_family_registration_test.go",
         "lyger/function_invocation_words_test.go",
         "lyger/morphology_family_test.go",
-        "lyger/function_member_composition_test.go"
+        "lyger/function_member_composition_test.go",
+        "cmd/l/core_hello_world_test.go",
+        "lyger/source_functions_test.go"
       ],
       "evidence": "static-declaration-inspection; no-execution-claim",
-      "notes": "Core Function is a complete authored noun family providing the selected typed callable construction. Named Function invocations require explicit five-form verb families. A single ordinary label can store or forward a Function value; a newly named invocation, including an invoked Function parameter or result, declares its own complete family. The current CLI builds one standalone App with core Print and Text; this is compiler analysis, not runtime evidence. Invocation uses the selected core root Invoke definition; only Return remains a constructor member. The Callable role accepts native-backed source Functions under their complete invocation family, not ordinary runtime Function values.",
+      "notes": "Function defines a typed operation through FW. Each named operation’s verb and actor share a family. A Basic App may pass Text, finite Number, Truth and noncapturing Functions with matching signatures.",
       "word": {
         "partOfSpeech": "noun",
         "formRoles": {
@@ -1859,14 +1886,18 @@
       "doc": "docs/reference/word-glossary.md#functionreturn",
       "sources": [
         "builtins/eng/core.l",
-        "lyger/source_functions.go"
+        "lyger/source_functions.go",
+        "lyger/source_return_context.go",
+        "lyger/definition_bindings.go",
+        "lyger/builtin_bindings.go"
       ],
       "witnesses": [
         "lyger/function_return_composition_test.go",
-        "lyger/function_member_composition_test.go"
+        "lyger/function_member_composition_test.go",
+        "lyger/source_functions_test.go"
       ],
       "evidence": "static-declaration-inspection; no-execution-claim",
-      "notes": "Return remains a member of the selected Function constructor and binds after source result checks. Invoke is a separate core root verb. This declaration and its compiler witnesses do not establish ordinary runtime Function execution.",
+      "notes": "The selected Results verb transfers the enclosing call's outputs in order, including through expanded actions. Explicit qualification preserves the selected definition. A native tuple or explicit unit can be one output.",
       "word": {
         "partOfSpeech": "verb",
         "formRoles": {
@@ -1920,7 +1951,7 @@
         "builtins/eng/core.l"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "word": {
         "partOfSpeech": "verb",
@@ -1951,8 +1982,8 @@
           {
             "source": "builtins/eng/core.l",
             "lines": [
-              14,
-              14
+              13,
+              13
             ]
           }
         ]
@@ -2005,7 +2036,7 @@
       "inflections": [
         "Objective"
       ],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text."
+      "notes": "Static review covers declaration and compiler analysis."
     },
     {
       "id": "builtin:main",
@@ -2015,10 +2046,14 @@
       "support": "partial",
       "doc": "docs/reference/word-glossary.md#main",
       "sources": [
-        "builtins/eng/core.l"
+        "builtins/eng/core.l",
+        "lyger/source_hierarchy.go",
+        "lyger/source_units_topology.go"
       ],
-      "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "witnesses": [
+        "lyger/function_member_composition_test.go"
+      ],
+      "notes": "The nested entry selects one Main with No Inputs and No Outputs and preserves the owning Object.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "word": {
         "partOfSpeech": "adjective",
@@ -2040,8 +2075,8 @@
           {
             "source": "builtins/eng/core.l",
             "lines": [
-              9,
-              12
+              8,
+              11
             ]
           }
         ],
@@ -2080,8 +2115,8 @@
           {
             "source": "builtins/eng/core.l",
             "lines": [
-              13,
-              13
+              12,
+              12
             ]
           }
         ],
@@ -2095,7 +2130,7 @@
       "inflections": [
         "Basic"
       ],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text."
+      "notes": "Static review covers declaration and compiler analysis."
     },
     {
       "id": "builtin:create",
@@ -2160,7 +2195,7 @@
         "Creating",
         "Creator"
       ],
-      "notes": "Create selects declaration roles before family validation. Source actions and named Function invocations require complete verb families; lexical noun constructions require complete noun families. Ordinary values and non-callable applicational names remain labels. Dot-qualified authored references, declarations and import aliases reject with source attribution. Text, comments, numbers, paths, native/template contents and internal identities retain their separate meanings and bytes. The current CLI builds one standalone App with core Print and Text; this is compiler analysis, not runtime evidence."
+      "notes": "Create selects declaration roles before family validation. Source actions and named Function invocations require complete verb families; lexical noun constructions require complete noun families. Ordinary values and non-callable applicational names remain labels. Dot-qualified authored references, declarations and import aliases reject with source attribution. Text, comments, numbers, paths, native/template contents and internal identities retain their separate meanings and bytes."
     },
     {
       "id": "builtin:define",
@@ -2224,7 +2259,7 @@
         "Defining",
         "Definer"
       ],
-      "notes": "Define distinguishes ordinary value bindings from lexical definitions. Framed native definitions select noun or verb roles from their declaration form and require complete families; Function data copies do not implicitly declare invocation verbs. Dot-qualified authored references, declarations and import aliases reject with source attribution. Text, comments, numbers, paths, native/template contents and internal identities retain their separate meanings and bytes. The current CLI builds one standalone App with core Print and Text; this is compiler analysis, not runtime evidence."
+      "notes": "Define distinguishes ordinary value bindings from lexical definitions. Framed native definitions select noun or verb roles from their declaration form and require complete families; Function data copies do not implicitly declare invocation verbs. Dot-qualified authored references, declarations and import aliases reject with source attribution. Text, comments, numbers, paths, native/template contents and internal identities retain their separate meanings and bytes."
     },
     {
       "id": "builtin:describe",
@@ -2279,7 +2314,7 @@
         "Describing",
         "Describer"
       ],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text."
+      "notes": "Static review covers declaration and compiler analysis."
     },
     {
       "id": "builtin:use",
@@ -2345,7 +2380,7 @@
         "Using",
         "User"
       ],
-      "notes": "A lexical alias inherits forms only when removing qualification under the unchanged canonical root of a complete validated family. Renames and selected actor aliases declare complete families; alias chains cannot bypass validation. Ordinary value aliases remain data. Dot-qualified authored references, declarations and import aliases reject with source attribution. Text, comments, numbers, paths, native/template contents and internal identities retain their separate meanings and bytes. The current CLI builds one standalone App with core Print and Text; this is compiler analysis, not runtime evidence."
+      "notes": "A lexical alias inherits forms only when removing qualification under the unchanged canonical root of a complete validated family. Renames and selected actor aliases declare complete families; alias chains cannot bypass validation. Ordinary value aliases remain data. Dot-qualified authored references, declarations and import aliases reject with source attribution. Text, comments, numbers, paths, native/template contents and internal identities retain their separate meanings and bytes."
     },
     {
       "id": "builtin:public",
@@ -2380,7 +2415,7 @@
       "inflections": [
         "Public"
       ],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text."
+      "notes": "Static review covers declaration and compiler analysis."
     },
     {
       "id": "builtin:publicly",
@@ -2415,7 +2450,7 @@
       "inflections": [
         "Publicly"
       ],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text."
+      "notes": "Static review covers declaration and compiler analysis."
     },
     {
       "id": "builtin:new",
@@ -2450,7 +2485,7 @@
       "inflections": [
         "New"
       ],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text."
+      "notes": "Static review covers declaration and compiler analysis."
     },
     {
       "id": "builtin:generic",
@@ -2464,7 +2499,7 @@
       ],
       "witnesses": [],
       "evidence": "static-declaration-inspection; no-execution-claim",
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "word": {
         "partOfSpeech": "adjective",
         "definitions": [
@@ -2499,7 +2534,7 @@
       ],
       "witnesses": [],
       "evidence": "static-declaration-inspection; no-execution-claim",
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "word": {
         "partOfSpeech": "noun",
         "definitions": [
@@ -2538,7 +2573,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "word": {
         "partOfSpeech": "verb",
@@ -2589,7 +2624,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "word": {
         "partOfSpeech": "verb",
@@ -2644,7 +2679,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "word": {
         "partOfSpeech": "verb",
@@ -2699,7 +2734,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "word": {
         "partOfSpeech": "verb",
@@ -2754,7 +2789,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "word": {
         "partOfSpeech": "verb",
@@ -2809,7 +2844,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "word": {
         "partOfSpeech": "verb",
@@ -2864,7 +2899,7 @@
         "lyger/value_kinds.go"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim"
     },
     {
@@ -2878,7 +2913,7 @@
         "lyger/utilities.go"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "word": {
         "partOfSpeech": "noun",
@@ -2913,7 +2948,7 @@
         "lyger/value_kinds.go"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim"
     },
     {
@@ -2927,7 +2962,7 @@
         "lyger/runtime_types.go"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "word": {
         "partOfSpeech": "noun",
@@ -2957,130 +2992,6 @@
       ]
     },
     {
-      "id": "builtin:invoke",
-      "kind": "builtin",
-      "name": "Invoke",
-      "role": "explanatory",
-      "support": "supported",
-      "doc": "docs/reference/word-glossary.md#word-builtin-invoke",
-      "sources": [
-        "builtins/eng/core.l",
-        "lyger/definition_bindings.go",
-        "lyger/function_definitions.go",
-        "lyger/source_functions.go",
-        "lyger/lowering.go",
-        "lyger/native_composition.go",
-        "lyger/word_families.go",
-        "lyger/builtin_bindings.go",
-        "lyger/source_descriptors.go"
-      ],
-      "witnesses": [
-        "lyger/authored_family_registration_test.go",
-        "lyger/composed_constructor_test.go",
-        "lyger/function_member_composition_test.go"
-      ],
-      "notes": "Core Invoke is a root verb for native-authoring application, separate from Function construction. Callable requires the selected binding's complete verb family and a resolved native-backed source Function; a following terminal Atoms slot supplies the checked argument count. Complete verb aliases and copies qualify. Single-label storage, noun aliases, Text native names or paths, and ordinary runtime Function values reject. Slot roles and order determine the pair. The selected source definition and canonical dependencies are retained; no runtime callback, lifecycle or capture support is claimed.",
-      "evidence": "static-declaration-inspection; existing-witness-not-run; no-execution-claim",
-      "word": {
-        "partOfSpeech": "verb",
-        "audience": "authoring",
-        "formRoles": {
-          "Invoke": {
-            "partOfSpeech": "verb",
-            "role": "root"
-          },
-          "Invokes": {
-            "partOfSpeech": "verb",
-            "role": "active"
-          },
-          "Invoked": {
-            "partOfSpeech": "verb",
-            "role": "passive"
-          },
-          "Invoking": {
-            "partOfSpeech": "verb",
-            "role": "applicative"
-          },
-          "Invoker": {
-            "partOfSpeech": "noun",
-            "role": "objective (actor)"
-          }
-        },
-        "definitions": [
-          {
-            "source": "builtins/eng/core.l",
-            "lines": [
-              6,
-              6
-            ]
-          }
-        ]
-      },
-      "inflections": [
-        "Invoke",
-        "Invokes",
-        "Invoked",
-        "Invoking",
-        "Invoker"
-      ]
-    },
-    {
-      "id": "builtin:delegate",
-      "kind": "builtin",
-      "name": "Delegate",
-      "role": "explanatory",
-      "support": "partial",
-      "doc": "docs/reference/word-glossary.md#delegate",
-      "sources": [
-        "builtins/eng/core.l"
-      ],
-      "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
-      "evidence": "static-declaration-inspection; no-execution-claim",
-      "word": {
-        "partOfSpeech": "verb",
-        "audience": "authoring",
-        "formRoles": {
-          "Delegate": {
-            "partOfSpeech": "verb",
-            "role": "root"
-          },
-          "Delegates": {
-            "partOfSpeech": "verb",
-            "role": "active"
-          },
-          "Delegated": {
-            "partOfSpeech": "verb",
-            "role": "passive"
-          },
-          "Delegating": {
-            "partOfSpeech": "verb",
-            "role": "applicative"
-          },
-          "Delegator": {
-            "partOfSpeech": "noun",
-            "role": "objective (actor)"
-          }
-        },
-        "definitions": [
-          {
-            "source": "builtins/eng/core.l",
-            "lines": [
-              8,
-              8
-            ]
-          }
-        ]
-      },
-      "inflections": [
-        "Delegate",
-        "Delegates",
-        "Delegated",
-        "Delegating",
-        "Delegator"
-      ]
-    },
-    {
       "id": "grammar-word:it",
       "kind": "grammar-word",
       "name": "It",
@@ -3091,7 +3002,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "inflections": [
         "It",
@@ -3131,7 +3042,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "inflections": [
         "That",
@@ -3171,7 +3082,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "inflections": [
         "This",
@@ -3221,7 +3132,7 @@
         "lyger/same_spelling_forms_test.go",
         "lyger/morphology_family_test.go"
       ],
-      "notes": "An ordinary value assignment retains its value category; a complete framed definition on its right declares a noun family. A stored Function value under one label does not acquire a new invocation family. Shared form spellings retain canonical identity and are selected by grammatical context. The current CLI builds one standalone App with core Print and Text; this is compiler analysis, not runtime evidence.",
+      "notes": "An ordinary value assignment retains its value category; a complete framed definition on its right declares a noun family. A stored Function value under one label does not acquire a new invocation family. Shared form spellings retain canonical identity and are selected by grammatical context.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "inflections": [
         "Is",
@@ -3261,7 +3172,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "inflections": [
         "Have",
@@ -3316,7 +3227,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "inflections": [
         "Equal",
@@ -3371,7 +3282,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "inflections": [
         "Not"
@@ -3406,7 +3317,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "inflections": [
         "Less"
@@ -3441,7 +3352,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "inflections": [
         "Greater"
@@ -3476,7 +3387,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "inflections": [
         "Then"
@@ -3511,7 +3422,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "inflections": [
         "As"
@@ -3546,7 +3457,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "inflections": [
         "Of"
@@ -3581,7 +3492,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "inflections": [
         "At"
@@ -3616,7 +3527,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "inflections": [
         "With"
@@ -3651,7 +3562,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "inflections": [
         "In"
@@ -3686,7 +3597,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "inflections": [
         "Out"
@@ -3721,7 +3632,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "inflections": [
         "By"
@@ -3756,7 +3667,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "inflections": [
         "From"
@@ -3791,7 +3702,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "inflections": [
         "To"
@@ -3826,7 +3737,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "inflections": [
         "Than"
@@ -3861,7 +3772,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "inflections": [
         "For"
@@ -3896,7 +3807,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "inflections": [
         "Any"
@@ -3931,7 +3842,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "inflections": [
         "No"
@@ -3966,7 +3877,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "inflections": [
         "A",
@@ -4006,7 +3917,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "inflections": [
         "The"
@@ -4041,7 +3952,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "inflections": [
         "And"
@@ -4076,7 +3987,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "inflections": [
         "Or"
@@ -4111,7 +4022,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "inflections": [
         "If"
@@ -4146,7 +4057,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "inflections": [
         "Else"
@@ -4181,7 +4092,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "inflections": [
         "Otherwise"
@@ -4216,7 +4127,7 @@
         "lexicon/eng/vocabulary.json"
       ],
       "witnesses": [],
-      "notes": "Declared meanings and compiler analysis are retained. The current CLI builds one standalone App with core Print and Text.",
+      "notes": "Static review covers declaration and compiler analysis.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "inflections": [
         "While"
@@ -4248,7 +4159,9 @@
       "support": "supported",
       "doc": "docs/reference/word-glossary.md#print",
       "sources": [
-        "builtins/eng/core.l"
+        "builtins/eng/core.l",
+        "lyger/registration.go",
+        "lyger/lowering.go"
       ],
       "witnesses": [
         "cmd/l/core_hello_world_test.go"
@@ -4260,8 +4173,8 @@
           {
             "source": "builtins/eng/core.l",
             "lines": [
-              17,
-              17
+              16,
+              16
             ]
           }
         ],

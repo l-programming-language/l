@@ -45,13 +45,32 @@ func TestFunctionModuleHeaderHasNoInitializationEffects(t *testing.T) {
 		}
 		files["stdlib/eng/catalog/dictionary.l"].Data = []byte("Create \"Catalog\" as a Dictionary.\n\n    " + header + " Catalog's \"Echo|-es|-ed|-ing|-er\" as a New Function with Inputs of \"Value\" as Text and Outputs of Text" + tail + ".\nReturn Value.\n")
 		_, err := NewLygerService(Options{Resources: files}).Compile([]byte("Use Catalog's Echo from `catalog` as \"Echo\".\nEcho `value` as \"Result\".\nShow Result.\n"), "main.l")
-		if err == nil || !strings.Contains(err.Error(), "initialization effects") {
+		if suffix == "" {
+			app := "Use Catalog's Echo from `catalog` as \"Echo\".\nCreate \"Demo\" as a New Basic App.\nThe App Echoes `hello` as \"Reply\".\nDemo Prints Reply.\n"
+			result, callErr := NewLygerService(Options{Resources: files}).Compile([]byte(app), "main.l")
+			if callErr != nil {
+				t.Fatal(callErr)
+			}
+			requireFrontendSuccess(t, result.ValidateStandaloneApp())
+			if err != nil {
+				t.Fatalf("inert Function declaration: %v", err)
+			}
+		} else if err == nil || !strings.Contains(err.Error(), "initialization effects") {
 			t.Fatalf("module Function header executed initialization (%q): %v", suffix, err)
 		}
 	}
 }
 
 const functionHeaderCaptureSource = "Define \"Enclose\" as a New Pointer of `first`.\n\n    Publicly Define \"Items\" as a New List of `snapshot` and then Define \"Handle\" as Enclose and then Publicly create \"HeaderRead|-s|-|-ing|-er\" as a New Function with Inputs of \"Suffix\" as Text and Outputs of Text and then Put `shared` in Enclose.\nDefine \"Local\" as a New Text from Items at 0.\nDefine \"Shared\" as a New Text from Handle.\nShow Local and Shared.\nReturn Suffix.\n\nPlace `changed` in Items at 0.\nHeaderRead `done` as \"Final\".\nShow Final.\n"
+
+func TestFunctionLocalAppCannotBeEntry(t *testing.T) {
+	source := functionSource("Wrap|-s|-ped|-ping|-per", "", "", "Create \"Child\" as a New Basic App.\nThe App Prints `escape`.\nReturn.")
+	r, err := NewLygerService(canonicalTestOptions()).Compile([]byte(source), "child.l")
+	requireFrontendSuccess(t, err)
+	if err := r.ValidateStandaloneApp(); err == nil || !strings.Contains(err.Error(), "standalone") {
+		t.Fatalf("Function-local App became the entry: %v", err)
+	}
+}
 
 func TestFunctionHeaderCapturesOnlyOuterValues(t *testing.T) {
 	c := executableTestResult(t, memberResolutionSource{main: functionHeaderCaptureSource}).Compilation

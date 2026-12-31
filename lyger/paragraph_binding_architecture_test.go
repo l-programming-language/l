@@ -54,9 +54,7 @@ func paragraphBindingUses(t *testing.T, compilation *Compilation, spelling strin
 				t.Fatalf("%s:%d: %s use has no binding", statement.source.Span.Path, statement.source.Span.Start.Line, spelling)
 			}
 			rec, err := canonicalRecord(tok.binding.Record, compilation.Semantics.Aliases)
-			if err != nil {
-				t.Fatal(err)
-			}
+			requireFrontendSuccess(t, err)
 			actual = append(actual, rec)
 		}
 	}
@@ -97,9 +95,7 @@ func TestParagraphBindingPrivateNominalsDistinguishIdentity(t *testing.T) {
 			t.Fatalf("scope %d valid nominal alias changed identity: %v", index+1, err)
 		}
 		instances[index], err = compilation.instantiateCall(aliases[index].record, args, make(map[*record]bool))
-		if err != nil {
-			t.Fatal(err)
-		}
+		requireFrontendSuccess(t, err)
 		if instances[index].Symbol != declaration.record.ID || instances[index].Span.Start.Line != declaration.statement.source.Span.Start.Line {
 			t.Fatal("nominal alias changed definition spelling or source attribution")
 		}
@@ -138,21 +134,11 @@ func TestParagraphBindingPrivateAppsKeepRunTargetsAndBodies(t *testing.T) {
 	}
 	paragraphBindingUses(t, compilation, "Worker", []*record{workers[0].record, workers[1].record})
 	var runs []*instruction
-	var collectRuns func([]*instruction)
-	collectRuns = func(instructions []*instruction) {
-		for _, current := range instructions {
-			if current.Kind == instructionRun {
-				runs = append(runs, current)
-			}
-			if current.Block != nil {
-				collectRuns(current.Block.Body)
-			}
-			collectRuns(current.Actions)
-			collectRuns(current.Then)
-			collectRuns(current.Else)
+	for _, current := range flattenedInstructions(compilation.Semantics.Instructions) {
+		if current.Kind == instructionRun {
+			runs = append(runs, current)
 		}
 	}
-	collectRuns(compilation.Semantics.Instructions)
 	if len(runs) != len(workers) {
 		t.Fatalf("local Run instructions = %d; want %d", len(runs), len(workers))
 	}
@@ -166,9 +152,7 @@ func TestParagraphBindingPrivateAppsKeepRunTargetsAndBodies(t *testing.T) {
 	}
 	result := &CompilationResult{Compilation: compilation}
 	units, err := result.ApplicationUnits()
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	if len(units) != 3 {
 		t.Fatalf("application units = %d; want Witness and two private Workers", len(units))
 	}
@@ -205,10 +189,7 @@ func TestParagraphBindingNativeTypeMembersUseLexicalScope(t *testing.T) {
 				scopeName, indent = "local", "    "
 			}
 			t.Run(scopeName+"_"+tc.name, func(t *testing.T) {
-				compilation := paragraphPublicationSource(t, indent+tc.declaration+"\n"+tc.use+"\n")
-				if compilation.Error != nil {
-					t.Fatal(compilation.Error)
-				}
+				compilation := checkedPublication(t, indent+tc.declaration+"\n"+tc.use+"\n")
 				member := paragraphBindingDeclarations(t, compilation, tc.member, 1)[0].record
 				if member.ID != "App."+tc.member || member.storageScope == nil || member.storageScope.records[member.ID] != member {
 					t.Fatal("native type member lost its qualified identity or owning lexical scope")
@@ -240,10 +221,7 @@ func TestParagraphBindingNativeTypeForwardMemberShadowsOuter(t *testing.T) {
 	const source = "Define App's \"Label\" as 1.\n\n" +
 		"    \"scopeMarker\" is 0.\nShow App's Label.\nDefine App's \"Label\" as 2.\nShow App's Label.\n\n" +
 		"Show App's Label.\n"
-	compilation := paragraphPublicationSource(t, source)
-	if compilation.Error != nil {
-		t.Fatal(compilation.Error)
-	}
+	compilation := checkedPublication(t, source)
 	declarations := paragraphBindingDeclarations(t, compilation, "Label", 2)
 	outer, local := declarations[0].record, declarations[1].record
 	if outer == local || outer.ID != "App.Label" || local.ID != outer.ID || outer.storageScope == local.storageScope {

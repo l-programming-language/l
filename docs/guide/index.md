@@ -5,7 +5,7 @@ The supported starting point is a standalone App that prints Text. Core loads di
 1. [Build your first program](first-program.md).
 2. [Understand names and paragraphs](names-and-paragraphs.md).
 3. [Read source import rules](imports.md).
-4. [Design vocabulary](definitions.md) and understand the [native boundary](native-definitions.md).
+4. [Call a Function](definitions.md#call-a-function), [design vocabulary](definitions.md) and understand the [native boundary](native-definitions.md).
 
 <a id="what-you-need"></a>
 

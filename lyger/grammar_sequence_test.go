@@ -66,22 +66,15 @@ func TestGrammarSequenceConsumptionBoundaries(t *testing.T) {
 }
 
 func TestGrammarSequenceRetainsLongestPrefixAndSortedTies(t *testing.T) {
-	gram, err := loadGrammar(canonicalTestOptions())
-	if err != nil {
-		t.Fatal(err)
-	}
+	gram := scopeTestGrammar(t)
 	gram.grammarMap["object"] = grammeme{Structure: "CASE", Cases: map[string]string{
 		"a_short": "ARTICLE", "b_full": "ARTICLE | #~#", "z_full": "ARTICLE | #~#",
 	}}
 	tokens := grammarTestTokens(t, "any Text and any Text with", gram)
 	term, err := decodeGrammarTerm("[object]")
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	objects, separators, err := buildBoundedGrammarObjects(term, tokens, gram, grammarArity{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	if len(objects) != 2 || !reflect.DeepEqual(separators, tokens[2:3]) {
 		t.Fatalf("sequence = %d objects and %v separators", len(objects), separators)
 	}

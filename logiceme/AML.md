@@ -10,8 +10,8 @@ baseline and adds scoped selection, iteration, declaration, invocation, callable
 trait, empty-composition, keyed-pattern and generic/lifetime coverage. Its
 inventory and dated results distinguish generation, native compilation, and
 bounded execution of three future cases. Source-graph schemas and preparation
-branches are documented separately. Current CLI execution is limited to core
-Print in a standalone App.
+branches are documented separately. The CLI builds one standalone App with
+typed Functions and core Print.
 
 ## Preserve the representation boundary
 

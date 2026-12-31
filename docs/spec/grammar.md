@@ -43,7 +43,8 @@ A parse choice is different from semantic ambiguity. If a spelling resolves to m
 
 The value rule recognizes definitive references and Text/Number/Truth/Null/type/List/Dictionary patterns. Subject cases describe declarations, references, definitions, directives, utilization, and typed/collection declarations. Object cases additionally distinguish named objects, dependencies, definitive references, and scalar operands.
 
-Articles and adjectives modify these positions. `a`/`an` is indefinite, `the` definite, `any` identifies variable arguments in supported action signatures, and `no` expresses absence or a supported negative condition. These roles are not interchangeable decoration.
+Articles and adjectives modify these positions. <a id="a"></a>[A](../reference/word-glossary.md#word-grammar-word-a) and `an` are indefinite articles. The definite article is <a id="the"></a>[the](../reference/word-glossary.md#word-grammar-word-the).
+<a id="any"></a>[Any](../reference/word-glossary.md#word-grammar-word-any) identifies variable arguments in supported action signatures. <a id="no"></a>[No](../reference/word-glossary.md#word-grammar-word-no) expresses absence or a supported negative condition.
 
 A subject identifies what is being defined or acted upon, while an object supplies the action operand. That distinction matters for `The App Prints message`: the App owns the native body effect, while message supplies Print's argument.
 
@@ -59,81 +60,21 @@ The [complete first program](../guide/first-program.md#the-source) gives those g
 
 `The App` associates Print with the App's generated body. The built standalone App performs that output directly. Grammatical form does not erase that ownership distinction.
 
-### Any
-
-[Any in the Word Glossary](../reference/word-glossary.md#word-grammar-word-any).
-
-### No
-
-[No in the Word Glossary](../reference/word-glossary.md#word-grammar-word-no).
-
-### A
-
-[A in the Word Glossary](../reference/word-glossary.md#word-grammar-word-a).
-
-### The
-
-[The in the Word Glossary](../reference/word-glossary.md#word-grammar-word-the).
-
 ## Phrases
 
 The thirteen phrase families are generic, directive, declarative, locative, objective, inflective, associative, indicative, utilization, dependency, signature, arguments, and results.
 
-Declarative `as` relates a subject to a type, value, definition, or alias. Directive `for` introduces action composition. Utilization `to` connects a native-backed definition or imperative use. Associative `with` composes described child structures. The word `using` is the applicative form of configured Use and supplies parameters. Dependency `from` selects a dictionary or explicit source provider in supported import forms.
+Declarative <a id="as"></a>[as](../reference/word-glossary.md#word-grammar-word-as) relates a subject to a type, value, definition, or alias. Directive <a id="for"></a>[for](../reference/word-glossary.md#word-grammar-word-for) introduces action composition. Utilization <a id="to"></a>[to](../reference/word-glossary.md#word-grammar-word-to) connects a native-backed definition or imperative use. Associative <a id="with"></a>[with](../reference/word-glossary.md#word-grammar-word-with) composes described child structures. The word `using` is the applicative form of configured Use and supplies parameters. Dependency <a id="from"></a>[from](../reference/word-glossary.md#word-grammar-word-from) selects a dictionary or explicit source provider in supported import forms.
 
-Locative `at` and inflective `in` participate in [collection updates and typed reads](collections-and-categories.md). A phrase's meaning follows its owning action, not the preposition alone.
+Locative <a id="at"></a>[at](../reference/word-glossary.md#word-grammar-word-at) and inflective <a id="in"></a>[in](../reference/word-glossary.md#word-grammar-word-in) participate in [collection updates and typed reads](collections-and-categories.md). A phrase's meaning follows its owning action, not the preposition alone.
 
-Signature phrases declare ordered Function inputs and outputs, argument phrases bind invocation operands, and result phrases name invocation outputs. These forms retain the [typed Function checks](applicational-types.md#functions-properties-and-operations) for counts, types, and assignment after invocation.
+Signature phrases declare ordered Function inputs and outputs. Argument phrases can introduce operands with <a id="by"></a>[by](../reference/word-glossary.md#word-grammar-word-by) or <a id="out"></a>[out](../reference/word-glossary.md#word-grammar-word-out). Result phrases bind every declared output in order. The [selected signature](applicational-types.md#functions-properties-and-operations) determines counts, types and whether a call can stand alone.
 
 ### Compose an action with `for`
 
 `for` introduces a source action body. Core Print uses this form to compose its private output leaf through Process. Typed arguments, inflections and pronouns retain their declared meaning; `and then` is source sequencing rather than the grammar JSON's notation.
 
-The [Main descriptor](lexical-types.md#describe-with-an-adjective) uses `of`, `with` and `using` in Function/Object/Service construction. Core is already loaded.
-
-### As
-
-[As in the Word Glossary](../reference/word-glossary.md#word-grammar-word-as).
-
-### Of
-
-[Of in the Word Glossary](../reference/word-glossary.md#word-grammar-word-of).
-
-### At
-
-[At in the Word Glossary](../reference/word-glossary.md#word-grammar-word-at).
-
-### With
-
-[With in the Word Glossary](../reference/word-glossary.md#word-grammar-word-with).
-
-### In
-
-[In in the Word Glossary](../reference/word-glossary.md#word-grammar-word-in).
-
-### Out
-
-[Out in the Word Glossary](../reference/word-glossary.md#word-grammar-word-out).
-
-### By
-
-[By in the Word Glossary](../reference/word-glossary.md#word-grammar-word-by).
-
-### From
-
-[From in the Word Glossary](../reference/word-glossary.md#word-grammar-word-from).
-
-### To
-
-[To in the Word Glossary](../reference/word-glossary.md#word-grammar-word-to).
-
-### Than
-
-[Than in the Word Glossary](../reference/word-glossary.md#word-grammar-word-than).
-
-### For
-
-[For in the Word Glossary](../reference/word-glossary.md#word-grammar-word-for).
+The [Main descriptor](lexical-types.md#describe-with-an-adjective) uses <a id="of"></a>[of](../reference/word-glossary.md#word-grammar-word-of), `with` and `using` in Function/Object/Service construction. Core is already loaded.
 
 ## Clauses and grammatical forms
 
@@ -152,11 +93,11 @@ Most action families have imperative, active, passive, and applicative clauses. 
 | Observative | Show | Unavailable runtime observation |
 | Terminative | Exit | Unavailable runtime effect |
 | Expansive / locative | Put / Place | Runtime updates outside the standalone boundary |
-| Receptive / reductive | Get / Take | Recognized collection forms with no established general execution |
-| Inflective / deflective | Import / Export | Configured roots that do not replace supported Use import syntax |
+| Receptive / reductive | <a id="get"></a>[Get](../reference/word-glossary.md#word-builtin-get) / <a id="take"></a>[Take](../reference/word-glossary.md#word-builtin-take) | Recognized collection forms with no established general execution |
+| Inflective / deflective | <a id="import"></a>[Import](../reference/word-glossary.md#word-builtin-import) / <a id="export"></a>[Export](../reference/word-glossary.md#word-builtin-export) | Configured roots that do not replace supported Use import syntax |
 | Generic | Source-defined word | Depends on bound typed definition/action |
 
-Grammatical voice does not widen the current executable boundary. Build, Run, Await, Stop, Show and Exit reject as runtime-dependent effects. Standalone applicative clauses do not become executable statements merely because action bodies use them.
+The selected word must admit the [requested role](definitions.md#inflection-declarations). Passive position rejects forms such as Runner, Builder and Stopper. Build, Run, Await, Stop, Show and Exit remain unavailable as runtime effects. Applicative clauses in action bodies cannot stand alone.
 
 <a id="supported-passive-await"></a>
 
@@ -168,27 +109,11 @@ The grammar recognizes passive Await, but lifecycle execution is unavailable. No
 
 App-body Await is also unavailable. Unsupported effects must reject without being moved, omitted or replaced by a generated runner.
 
-### Get
-
-[Get in the Word Glossary](../reference/word-glossary.md#word-builtin-get).
-
-### Take
-
-[Take in the Word Glossary](../reference/word-glossary.md#word-builtin-take).
-
-### Import
-
-[Import in the Word Glossary](../reference/word-glossary.md#word-builtin-import).
-
-### Export
-
-[Export in the Word Glossary](../reference/word-glossary.md#word-builtin-export).
-
 ## Conditions
 
-The condition rule recognizes truth, has, equality, inequality and ordering forms. Their exact spellings come from configured vocabulary. A branch separator comma is source punctuation, distinct from the grammar configuration's `|` sequence notation.
+The condition rule recognizes truth, has, equality, inequality and ordering forms. Ordered comparisons use <a id="than"></a>[than](../reference/word-glossary.md#word-grammar-word-than) to connect their operands. A branch separator comma is source punctuation, distinct from the grammar configuration's `|` sequence notation.
 
-Recognition does not supply runtime selection, error inspection, boolean short-circuiting or general loops. Keep [control-flow limits](control-flow.md) distinct from this grammar inventory.
+A [conditional branch](control-flow.md#selection) may contain Function calls. Recognizing a condition does not establish error inspection, boolean short-circuiting or general loops.
 
 ## Predicates and statements
 

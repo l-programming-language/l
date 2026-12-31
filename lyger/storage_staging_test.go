@@ -2,7 +2,6 @@ package Lyger
 
 import (
 	"errors"
-
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -36,14 +35,33 @@ func TestValueBindingUsesSelectedResultLabel(t *testing.T) {
 		"It describes any Carrier as `<DEF>OB{|Key: ~<@Written|Label@>~, Value: ~<@Operand@>~|}<DEF>`.\n"+
 		"Define \"Parcel|-s|-like|-ing\" as a New Marked Carrier.\n"+
 		"Define \"Routed\" as a New Adjective describing any Carrier.\nIt describes any Carrier as a New Parcel.\n"+
-		"Define \"Vacant|-s|-like|-ing\" as `<DEF>OB{|Key: ~<@Receipt|Label@>~, Value: ~()~|}<DEF>`.\nDefine \"EmptyParcel|-s|-like|-ing\" as a New Vacant.\n"+
-		"")...)}
+		"Define \"Vacant|-s|-like|-ing\" as `<DEF>OB{|Key: ~<@Receipt|Label@>~, Value: ~()~|}<DEF>`.\nDefine \"EmptyParcel|-s|-like|-ing\" as a New Vacant.\n")...)}
 	const source = "Define \"Acquire|-s|---sitive|--ing\" as `<DEF>MOB{|Key: ~<@Acquired|Label@>~|}^KY{|Key: ~crate::acquire~|}<DEF>`.\n\n" +
 		"    Publicly create \"Exercise|-s|-d|--ing|-r\" as a Generic Function with No Inputs and Outputs of `f64`.\nReturn a New Routed Carrier of a New Acquire.\n"
 	c := NewLygerService(Options{Language: "eng", Resources: files}).NewCompilation([]byte(source), "result-label.l")
 	c.Make()
 	if c.Error != nil {
 		t.Fatal(c.Error)
+	}
+	// Exercise the selected builtin constructors directly with supplied references.
+	construction := func(t *testing.T, word string, descriptors ...string) *constructionNode {
+		t.Helper()
+		rec, err := c.builtinRecord(word)
+		if err != nil {
+			t.Fatal(err)
+		}
+		node := &constructionNode{Definition: rec, Nominal: rec.ID}
+		for _, name := range descriptors {
+			modifier, err := c.builtinRecord(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			matched, err := c.applyDescriptor(node, c.Semantics.Descriptors[modifier], nominalIdentity{definition: rec}, make(map[*descriptorRule]bool), constructionConcrete, nil)
+			if err != nil || !matched {
+				t.Fatalf("%s does not describe %s: %v", name, word, err)
+			}
+		}
+		return node
 	}
 	for _, test := range []struct {
 		name, word, operand string
@@ -64,14 +82,7 @@ func TestValueBindingUsesSelectedResultLabel(t *testing.T) {
 				if test.operand != "" {
 					value = input
 				}
-				rec, err := c.builtinRecord(test.word)
-				if err != nil {
-					t.Fatal(err)
-				}
-				node, err := c.definitionConstruction(rec, test.descriptors...)
-				if err != nil {
-					t.Fatal(err)
-				}
+				node := construction(t, test.word, test.descriptors...)
 				var values []DefinitionArgument
 				if test.operand != "" {
 					values = []DefinitionArgument{definitionReferenceArgument(input)}
@@ -92,14 +103,7 @@ func TestValueBindingUsesSelectedResultLabel(t *testing.T) {
 	defer c.definitionScope()()
 	var steps []DefinitionInstance
 	for index := 0; index < 2; index++ {
-		rec, err := c.builtinRecord("EmptyParcel")
-		if err != nil {
-			t.Fatal(err)
-		}
-		node, err := c.definitionConstruction(rec)
-		if err != nil {
-			t.Fatal(err)
-		}
+		node := construction(t, "EmptyParcel")
 		instance, _, err := c.instantiateStaticConstruction(node, nil, make(map[*record]bool), nil)
 		if err != nil {
 			t.Fatal(err)

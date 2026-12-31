@@ -140,17 +140,21 @@ func planOrchestration(semantics *semanticProgram) (*orchestrationPlan, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &orchestrationPlanner{semantics: semantics, plan: &orchestrationPlan{Identities: make(map[*record]uint64)}, dynamic: dynamic, shared: make(map[*record]*orchestrationStorage), active: make(map[*App]bool), apps: make(map[*App]bool)}
-	p.plan.Root = p.newBlock(nil)
+	p := newOrchestrationPlanner(semantics, dynamic)
 	if err := p.prepareCaptureLayouts(); err != nil {
 		return nil, err
 	}
-	body, _, err := p.instructions(semantics.Instructions, newOrchestrationFlow())
+	p.plan.Root.Body, _, err = p.instructions(semantics.Instructions, newOrchestrationFlow())
 	if err != nil {
 		return nil, err
 	}
-	p.plan.Root.Body = body
 	return p.plan, nil
+}
+
+func newOrchestrationPlanner(semantics *semanticProgram, dynamic map[*record]bool) *orchestrationPlanner {
+	p := &orchestrationPlanner{semantics: semantics, plan: &orchestrationPlan{Identities: make(map[*record]uint64)}, dynamic: dynamic, shared: make(map[*record]*orchestrationStorage), active: make(map[*App]bool), apps: make(map[*App]bool)}
+	p.plan.Root = p.newBlock(nil)
+	return p
 }
 
 func (p *orchestrationPlanner) newBlock(scope *lexicalScope) *orchestrationBlock {
@@ -244,7 +248,8 @@ func (p *orchestrationPlanner) value(value *instructionValue, flow orchestration
 		return nil, lerrors.Internal.Errorf("source action argument is outside its call")
 	}
 	result := &orchestrationValue{Source: value, Type: value.Type, RuntimeType: value.RuntimeType, Access: orchestrationAccessCopy}
-	if value.Atom != nil {
+	if value.Native {
+		result.Record = value.Record
 		return result, nil
 	}
 	if result.RuntimeType.Kind == valueInvalid {
@@ -348,7 +353,7 @@ func (p *orchestrationPlanner) condition(condition *instructionCondition, flow o
 	if !valid {
 		return nil, lerrors.Unsupported.Errorf("unsupported condition operator %s", condition.Operator)
 	}
-	if condition.Left.Atom != nil {
+	if condition.Left.Native {
 		if op == conditionTruth && condition.Right != nil || op != conditionTruth && condition.Right == nil {
 			return nil, lerrors.TypeMismatch.Errorf("condition %s has unsupported operand count", condition.Operator)
 		}

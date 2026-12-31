@@ -2,30 +2,15 @@ package Lyger
 
 import (
 	"errors"
-	"path/filepath"
-
-	nativetest "github.com/l-programming-language/l/internal/testsupport/native"
-	"github.com/l-programming-language/l/lerrors"
 	"strings"
 	"testing"
 
+	"github.com/l-programming-language/l/lerrors"
 	Logiceme "github.com/l-programming-language/l/logiceme"
 )
 
 const parametricConstructorSource = "Define \"Parameterised|-s|-like|---ing\" as `<DEF>FW{|Func{Key: <@Name|Text@>, Inputs: <@Inputs|Props@>, Outputs: <@Outputs|Texts@>}Func, GenericTypes: ~<@Types|Type@>~|}^(<@Process@>)<DEF>`.\n" +
 	"Use Function's Return as Parameterised's \"Return|-s|-ed|-ing|-er\".\n"
-
-func TestLeadingCompositionGroup(t *testing.T) {
-	for source, want := range map[string]string{
-		"W^((BOD^E*MOB^KY)*BOD^E)": "W^(BOD^E*MOB^KY*BOD^E)",
-		"(MOB^KY*BOD^E)":           "MOB^KY*BOD^E",
-	} {
-		got, err := normalizeDefinitionGroups(source)
-		if err != nil || got != want {
-			t.Fatalf("normalize %q: %q, %v; want %q", source, got, err, want)
-		}
-	}
-}
 
 func TestConstructorLabelArity(t *testing.T) {
 	for _, tc := range []struct {
@@ -53,10 +38,7 @@ func TestExplicitConstructorParameters(t *testing.T) {
 	source := parametricConstructorSource + "\n" +
 		"    Publicly create \"Carry|--ies|--ied|-ing|--ier\" as a Generic Parameterised of `T` with Inputs of \"value\" as `T` and Outputs of `T`.\nReturn Value.\n"
 	c := compileDefinitionSource(t, source, "explicit-parameters.l")
-	definition, err := c.ComposeDefinition("Carry")
-	if err != nil {
-		t.Fatal(err)
-	}
+	definition := composeTestDefinition(t, c, "Carry")
 	for _, want := range []string{"GenericTypes: ~T~", "Type: T", "Statement: ~return value;~"} {
 		if !strings.Contains(definition.Expression, want) {
 			t.Fatalf("explicit constructor parameters lost %q: %s", want, definition.Expression)
@@ -92,13 +74,10 @@ func TestActorDescriptorBase(t *testing.T) {
 }
 
 func TestSourceWrapperOwnership(t *testing.T) {
-	for _, test := range []struct {
-		name, typ, functions, observer string
-		reject                         bool
-	}{
-		{"shared", "&String", `pub fn transmit(context: &String, value: u64) -> u64 { assert_eq!(context,"context"); value } pub fn complete(context: &String, value: u64) -> u64 { assert_eq!(context,"context"); value }`, `let context=String::from("context"); assert_eq!(generated::exercise(&context,7),7); assert_eq!(context,"context");`, false},
-		{"exclusive", "&mut String", `pub fn transmit(context: &mut String, value: u64) -> u64 { context.push('b'); value } pub fn complete(context: &mut String, value: u64) -> u64 { context.push('w'); value }`, `let mut context=String::new(); assert_eq!(generated::exercise(&mut context,7),7); assert_eq!(context,"bw");`, false},
-		{"consumed", "String", `pub fn transmit(context: String, value: u64) -> u64 { drop(context); value } pub fn complete(context: String, value: u64) -> u64 { drop(context); value }`, ``, true},
+	for _, test := range []struct{ name, typ, functions, observer, rejection string }{
+		{"shared", "&String", `pub fn transmit(context: &String, value: u64) -> u64 { assert_eq!(context,"context"); value } pub fn complete(context: &String, value: u64) -> u64 { assert_eq!(context,"context"); value }`, `let context=String::from("context"); assert_eq!(generated::exercise(&context,7),7); assert_eq!(context,"context");`, ""},
+		{"exclusive", "&mut String", `pub fn transmit(context: &mut String, value: u64) -> u64 { context.push('b'); value } pub fn complete(context: &mut String, value: u64) -> u64 { context.push('w'); value }`, `let mut context=String::new(); assert_eq!(generated::exercise(&mut context,7),7); assert_eq!(context,"bw");`, ""},
+		{"consumed", "String", `pub fn transmit(context: String, value: u64) -> u64 { drop(context); value } pub fn complete(context: String, value: u64) -> u64 { drop(context); value }`, "", "use of moved value"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			source := "Define \"Transmit|-s|-ted|-ting|-ter\" to `<DEF>MOB{|Key: ~<@Name|Label@>~|}^KY{|Key: ~crate::transmit~, Inputs: ~&[<@Context@>, <@Value@>]&~|}<DEF>`.\n" +
@@ -108,50 +87,40 @@ func TestSourceWrapperOwnership(t *testing.T) {
 				"Create \"Receipt\" as a New Tracked Transmitter of Context and Value.\nReturn Receipt.\n"
 			c := compileDefinitionSource(t, source, "wrapper-ownership.l")
 			observer := test.functions + ` #[path="src/wrapper_ownership.rs"] mod generated; fn main() { ` + test.observer + ` }`
-			if !test.reject {
-				testNativeDefinitionLibrary(t, c, "Exercise", "wrapper_ownership", observer)
-				return
-			}
-			aml, err := c.ComposeLibrary("Exercise", "wrapper_ownership")
-			if err != nil {
-				t.Fatal(err)
-			}
-			bundle, err := Logiceme.NewLogicemeService(c.Gram.resources).Evaluate(aml)
-			if err != nil {
-				t.Fatal(err)
-			}
-			files := make(map[string][]byte)
-			for index, name := range bundle.MapArrays[0] {
-				files[strings.TrimPrefix(name, "/")] = bundle.ByteArrays[0][index]
-			}
-			files["observe.rs"] = []byte(observer)
-			directory := nativetest.Materialize(t, files)
-			tools := nativetest.Toolchain(t)
-			_, diagnostic, err := nativetest.BuildPrerequisite.Run(t, tools.Rustc, directory, nativetest.CleanEnvironment(tools.Rustc), "--edition=2024", "observe.rs", "-o", filepath.Join(directory, "observe"))
-			if err == nil || !strings.Contains(string(diagnostic), "use of moved value") {
-				t.Fatalf("wrapper must not clone a consumed operand: %v: %s", err, diagnostic)
-			}
+			checkNativeLibrary(t, c, "Exercise", "wrapper_ownership", observer, test.rejection)
 		})
 	}
 }
 
-func generatedDefinitionSource(t *testing.T, compilation *Compilation, name string) string {
+func testExportedRecord(t *testing.T, c *Compilation, name string) *record {
 	t.Helper()
-	aml, err := compilation.ComposeLibrary(name, "word_library")
-	if err != nil {
-		t.Fatal(err)
-	}
-	bundle, err := Logiceme.NewLogicemeService(compilation.Gram.resources).Evaluate(aml)
+	rec, err := c.exportedRecord(name)
+	requireFrontendSuccess(t, err)
+	return rec
+}
+
+func composeTestDefinition(t *testing.T, c *Compilation, name string) DefinitionInstance {
+	t.Helper()
+	instance, err := c.ComposeDefinition(name)
+	requireFrontendSuccess(t, err)
+	return instance
+}
+
+func generateTestLibrary(t *testing.T, c *Compilation, name, filename string) ([]byte, Logiceme.Executable) {
+	t.Helper()
+	aml, err := c.ComposeLibrary(name, filename)
+	requireFrontendSuccess(t, err)
+	bundle, err := Logiceme.NewLogicemeService(c.Gram.resources).Evaluate(aml)
 	if err != nil {
 		t.Fatalf("%v\nAML: %s", err, aml)
 	}
-	var source strings.Builder
-	for index, path := range bundle.MapArrays[0] {
-		if strings.HasSuffix(path, ".rs") {
-			source.Write(bundle.ByteArrays[0][index])
-		}
-	}
-	return source.String()
+	return aml, bundle
+}
+
+func generatedDefinitionSource(t *testing.T, c *Compilation, name string) string {
+	t.Helper()
+	_, bundle := generateTestLibrary(t, c, name, "word_library")
+	return generatedRustSource(bundle)
 }
 
 func TestSourceWrapperIdentity(t *testing.T) {
@@ -177,19 +146,14 @@ func TestSourceWrapperIdentity(t *testing.T) {
 				}
 				return
 			}
-			if c.Error != nil {
-				t.Fatal(c.Error)
-			}
+			requireFrontendSuccess(t, c.Error)
 			testNativeDefinitionLibrary(t, c, "Exercise", "wrapper_identity", `pub fn finish(original:f64,value:f64)->f64 { assert_eq!(original,value); value } #[path="src/wrapper_identity.rs"] mod generated; fn main(){assert_eq!(generated::exercise(7.0),7.0);}`)
 		})
 	}
 }
 
 func TestConstructorGrammarDiscardsFailedAlternative(t *testing.T) {
-	gram, err := loadGrammar(canonicalTestOptions())
-	if err != nil {
-		t.Fatal(err)
-	}
+	gram := scopeTestGrammar(t)
 	gram.grammarMap["statement.objective.imperative"] = grammeme{Structure: "CASE", Cases: map[string]string{"declarative": "SUBJECT"}}
 	gram.grammarMap["subject"] = grammeme{Structure: "CASE", Cases: map[string]string{
 		"a_rejected": "ID | PHRASE.GENERIC",
@@ -206,9 +170,7 @@ func TestConstructorGrammarDiscardsFailedAlternative(t *testing.T) {
 		return grammarArity{Count: 1, Fixed: true}, nil
 	}
 	statement := &lStatement{gram: gram, sType: "verbs.declarative.root", tokens: tokens}
-	if err := statement.loadGram(); err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, statement.loadGram())
 	if attempts < 2 || statement.sGram.subject.cType != "z_selected" {
 		t.Fatalf("valid constructor alternative was not selected: %d attempts", attempts)
 	}
@@ -218,7 +180,7 @@ func TestSourceFunctionReplacementRejects(t *testing.T) {
 	source := "Define \"Changed\" as a New Adjective describing any Function.\nIt describes any Function as a New Function of any Process.\nDefine \"Wrapped|-s|-like|----ing\" as a New Changed Function.\n\n" +
 		"    Publicly create \"Exercise|-s|-d|--ing|-r\" as a Generic Changed Function with No Inputs and Outputs of `f64`.\nReturn 7.\n"
 	c := compileDefinitionSource(t, source, "source-function.l")
-	if template, err := c.callableTemplate(c.Memory["Wrapped"], make(map[*record]bool)); err != nil || template != nil {
+	if template, _, _, err := c.callableTemplate(&constructionNode{Definition: c.Memory["Wrapped"]}, make(map[*record]bool)); err != nil || template != nil {
 		t.Fatalf("source replacement cannot supply a native Function signature: %v", err)
 	}
 	if _, err := c.ComposeLibrary("Exercise", "source_function"); !errors.Is(err, lerrors.TypeMismatch) {
@@ -230,63 +192,44 @@ func TestReplacementResultSignature(t *testing.T) {
 	const named = "<DEF>MOB{|Key: ~<@Name|Label@>~|}^KY{|Key: ~std::convert::identity~, Inputs: ~&[<@Value@>]&~|}<DEF>"
 	const expression = "<DEF>KY{|Key: ~std::convert::identity~, Inputs: ~&[<@Value@>]&~|}<DEF>"
 	for _, tc := range []struct{ name, base, replacement string }{{"removes-name", named, expression}, {"adds-name", expression, named}} {
-		t.Run(tc.name, func(t *testing.T) {
-			for _, mode := range []string{"direct-control", "replaced"} {
-				t.Run(mode, func(t *testing.T) {
-					definition, modifiers := tc.replacement, ""
-					if mode == "replaced" {
-						definition, modifiers = tc.base, "Changed "
-					}
-					source := "Define \"Transmit|-s|-ted|-ting|-ter\" to `" + definition + "`.\n" +
-						"Define \"Changed\" as a New Adjective describing any Transmitter.\nIt describes any Transmitter as `" + tc.replacement + "`.\n\n" +
-						"    Publicly create \"Exercise|-s|-d|--ing|-r\" as a Generic Function with Inputs of \"value\" as `f64` and Outputs of `f64`.\nReturn a New " + modifiers + "Transmitter of Value.\n"
-					c := compileDefinitionSource(t, source, "word-library-result-signature.l")
-					testNativeDefinitionLibrary(t, c, "Exercise", "result_signature", `#[path="src/result_signature.rs"]mod generated;fn main(){assert_eq!(generated::exercise(7.0),7.0);}`)
-				})
-			}
-		})
-	}
-}
-
-func TestReplacementNamedResult(t *testing.T) {
-	const named = "<DEF>MOB{|Key: ~<@Name|Label@>~|}^KY{|Key: ~std::convert::identity~, Inputs: ~&[<@Value@>]&~|}<DEF>"
-	const expression = "<DEF>KY{|Key: ~std::convert::identity~, Inputs: ~&[<@Value@>]&~|}<DEF>"
-	for _, pair := range [][2]string{{named, expression}, {expression, named}} {
-		source := "Define \"Transmit|-s|-ted|-ting|-ter\" to `" + pair[0] + "`.\nDefine \"Changed\" as a New Adjective describing any Transmitter.\nIt describes any Transmitter as `" + pair[1] + "`.\n\n    Publicly create \"Exercise|-s|-d|--ing|-r\" as a Generic Function with Inputs of \"value\" as `f64` and Outputs of `f64`.\nCreate \"Receipt\" as a New Changed Transmitter of Value.\nReturn Receipt.\n"
-		c := compileDefinitionSource(t, source, "replacement-named-result.l")
-		testNativeDefinitionLibrary(t, c, "Exercise", "named_result", `#[path="src/named_result.rs"]mod generated;fn main(){assert_eq!(generated::exercise(7.0),7.0);}`)
+		for _, mode := range []struct{ name, definition, body string }{
+			{"direct-control", tc.replacement, "Return a New Transmitter of Value."},
+			{"replaced", tc.base, "Return a New Changed Transmitter of Value."},
+			{"named", tc.base, "Create \"Receipt\" as a New Changed Transmitter of Value.\nReturn Receipt."},
+		} {
+			t.Run(tc.name+"/"+mode.name, func(t *testing.T) {
+				source := "Define \"Transmit|-s|-ted|-ting|-ter\" to `" + mode.definition + "`.\n" +
+					"Define \"Changed\" as a New Adjective describing any Transmitter.\nIt describes any Transmitter as `" + tc.replacement + "`.\n\n" +
+					"    Publicly create \"Exercise|-s|-d|--ing|-r\" as a Generic Function with Inputs of \"value\" as `f64` and Outputs of `f64`.\n" + mode.body + "\n"
+				c := compileDefinitionSource(t, source, "word-library-result-signature.l")
+				testNativeDefinitionLibrary(t, c, "Exercise", "result_signature", `#[path="src/result_signature.rs"]mod generated;fn main(){assert_eq!(generated::exercise(7.0),7.0);}`)
+			})
+		}
 	}
 }
 
 func TestInheritedSignatures(t *testing.T) {
 	for _, test := range []struct {
-		name, leaf, declaration, expression, expected string
-		count                                         int
-		fixed                                         bool
+		name, word, leaf, declaration, expression, expected string
+		count                                               int
+		fixed                                               bool
 	}{
-		{"zero", "<DEF>KY{|Key: ~crate::constant~|}<DEF>", "Create \"Transmit|-s|-ted|-ting|-ter\" for Forwarding a New Pass.", "a New Transmitter", "7.0", 0, true},
-		{"variadic", "<DEF>KY{|Key: ~crate::sum~, Inputs: ~&[<@Values|Atoms@>]&~|}<DEF>", "Create \"Transmit|-s|-ted|-ting|-ter\" for Forwarding a New Pass.", "a New Transmitter of 2 and 3", "5.0", 1, false},
-		{"source-value-alias", "<DEF>KY{|Key: ~std::convert::identity~, Inputs: ~&[<@Value@>]&~|}<DEF>", "Define \"Transmitter|-s|-like|---ing\" as a New Pass.\nUse Transmitter as \"Routed|-s|-like|--ing\".", "a New Routed of 3", "3.0", 1, true},
-		{"callable-member", "<DEF>KY{|Key: ~std::convert::identity~, Inputs: ~&[<@Value@>]&~|}<DEF>", "Create Function's \"Transmit|-s|-ted|-ting|-ter\" for Forwarding a New Pass.", "a New Function's Transmitter of 3", "3.0", 1, true},
+		{"zero", "Transmit", "<DEF>KY{|Key: ~crate::constant~|}<DEF>", "Create \"Transmit|-s|-ted|-ting|-ter\" for Forwarding a New Pass.", "a New Transmitter", "7.0", 0, true},
+		{"variadic", "Transmit", "<DEF>KY{|Key: ~crate::sum~, Inputs: ~&[<@Values|Atoms@>]&~|}<DEF>", "Create \"Transmit|-s|-ted|-ting|-ter\" for Forwarding a New Pass.", "a New Transmitter of 2 and 3", "5.0", 1, false},
+		{"source-value-alias", "Transmitter", "<DEF>KY{|Key: ~std::convert::identity~, Inputs: ~&[<@Value@>]&~|}<DEF>", "Define \"Transmitter|-s|-like|---ing\" as a New Pass.\nUse Transmitter as \"Routed|-s|-like|--ing\".", "a New Routed of 3", "3.0", 1, true},
+		{"callable-member", "Function.Transmit", "<DEF>KY{|Key: ~std::convert::identity~, Inputs: ~&[<@Value@>]&~|}<DEF>", "Create Function's \"Transmit|-s|-ted|-ting|-ter\" for Forwarding a New Pass.", "a New Function's Transmitter of 3", "3.0", 1, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			source := "Define \"Forward|-s|-ed|-ing|-er\" to `<DEF><@Expression@><DEF>`.\nDefine \"Pass|-es|-like|-ing\" as `" + test.leaf + "`.\n" + test.declaration + "\n\n    Publicly create \"Exercise|-s|-d|--ing|-r\" as a Generic Function with No Inputs and Outputs of `f64`.\nReturn " + test.expression + ".\n"
 			c := compileDefinitionSource(t, source, "inherited-signature.l")
-			name := "Transmit"
-			if test.name == "callable-member" {
-				name = "Function.Transmit"
-			}
-			if test.name == "source-value-alias" {
-				name = "Transmitter"
-			}
 			var selected *record
 			for rec := range c.Semantics.Declarations {
-				if strings.EqualFold(rec.ID, name) {
+				if strings.EqualFold(rec.ID, test.word) {
 					selected = rec
 				}
 			}
 			if selected == nil {
-				t.Fatalf("no declaration %s", name)
+				t.Fatalf("no declaration %s", test.word)
 			}
 			header, err := c.sourceHeader(selected, false, make(map[*record]bool))
 			if err != nil || header.arity() != (grammarArity{Count: test.count, Fixed: test.fixed}) {
@@ -312,28 +255,14 @@ func TestReferenceOnlyActionRejects(t *testing.T) {
 
 func TestIdentityRetainsPrerequisites(t *testing.T) {
 	template, err := ParseDefinitionTemplate([]byte("<DEF><@Body@><DEF>"), SourceSpan{Path: "identity.l"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	prior := DefinitionInstance{Expression: "MOB{|Key: ~value~|}^KY{|Key: ~crate::acquire~|}", Span: SourceSpan{Path: "operand.l"}}
 	body := DefinitionInstance{Expression: "BOD^E{|Statement: ~crate::consume(value);~|}", before: []DefinitionInstance{prior}, Span: SourceSpan{Path: "body.l"}}
-	instance, err := template.Instantiate(map[string]DefinitionArgument{"Body": {Kind: "Definition", Definition: &body}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	instance := bindTestDefinition(t, template, map[string]DefinitionArgument{"Body": {Kind: "Definition", Definition: &body}})
 	steps := definitionSteps(instance)
 	if len(steps) != 2 || steps[0].Expression != prior.Expression || steps[0].Span != prior.Span || steps[1].Expression != body.Expression {
 		t.Fatalf("identity lost or reordered an operand prerequisite: %+v", steps)
 	}
-}
-
-// Retain existing characterization entry points while production uses the shared binder.
-func (c *Compilation) instantiateNamedDefinition(rec *record, arguments map[string]DefinitionArgument, used map[string]bool, active map[*record]bool, values ...DefinitionArgument) (DefinitionInstance, error) {
-	return c.instantiateSourceCall(rec, values, arguments, used, active, nil)
-}
-
-func definitionArguments(template *DefinitionTemplate, args []DefinitionArgument) (map[string]DefinitionArgument, error) {
-	return bindDefinitionArguments(template, args, nil, nil)
 }
 
 func TestFunctionActorDescriptorBase(t *testing.T) {
@@ -391,10 +320,7 @@ func TestNamedSourceWrapperEvaluatesForwardedInputOnce(t *testing.T) {
 		"Publicly define \"Tracked\" as a New Adjective describing any Transmitter.\n" +
 		"It describes any Transmitter as a New Completer of any Thing and any Transmitter.\n"
 	c := compileDefinitionSource(t, source, "named-source-wrapper.l")
-	acquire, err := c.ComposeDefinition("Acquire")
-	if err != nil {
-		t.Fatal(err)
-	}
+	acquire := composeTestDefinition(t, c, "Acquire")
 	descriptor := c.Semantics.Descriptors[c.Memory["Tracked"]]
 	if descriptor == nil || len(descriptor.Rules) != 1 {
 		t.Fatal("source descriptor was not registered")
@@ -405,9 +331,7 @@ func TestNamedSourceWrapperEvaluatesForwardedInputOnce(t *testing.T) {
 		"context": {Kind: definitionArgDefinition.String(), Definition: &acquire},
 		"value":   definitionReferenceArgument("value"),
 	}, make(map[string]bool), make(map[*record]bool), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	var expression strings.Builder
 	for _, step := range definitionSteps(instance) {
 		expression.WriteString(step.Expression)
@@ -424,10 +348,7 @@ func TestSourceSequenceRetainsPrerequisite(t *testing.T) {
 		"Create \"Prepare|-s|-d|--ing|--er\" for Forwarding a New Next.\n" +
 		"Create \"Exercise|-s|-d|--ing|-r\" for Processing a Generic `exercise` Function of a New Process of a New Preparer with No Inputs and No Outputs.\n"
 	c := compileDefinitionSource(t, source, "source-sequence-prerequisite.l")
-	instance, err := c.ComposeDefinition("Exercise")
-	if err != nil {
-		t.Fatal(err)
-	}
+	instance := composeTestDefinition(t, c, "Exercise")
 	if strings.Count(instance.Expression, "Key: ~crate::next_value~") != 1 || strings.Count(instance.Expression, "crate::mark(") != 1 || strings.Index(instance.Expression, "Key: ~crate::next_value~") > strings.Index(instance.Expression, "crate::mark(") {
 		t.Fatalf("flattened source Process lost, repeated, or reordered its prerequisite: %s", instance.Expression)
 	}
@@ -494,7 +415,9 @@ func TestTransparentValueWrapper(t *testing.T) {
 }
 
 func TestNamedCallableKeyIsOperand(t *testing.T) {
-	source := "Define \"Relay|-s|-ed|-ing|-er\" to `<DEF>KY{|Key: ~<@Target@>~, Inputs: ~&[<@Value@>]&~|}<DEF>`.\n\n    Publicly create \"Exercise|-s|-d|--ing|-r\" as a Generic Function with Inputs of \"target\" as `fn(f64)->f64` and \"value\" as `f64` and Outputs of `f64`.\nCreate \"Receipt\" as a New Relayer of Target and Value.\nReturn Receipt.\n"
+	testExercise(t, compileDefinitionSource(t, nativeFamilyFunction+exerciseHeader+"Create \"Receipt\" as a New Reader.\nReturn Receipt.\n", "named.l"))
+	source := functionSource("Echo|-es|-ed|-ing|-er", `"Value" as Number`, "Number", "Return Value.") +
+		functionSource("Exercise|-s|-d|--ing|-r", `"Replay|-s|-ed|-ing|-er" as Echo and "Value" as Number`, "Number", "Replay Value as \"Receipt\".\nReturn Receipt.")
 	c := compileDefinitionSource(t, source, "callable-key.l")
 	testNativeDefinitionLibrary(t, c, "Exercise", "callable_key", `#[path="src/callable_key.rs"]mod generated;fn main(){assert_eq!(generated::exercise(std::convert::identity,7.0),7.0);}`)
 }
@@ -502,28 +425,8 @@ func TestNamedCallableKeyIsOperand(t *testing.T) {
 func TestTransparentOwnedValueIsNotCloned(t *testing.T) {
 	source := "Define \"Acquire|-s|---sitive|--ing\" as `<DEF>KY{|Key: ~crate::acquire~|}<DEF>`.\nDefine \"Transmit|-s|-ted|-ting|-ter\" to `<DEF><@Value@><DEF>`.\nDefine \"Finish|-es|-ed|-ing|-er\" to `<DEF>KY{|Key: ~crate::finish~, Inputs: ~&[<@Original@>, <@Receipt@>]&~|}<DEF>`.\nDefine \"Tracked\" as a New Adjective describing any Transmitter.\nIt describes any Transmitter as a New Finisher of any Thing and any Transmitter.\n\n    Publicly create \"Exercise|-s|-d|--ing|-r\" as a Generic Function with No Inputs and Outputs of `String`.\nReturn a New Tracked Transmitter of a New Acquire.\n"
 	c := compileDefinitionSource(t, source, "transparent-owned.l")
-	aml, err := c.ComposeLibrary("Exercise", "transparent_owned")
-	if err != nil {
-		t.Fatal(err)
-	}
-	bundle, err := Logiceme.NewLogicemeService(c.Gram.resources).Evaluate(aml)
-	if err != nil {
-		t.Fatal(err)
-	}
-	files := make(map[string][]byte)
-	for index, name := range bundle.MapArrays[0] {
-		files[strings.TrimPrefix(name, "/")] = bundle.ByteArrays[0][index]
-	}
-	files["observe.rs"] = []byte(`pub fn acquire()->String{String::from("value")}pub fn finish(_:String,value:String)->String{value}#[path="src/transparent_owned.rs"]mod generated;fn main(){let _ = generated::exercise();}`)
-	directory := nativetest.Materialize(t, files)
-	tools := nativetest.Toolchain(t)
-	_, diagnostic, err := nativetest.BuildPrerequisite.Run(t, tools.Rustc, directory, nativetest.CleanEnvironment(tools.Rustc), "--edition=2024", "observe.rs", "-o", filepath.Join(directory, "observe"))
-	if err == nil || !strings.Contains(string(diagnostic), "use of moved value") {
-		t.Fatalf("transparent operand was cloned or evaluated again: %v: %s", err, diagnostic)
-	}
+	checkNativeLibrary(t, c, "Exercise", "transparent_owned", `pub fn acquire()->String{String::from("value")}pub fn finish(_:String,value:String)->String{value}#[path="src/transparent_owned.rs"]mod generated;fn main(){let _ = generated::exercise();}`, "use of moved value")
 }
-
-// Retain existing characterization entry points while production uses the shared binder.
 
 func TestInheritedConstructorDirectOperand(t *testing.T) {
 	const words = "Define \"Forward|-s|-ed|-ing|-er\" to `<DEF><@Expression@><DEF>`.\n" +

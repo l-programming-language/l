@@ -7,7 +7,7 @@ this file adds the asset-specific boundaries.
 
 ## Source and asset ownership
 
-Only `eng/core.l` remains as authored builtin L. It loads directly and includes Print, composed through Process and a private single-call native output leaf. Storage and prelude are deleted; all standard-library authored/native/generated resources are deleted. Do not restore them or implement their policies in Go/Rust. The existing explicit embedding list selects only retained resources.
+Only `eng/core.l` loads directly. Print uses Process and a private output leaf. Define [Function](../docs/spec/definitions.md#process-function-and-return) through FW and Return through a checked Results slot. Lyger composes KY. Do not restore Storage, prelude or standard libraries or implement their policies in Go/Rust.
 
 Core obeys the same [complete-family](../docs/spec/definitions.md#inflection-declarations)
 and [authored-name/alias](../docs/spec/names-and-scope.md#possessives-and-member-lookup)

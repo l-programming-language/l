@@ -14,7 +14,6 @@ func indexedTestWord(t *testing.T, name, label string, callable bool) *record {
 	value := &entry{Type: storageLexeme, Lexeme: word}
 	if callable {
 		value = initEntry("Function", storageApplicative)
-		value.Applicative.Function.Source = &sourceFunction{}
 	}
 	return &record{ID: name, Value: value, word: word}
 }

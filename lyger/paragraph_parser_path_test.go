@@ -10,9 +10,7 @@ func TestParagraphParserPreservesPathStamps(t *testing.T) {
 	for _, path := range []string{"folder copy/main.l", "folder. copy/main.l", "folder/main. copy.l", "雪. copy/main.l"} {
 		t.Run(path, func(t *testing.T) {
 			prepared, err := PrepareSource(path, []byte("Show `first`. Show `second`.\n"))
-			if err != nil {
-				t.Fatal(err)
-			}
+			requireFrontendSuccess(t, err)
 			before := bytes.Clone(prepared.PreparedBytes)
 			parsed := newParser(prepared.PreparedBytes).parseStatements()
 			if !bytes.Equal(prepared.PreparedBytes, before) {
@@ -79,19 +77,13 @@ func TestParagraphParserPreservesRawQuotedMarkerFragments(t *testing.T) {
 func TestParagraphParserScanRetainsStatementProvenance(t *testing.T) {
 	const path = "project. copy/main.l"
 	prepared, err := PrepareSource(path, []byte("    \"message\" is `one`. Show message.\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	config := canonicalTestOptions()
 	gram, err := loadGrammar(config)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	compilation := &Compilation{Gram: gram, CompiledBytes: prepared.PreparedBytes, SourceStatements: prepared.Statements}
 	compilation.scan()
-	if compilation.Error != nil {
-		t.Fatal(compilation.Error)
-	}
+	requireFrontendSuccess(t, compilation.Error)
 	if len(compilation.Statements) != 2 {
 		t.Fatalf("scan produced %d statements; want 2", len(compilation.Statements))
 	}

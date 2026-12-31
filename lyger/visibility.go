@@ -52,46 +52,31 @@ func valueModifiers(tokens []*token) []*token {
 	return values
 }
 
-// Each clause owns its modifiers. Descendant clauses are removed before matching
-// declaration tokens, so publishing a declaration never publishes its siblings.
-// This also works before descriptor/alias values have been constructed.
-func (sg *statementGram) declarationVisibilities() (map[*token]declarationVisibility, error) {
-	result := make(map[*token]declarationVisibility)
-	err := sg.walkRegistration(func(_ registrationSite, own []*token, _ bool) error {
-		var target *token
-		var modifiers []*token
+// Keep public declarations on the grammar candidate. A failed alternative
+// never changes the statement's visibility or publishes a token.
+func (sg *statementGram) checkVisibility() error {
+	sg.visibility = nil
+	return sg.walkRegistration(func(_ registrationSite, own []*token, _ bool) error {
+		var target, modifier *token
 		count := 0
 		for _, tok := range own {
 			if tok.isDeclare() {
 				target, count = tok, count+1
-				result[tok] = visibilityDefault
 			}
-			if _, ok := tok.declarationVisibility(); ok {
-				modifiers = append(modifiers, tok)
+			if _, ok := tok.declarationVisibility(); ok && modifier == nil {
+				modifier = tok
 			}
 		}
-		if len(modifiers) > 0 {
-			if count != 1 {
-				return lerrors.Syntax.Errorf("visibility modifier %q requires exactly one declaration in its clause", modifiers[0].rawBytes)
-			}
-			result[target] = visibilityPublic
+		if modifier == nil {
+			return nil
 		}
+		if count != 1 {
+			return lerrors.Syntax.Errorf("visibility modifier %q requires exactly one declaration in its clause", modifier.rawBytes)
+		}
+		if sg.visibility == nil {
+			sg.visibility = make(map[*token]declarationVisibility)
+		}
+		sg.visibility[target] = visibilityPublic
 		return nil
 	})
-	if err != nil {
-		return nil, err
-	}
-	return result, nil
-}
-
-func (sg *statementGram) declarationVisibility(target *token) (declarationVisibility, error) {
-	visibilities, err := sg.declarationVisibilities()
-	if err != nil {
-		return visibilityDefault, err
-	}
-	visibility, exists := visibilities[target]
-	if !exists {
-		return visibilityDefault, lerrors.Internal.Errorf("visibility target is not a declaration in this statement")
-	}
-	return visibility, nil
 }

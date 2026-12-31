@@ -15,31 +15,26 @@ type orchestrationFunction struct {
 
 func (p *orchestrationPlanner) functionInstruction(current *instruction, flow orchestrationFlow) (*orchestrationInstruction, orchestrationFlow, error) {
 	result := &orchestrationInstruction{Source: current, Effects: orchestrationEffectAssign, ReachesNext: flow.live}
-	if current.Kind == instructionReturn {
-		for _, source := range current.Arguments {
-			value, err := p.value(source, flow)
-			if err != nil {
-				return nil, flow, err
-			}
-			result.Arguments = append(result.Arguments, value)
-		}
-		flow.live = false
-		result.ReachesNext = false
-		return result, flow, nil
-	}
 	if current.Kind == instructionInvoke {
 		var err error
 		result.Target, err = p.value(current.Target, flow)
 		if err != nil {
 			return nil, flow, err
 		}
-		for _, source := range current.Arguments {
-			value, err := p.value(source, flow)
-			if err != nil {
-				return nil, flow, err
-			}
-			result.Arguments = append(result.Arguments, value)
+	}
+	for _, source := range current.Arguments {
+		value, err := p.value(source, flow)
+		if err != nil {
+			return nil, flow, err
 		}
+		result.Arguments = append(result.Arguments, value)
+	}
+	if current.Kind == instructionReturn {
+		flow.live = false
+		result.ReachesNext = false
+		return result, flow, nil
+	}
+	if current.Kind == instructionInvoke {
 		for _, source := range current.Results {
 			rec, kind, err := p.record(source)
 			if err != nil {
@@ -76,9 +71,14 @@ func (p *orchestrationPlanner) functionInstruction(current *instruction, flow or
 	if err != nil {
 		return nil, flow, err
 	}
-	result.Target = &orchestrationValue{Source: current.Target, Record: source.Record, Type: valueFunction, RuntimeType: source.signature(), Storage: slot}
+	result.Target = &orchestrationValue{Source: current.Target, Record: source.Record, Type: valueFunction, RuntimeType: *source.Record.runtimeType, Storage: slot}
 	flow.assigned[slot], flow.written[slot] = true, true
-	p.registerRuntimeType(source.signature())
+	p.registerRuntimeType(*source.Record.runtimeType)
+	return result, flow, p.planFunctionBody(function, flow)
+}
+
+func (p *orchestrationPlanner) planFunctionBody(function *orchestrationFunction, flow orchestrationFlow) error {
+	source := function.Source
 	frame := &orchestrationFrame{block: function.Body, slots: make(map[*record]*orchestrationStorage)}
 	p.frames = append(p.frames, frame)
 	context := orchestrationCaptureContext{values: make(map[*record]*orchestrationStorage), calls: make(map[*record]*orchestrationCallableReference)}
@@ -104,17 +104,18 @@ func (p *orchestrationPlanner) functionInstruction(current *instruction, flow or
 		inner.assigned[s] = true
 		return s
 	}
-	function.Self = allocate(source.Record, source.signature())
+	function.Self = allocate(source.Record, *source.Record.runtimeType)
 	context.values[source.Record] = function.Self
 	for _, param := range source.Inputs {
-		function.Inputs = append(function.Inputs, allocate(param.Record, param.Type))
+		function.Inputs = append(function.Inputs, allocate(param, *param.runtimeType))
 	}
-	function.Body.Body, inner, err = p.instructions(source.Body, inner)
+	body, next, err := p.instructions(source.Body, inner)
 	if err != nil {
-		return nil, flow, err
+		return err
 	}
-	if inner.live && len(source.Outputs) > 0 {
-		return nil, flow, lerrors.InvalidInput.Errorf("Function %s does not return on every continuing path", source.Record.ID)
+	if next.live && len(source.Record.runtimeType.Outputs) > 0 {
+		return lerrors.InvalidInput.Errorf("Function %s does not return on every continuing path", source.Record.ID)
 	}
-	return result, flow, nil
+	function.Body.Body = body
+	return nil
 }

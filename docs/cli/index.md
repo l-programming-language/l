@@ -1,6 +1,6 @@
 # The L command line
 
-L builds native macOS/Linux programs. Run the published executable directly. The current target is one standalone App with core Print; see the [build contract](../cli-build.md).
+L builds native macOS/Linux programs. Run the published executable directly. The [build contract](../cli-build.md) covers one standalone App with typed Functions and core Print.
 
 ## Available commands
 
