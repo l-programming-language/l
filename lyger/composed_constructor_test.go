@@ -5,29 +5,49 @@ import (
 	"testing"
 )
 
-const callTemplate = `KY{|Key: ~(<@Callee|Callable@>)~, Inputs: ~&[<@Values|Atoms@>]&~|}`
+const legacyCall = `KY{|Key: ~(<@Callee|Callable@>)~, Inputs: ~&[<@Values|Atoms@>]&~|}`
 const functionDeclaration = `FW{|Func{Key: <@Name|Text@>, Inputs: <@Inputs|Props@>, Outputs: <@Outputs|Texts@>}Func|}^(<@Process@>)`
-const callableType = `{"declaration":"` + functionDeclaration + `","call":"` + callTemplate + `","exit":"Return"}`
+const legacyType = `{"declaration":"` + functionDeclaration + `","call":"` + legacyCall + `","exit":"Return"}`
 
 func TestCallableRoles(t *testing.T) {
 	for _, body := range []string{
-		callTemplate, "(" + callTemplate + ")", `["` + callTemplate + `"]`,
-		strings.Replace(callableType, `"call"`, `"other"`, 1),
-		strings.Replace(callableType, `"call"`, `"call":"bad","call"`, 1),
-		strings.Replace(callableType, `"Return"`, callableType, 1),
-		strings.Replace(callableType, `,"exit":"Return"`, "", 1),
+		legacyCall, "(" + legacyCall + ")", `["` + legacyCall + `"]`,
+		functionDeclaration,
+		"KY{|Key: ~finish~, Inputs: ~&[<@Values|Results@>]&~|}",
+		"BOD^E{|Statement: ~return <@V|Results@>, <@V|Results@>;~|}",
+		"BOD^E{|Statement: ~return <@V|Results@>, <@Extra@>;~|}",
+		"BOD^E{|Statement: ~return <@V|Results@>;~|}*W",
+		"BOD^E{|Statement: ~/* <@V|Results@> */ return 7;~|}",
+		"BOD^E{|Statement: ~/* outer /* inner */ <@V|Results@> */ return 7;~|}",
+		"BOD^E{|Statement: ~return 7; // <@V|Results@>~|}",
+		`BOD^E{|Statement: ~"<@V|Results@>";~|}`,
+		`["BOD^E{|Statement: ~return <@V|Results@>;~|}"]`,
 	} {
-		c := NewLygerService(canonicalTestOptions()).NewCompilation([]byte("    Define \"Relay|-s|-ed|-ing|-er\" to `<DEF>"+body+"<DEF>`.\n"), "roles.l")
-		c.Make()
-		if c.Error == nil {
+		source := "    Define \"Relay|-s|-ed|-ing|-er\" to `<DEF>" + body + "<DEF>`.\n"
+		if c := compileMemberResolutionSource(t, memberResolutionSource{main: source}); c.Error == nil {
 			t.Errorf("registered invalid private declaration: %s", body)
 		}
 	}
 	for _, source := range []string{
-		"Define \"Act|-s|-ed|-ing|-or\" to `<DEF>" + callableType + "<DEF>`.",
-		"\"Special\" describes any Function as `<DEF>" + callableType + "<DEF>`.",
-		"Define \"Special\" as a New Adjective describing any Function.\nIt describes any Function as `<DEF>" + callTemplate + "<DEF>`.",
-		alternateConstructor + "Use Print as Alternate's \"Return|-s|-ed|-ing|-er\".\n\n" + strings.Replace(nativeFamilyFunction, "Function", "Alternate", 1),
+		"Define \"Legacy|--ies|-like|-ing\" as `<DEF>" + legacyType + "<DEF>`.",
+		"Define \"Result|-s|-like|-ing\" as `<DEF>BOD^E{|Statement: ~return <@Value|Results@>;~|}<DEF>`.",
+		"\"Special\" describes any Function as `<DEF>" + legacyType + "<DEF>`.",
+		"\"Special\" describes any Function as `<DEF>BOD^E{|Statement: ~return <@V|Results@>;~|}<DEF>`.",
+		"Define \"Special\" as a New Adjective describing any Function.\nIt describes any Function as `<DEF>" + legacyCall + "<DEF>`.",
+	} {
+		if c := compileMemberResolutionSource(t, memberResolutionSource{main: source}); c.Error == nil {
+			t.Errorf("accepted invalid callable role: %s", source)
+		}
+	}
+	alias := alternateConstructor + "Use Print as Alternate's \"Return|-s|-ed|-ing|-er\".\n\n" + strings.Replace(identityFunction, "Function", "Alternate", 1)
+	if _, err := compileFunctionPlan(t, alias); err == nil || !strings.Contains(err.Error(), "does not return") {
+		t.Errorf("ordinary verb used as a result transfer: %v", err)
+	}
+	for _, fragment := range []string{
+		"If false, " + alternateConstructor,
+		strings.Replace(alternateConstructor, "^(<@Process@>)", "^<@Process@>)*W", 1),
+		strings.Replace(alternateConstructor, "}Func|}", "}Func, GenericTypes: ~<@Name|Text@>~|}", 1),
+		strings.Replace(alternateConstructor, "}Func|}", "}Func, GenericTypes: ~<@More|Text@>~|}", 1),
 		strings.Replace(alternateConstructor, "Outputs:", "Inputs:", 1),
 		strings.Replace(alternateConstructor, "Key:", "Bogus: 7, Key:", 1),
 		strings.Replace(alternateConstructor, "^(<@Process@>)", "^(<@Process@>)*BOD^E{|Statement: ~extra();~|}", 1),
@@ -40,11 +60,16 @@ func TestCallableRoles(t *testing.T) {
 		strings.Replace(alternateConstructor, "<@Process@>", "W^<@Process@>", 1),
 		strings.Replace(alternateConstructor, "<@Process@>", "W^BOD^E{|Statement: ~/*<@Process@>*/ return 11_f64;~|}", 1),
 	} {
-		if c := compileMemberResolutionSource(t, memberResolutionSource{main: source}); c.Error == nil {
-			t.Errorf("accepted invalid callable role: %s", source)
+		for _, use := range []string{
+			"    Publicly create \"Deliver|-s|-ed|-ing|-er\" as a New Alternate with No Inputs and No Outputs.\nPrint `done`.\n",
+			functionSource("Apply|--ies|--ied|-ing|--ier", "\"Replay|-s|-ed|-ing|-er\" as Alternate", "", "Replay."),
+		} {
+			if c := compileMemberResolutionSource(t, memberResolutionSource{main: fragment + "\n" + use}); c.Error == nil {
+				t.Errorf("accepted invalid callable structure: %s%s", fragment, use)
+			}
 		}
 	}
-	if typ := parseTestDefinition(t, callableType); !typ.IsFunction() || len(typ.Slots) != 4 {
+	if typ := parseTestDefinition(t, functionDeclaration); !typ.IsFunction() || len(typ.Slots) != 4 {
 		t.Fatalf("declaration includes call operands: %v", typ.Slots)
 	}
 }
@@ -89,13 +114,13 @@ func TestCallableSlotContract(t *testing.T) {
 		`KY{|Key: ~<@Target|Callable@>~, Inputs: ~&[<@Other|Callable@>, <@Values|Atoms@>]&~|}`,
 		`KY{|Key: ~<@Target|Callable@>~, Inputs: ~&[<@Values|Atoms@>]&~, Receiver: ~<@Receiver@>~|}`,
 	} {
-		if _, err := ParseDefinitionTemplate([]byte(strings.Replace(callableType, callTemplate, body, 1)), SourceSpan{}); err == nil || !strings.Contains(err.Error(), "Callable") {
+		if _, err := ParseDefinitionTemplate([]byte(body), SourceSpan{}); err == nil || !strings.Contains(err.Error(), "Callable") {
 			t.Errorf("invalid callable interface accepted: %s: %v", body, err)
 		}
 	}
-	template := parseTestDefinition(t, callableType).call
+	c := &Compilation{}
 	for _, target := range []DefinitionArgument{{Kind: "Text", Text: "std::convert::identity"}, definitionReferenceArgument("read"), {Kind: "Number", Text: "7"}} {
-		if _, err := template.Instantiate(map[string]DefinitionArgument{"Callee": target, "Values": definitionAtomListArgument()}); err == nil {
+		if _, err := c.applyCallable(target, nil); err == nil {
 			t.Errorf("unproven callable accepted: %+v", target)
 		}
 	}

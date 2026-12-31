@@ -99,7 +99,7 @@ func bindDefinitionArguments(template *DefinitionTemplate, args []DefinitionArgu
 				continue // Instantiate reports the missing named parameter.
 			}
 		}
-		if slot.Type == "Atoms" {
+		if slot.variadic() {
 			bindings[slot.Name] = definitionAtomListArgument(args[next:]...)
 			next = len(args)
 			continue
@@ -198,32 +198,6 @@ func (c *Compilation) instantiateSourceCall(rec *record, construction *objectGra
 	if dynamic[rec] || rec.Value != nil && rec.Value.Runtime != nil {
 		return DefinitionInstance{}, lerrors.Unsupported.Errorf("runtime value %s cannot be captured by an App body", rec.ID)
 	}
-	if rec.isExit() {
-		context := c.definitionReturn
-		if construction != nil {
-			rec, _, err = sourceReturnBinding(c.Semantics, construction.noun, context)
-			if err != nil {
-				return DefinitionInstance{}, err
-			}
-		}
-		if fn := context.function; fn != nil && context.implementation == nil {
-			if len(args) != len(fn.Constructor.Outputs) {
-				return DefinitionInstance{}, lerrors.TypeMismatch.Errorf("Return requires %d values, got %d", len(fn.Constructor.Outputs), len(args))
-			}
-			if !fn.Native {
-				if err := checkArguments("Return value", fn.Constructor.signature.Outputs, args); err != nil {
-					return DefinitionInstance{}, err
-				}
-			}
-		}
-		if len(args) != 1 {
-			args = []DefinitionArgument{definitionAtomListArgument(args...)}
-			args[0].tuple = true
-		}
-		context.implementation = rec
-		defer c.withDefinitionReturn(context)()
-		defer func() { result.returns = true }()
-	}
 	if active[rec] {
 		return DefinitionInstance{}, lerrors.Cycle.Errorf("recursive definition invocation: %s", rec.ID)
 	}
@@ -301,7 +275,7 @@ func (c *Compilation) instantiateStaticAction(action *clauseGram, inherited []De
 }
 
 func (c *Compilation) instantiateSourceAction(action *clauseGram, inherited []DefinitionArgument, named map[string]DefinitionArgument, namedUsed map[string]bool, active, dynamic map[*record]bool) (DefinitionInstance, bool, error) {
-	selected, returned, err := sourceReturnBinding(c.Semantics, action.verb, c.definitionReturn)
+	selected, err := c.Semantics.sourceOperation(action.verb)
 	if err != nil {
 		return DefinitionInstance{}, false, err
 	}
@@ -319,11 +293,11 @@ func (c *Compilation) instantiateSourceAction(action *clauseGram, inherited []De
 		return DefinitionInstance{}, false, err
 	}
 	ledger := operandBindings(arguments)
-	if !returned {
-		selected = action.verb.binding.Record
-	}
-	instance, err := c.instantiateSourceCall(selected, nil, arguments, nil, nil, active, dynamic)
+	instance, err := c.instantiateSourceCall(action.verb.binding.Record, nil, arguments, nil, nil, active, dynamic)
 	if err != nil {
+		return DefinitionInstance{}, false, err
+	}
+	if err := c.definitionReturn.checkTransfer(action.verb, instance.returns); err != nil {
 		return DefinitionInstance{}, false, err
 	}
 	instance.Bindings = append(ledger, instance.Bindings...)
@@ -577,8 +551,7 @@ func (c *Compilation) instantiateStaticConstruction(original *constructionNode, 
 	ledger := operandBindings(arguments)
 	var bindings map[string]DefinitionArgument
 	var used map[string]bool
-	// An exit actor binds its operands to the active callable's exit.
-	if template != nil && (node.Definition == nil || !node.Definition.isExit()) {
+	if template != nil {
 		if header.implicitName != nil && node.Name != "" {
 			argument := definitionReferenceArgument(node.Name)
 			if node.Source != nil && node.Source.name != nil {
@@ -598,6 +571,9 @@ func (c *Compilation) instantiateStaticConstruction(original *constructionNode, 
 	instance, err := c.instantiateConstruction(&node, header, wrappers, selected, arguments, bindings, used, active, dynamic)
 	instance.Bindings = append(ledger, instance.Bindings...)
 	instance.inputs = inputs
+	if err == nil && node.Source != nil {
+		err = c.definitionReturn.checkTransfer(node.Source.noun, instance.returns)
+	}
 	return instance, forwarded, err
 }
 
@@ -713,10 +689,7 @@ func (c *Compilation) instantiateFunctionConstructor(node *constructionNode, bod
 		return DefinitionInstance{}, err
 	}
 	if template == nil || !template.IsFunction() {
-		return DefinitionInstance{}, lerrors.TypeMismatch.Errorf("%s does not define a function structure", node.Nominal)
-	}
-	if _, _, err := c.functionExit(node.Definition); err != nil {
-		return DefinitionInstance{}, err
+		return DefinitionInstance{}, lerrors.TypeMismatch.Errorf("%s does not define a callable structure", node.Nominal)
 	}
 	if node.Name == "" || !node.InputsDefined || !node.OutputsDefined {
 		return DefinitionInstance{}, lerrors.InvalidInput.Errorf("function constructor requires name and explicit signature")

@@ -141,17 +141,34 @@ func checkArguments(operation string, types []runtimeTypeRef, args []DefinitionA
 }
 
 func (c *Compilation) applyCallable(target DefinitionArgument, args []DefinitionArgument) (DefinitionInstance, error) {
-	template, _, _, err := c.callableTemplate(&constructionNode{Definition: target.callable.owner}, make(map[*record]bool))
+	if err := target.validateCallable(args); err != nil {
+		return DefinitionInstance{}, err
+	}
+	key, err := target.referenceAtom()
 	if err != nil {
 		return DefinitionInstance{}, err
 	}
-	if template == nil {
-		return DefinitionInstance{}, lerrors.TypeMismatch.Errorf("target has no declared call role")
+	if declaration := c.Semantics.Declarations[target.callable.binding]; declaration != nil && target.source.Path == "" {
+		target.source = declaration.source.Span
 	}
-	call := template.call
-	return c.instantiateTemplate(call, map[string]DefinitionArgument{
-		call.Slots[0].Name: target, call.Slots[1].Name: definitionAtomListArgument(args...),
-	})
+	template, err := ParseDefinitionTemplate([]byte("KY{|Key: ~("+key+")~, Inputs: ~&[<@Inputs|Atoms@>]&~|}"), target.source)
+	if err != nil {
+		return DefinitionInstance{}, err
+	}
+	// This single key has a lexical binding. Instantiation still records
+	// fixed host calls from its operands for enclosing pattern checks.
+	template.fixedCalls, template.dependencies = nil, target.dependencies
+	call, err := c.instantiateTemplate(template, map[string]DefinitionArgument{"Inputs": definitionAtomListArgument(args...)})
+	if err != nil {
+		return DefinitionInstance{}, err
+	}
+	call.call = target.callable
+	binding := DefinitionBinding{Slot: DefinitionSlot{Name: "Key"}, Kind: target.Kind, Emitted: key}
+	if target.source.Path != "" {
+		binding.Sources = []SourceSpan{target.source}
+	}
+	call.Bindings = append([]DefinitionBinding{binding}, call.Bindings...)
+	return call, nil
 }
 
 // A reference and a call use the same selected binding. Only the call

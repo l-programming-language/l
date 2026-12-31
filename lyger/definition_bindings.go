@@ -74,7 +74,6 @@ type DefinitionArgument struct {
 	reference    string
 	callable     *callableReference
 	pending      *callableReference // Staging a result does not consume it.
-	tuple        bool
 	lifetime     string
 	atoms        *[]DefinitionArgument
 	typeAtom     string
@@ -123,8 +122,6 @@ type definitionPart struct {
 // DefinitionTemplate retains the raw source prototype. Instantiation uses its
 // parsed private parts and never substitutes into or updates the prototype.
 type DefinitionTemplate struct {
-	call           *DefinitionTemplate
-	exit           string
 	scopedLabels   map[string]bool
 	scopedIndex    string
 	dynamicFrame   bool
@@ -136,7 +133,7 @@ type DefinitionTemplate struct {
 	words          [][][]definitionPart
 	signatureSlots map[string]string
 	metadataSlots  map[string]bool // present for metadata, true for an invocation target
-	fixedCalls     []string        // named free calls without a Callable slot
+	fixedCalls     []string        // named free calls in this definition
 	fixedLabels    []string        // native declarations outside the Label allocator
 	bindingSlots   []string
 	patterns       []string // potential native bindings in a pattern or iteration
@@ -185,18 +182,7 @@ func (template *DefinitionTemplate) parseBody(body string) (*DefinitionTemplate,
 	}
 	var err error
 	if strings.HasPrefix(strings.TrimSpace(body), "{") {
-		var roles map[string]string
-		if err := uniqueIndexKeys(json.NewDecoder(strings.NewReader(body))); err != nil || json.Unmarshal([]byte(body), &roles) != nil ||
-			len(roles) != 3 || roles["declaration"] == "" || roles["call"] == "" || !validFamilySpelling(roles["exit"]) {
-			return nil, template.failure(lerrors.Syntax.Errorf("expected unique declaration, call and exit roles"))
-		}
-		body, template.exit = roles["declaration"], roles["exit"]
-		call := newDefinitionTemplate([]byte(roles["call"]), template.Span)
-		call.parts, err = call.parseParts(roles["call"])
-		if err != nil || len(call.Slots) != 2 || call.Slots[0].Type != "Callable" || call.Slots[1].Type != "Atoms" || !call.checkedCall() {
-			return nil, template.failure(lerrors.Syntax.Errorf("call requires a Callable key and terminal Atoms inputs"))
-		}
-		template.call = call
+		return nil, template.failure(lerrors.Syntax.Errorf("expected a logeme definition or grouping"))
 	}
 	if raw, array := strings.CutPrefix(strings.TrimSpace(body), "["); array {
 		var words [][]string
@@ -236,50 +222,65 @@ func (template *DefinitionTemplate) parseBody(body string) (*DefinitionTemplate,
 			return nil, err
 		}
 	}
-	if template.call != nil {
-		if _, err := template.signatureArguments(&constructionNode{}); err != nil {
-			return nil, template.failure(err)
-		}
-	}
 	for _, slot := range template.Slots {
-		if slot.Type == "Callable" {
-			return nil, template.failure(lerrors.Syntax.Errorf("Callable is restricted to the call role"))
+		switch slot.Type {
+		case "Callable":
+			return nil, template.failure(lerrors.Syntax.Errorf("Callable slots cannot supply a call target"))
+		case "Results":
+			if !template.transferLeaf() {
+				return nil, template.failure(lerrors.Syntax.Errorf("Results requires a single slot in a BOD calculation statement"))
+			}
 		}
 	}
 	return template, nil
 }
 
-// IsFunction identifies a root Func metadata structure, independent of the
-// source-defined word's name or grammatical part of speech.
-func (t *DefinitionTemplate) IsFunction() bool { return t.signatureSlots != nil }
+// IsFunction identifies a named FW signature with a single body slot.
+// Partial Func metadata remains available to ordinary template composition.
+func (t *DefinitionTemplate) IsFunction() bool {
+	return len(t.signatureSlots) == 3 && len(t.Slots) >= 4
+}
+
+func (t *DefinitionTemplate) transfersResults() bool {
+	return len(t.Slots) == 1 && t.Slots[0].Type == "Results"
+}
+
+// Only a slot in the statement itself can declare a transfer. Native text
+// determines the implementation, never the grammatical role.
+func (t *DefinitionTemplate) transferLeaf() bool {
+	if len(t.parts) != 3 || !strings.HasPrefix(t.shape, "BOD^E{|Statement: ~") || !strings.HasSuffix(t.shape, "~|}") {
+		return false
+	}
+	for i := len("BOD^E{|Statement: ~"); i < len(t.shape); i++ {
+		end, literal, err := definitionNativeLiteralEnd(t.shape, i)
+		switch {
+		case err != nil || t.shape[i] == '~' || strings.HasPrefix(t.shape[i:], "//"):
+			return false
+		case literal:
+			i = end - 1
+		case strings.HasPrefix(t.shape[i:], "<@"):
+			return !strings.Contains(t.shape[i:len(t.shape)-3], "~")
+		}
+	}
+	return false
+}
 
 // Signature values bind the source slots occupying Func fields. A second Text
 // slot does not silently acquire the callable's name merely because its type fits.
 func (t *DefinitionTemplate) signatureArguments(node *constructionNode) (map[string]DefinitionArgument, error) {
-	if len(t.signatureSlots) != 3 {
-		return nil, lerrors.Syntax.Errorf("callable declaration requires a signature and one body")
-	}
 	if node.signature != nil && (slices.Contains(node.Outputs, "") || slices.ContainsFunc(node.Inputs, func(input DefinitionProperty) bool { return input.Type == "" })) {
 		return nil, lerrors.Unsupported.Errorf("Function %s requires runtime storage", node.Name)
 	}
-	values := map[string]DefinitionArgument{
-		"Key": {Kind: "Text", Text: node.Name, lifetime: node.lifetime}, "Inputs": {Kind: "Props", Props: node.Inputs}, "Outputs": {Kind: "Texts", Texts: node.Outputs},
-	}
 	bindings := make(map[string]DefinitionArgument)
-	for _, slot := range t.Slots[:len(t.Slots)-1] {
-		field := t.signatureSlots[slot.Name]
-		if field == "" && slot.Type == "Type" {
-			continue
+	for slot, field := range t.signatureSlots {
+		switch field {
+		case "Key":
+			bindings[slot] = DefinitionArgument{Kind: "Text", Text: node.Name, lifetime: node.lifetime}
+		case "Inputs":
+			bindings[slot] = DefinitionArgument{Kind: "Props", Props: node.Inputs}
+		case "Outputs":
+			bindings[slot] = DefinitionArgument{Kind: "Texts", Texts: node.Outputs}
 		}
-		value, exists := values[field]
-		if !exists || slot.Type != value.Kind {
-			return nil, lerrors.Unsupported.Errorf("unsupported function slot %s: %s", slot.Name, slot.Type)
-		}
-		bindings[slot.Name] = value
-		delete(values, field)
-	}
-	if len(values) != 0 {
-		return nil, lerrors.Syntax.Errorf("incomplete callable signature")
 	}
 	return bindings, nil
 }
@@ -299,24 +300,6 @@ func (t *DefinitionTemplate) failure(err error) error {
 // escapes such as \n remain text in the template, and arguments are not decoded
 // again when instantiated.
 var decodeDefinitionEscapes = strings.NewReplacer(`\\`, `\`, `\"`, `"`, "\\`", "`").Replace
-
-// Check the actual operands of a named KY, allowing a provider marker before
-// the callable. A slot inside a comment cannot authorize another target.
-func (t *DefinitionTemplate) checkedCall() bool {
-	if len(t.parts) != 5 {
-		return false
-	}
-	head, _, _ := strings.Cut(t.shape, "<@")
-	prefix, rest, _ := strings.Cut(head, "{|")
-	key, before, _ := strings.Cut(rest, ":")
-	after, inputs, _ := strings.Cut(t.parts[2].text, "~")
-	_, tail, _ := strings.Cut(t.shape, "<@"+t.Slots[1].Name+"|Atoms@>")
-	if strings.TrimSpace(prefix) != "KY" || strings.TrimSpace(key) != "Key" || strings.Join(strings.Fields(inputs), "") != ",Inputs:~&[" || strings.TrimSpace(tail) != "]&~|}" {
-		return false
-	}
-	before, ok := strings.CutPrefix(strings.TrimSpace(before), "~")
-	return ok && callKey(before+"@"+after) == "@"
-}
 
 // Grouping and provider markers do not change which native name is called.
 func callKey(key string) string {
@@ -401,7 +384,7 @@ func (t *DefinitionTemplate) parseParts(source string) ([]definitionPart, error)
 	if err != nil {
 		grouped = source
 	}
-	children, err := t.readChildren(grouped, true, true)
+	children, err := t.readChildren(grouped, err == nil, true)
 	if err != nil {
 		return nil, t.failure(err)
 	}
@@ -487,18 +470,16 @@ func (t *DefinitionTemplate) readChildren(group string, top, storage bool) ([]de
 		t.dynamicFrame = t.dynamicFrame || strings.Contains(glyph, "/*|") || hasFields && strings.Contains(glyph, "<@")
 		fields, local, err := splitDefinitionFunction(strings.TrimSpace(metadata))
 		signature := err == nil && fields != nil
-		var signatureSlots map[string]string
+		var roles map[string]string
 		if !signature {
 			fields, _, err = definitionFields(metadata, '~')
 			if err != nil {
 				return nil, err
 			}
 		} else {
-			if root && !call {
+			if body, role := slotLabel(tail); root && glyph == "FW" && len(fields) == 3 && body != "" && role == "" && !strings.Contains(metadata, tail) {
+				roles = map[string]string{"Key": "Text", "Inputs": "Props", "Outputs": "Texts"}
 				t.signatureSlots = make(map[string]string)
-				if body, role := slotLabel(tail); glyph == "FW" && len(fields) == 3 && body != "" && role == "" && !strings.Contains(metadata, tail) {
-					signatureSlots = t.signatureSlots
-				}
 			}
 			fields = append(fields, local)
 		}
@@ -513,9 +494,13 @@ func (t *DefinitionTemplate) readChildren(group string, top, storage bool) ([]de
 				t.dynamicFrame = t.dynamicFrame || strings.Contains(key, "<@")
 				atom := strings.Trim(value, " ~")
 				switch {
-				case signatureSlots != nil && i < 3:
-					if slot, _ := slotLabel(strings.TrimSpace(value)); slot != "" {
-						signatureSlots[slot] = key
+				case roles[key] != "" && i < 3:
+					if slot, role := slotLabel(strings.TrimSpace(value)); slot != "" {
+						if role != roles[key] {
+							return nil, lerrors.Unsupported.Errorf("callable has unsupported function slot %s: %s", slot, role)
+						}
+						t.signatureSlots[slot] = key
+						delete(roles, key)
 					}
 				case call && key == "Key":
 					callee = atom
@@ -547,6 +532,9 @@ func (t *DefinitionTemplate) readChildren(group string, top, storage bool) ([]de
 			for _, text, more := strings.Cut(field, "<@"); more; _, text, more = strings.Cut(text, "<@") {
 				slot, _, _ := strings.Cut(text, "@>")
 				name, role, _ := strings.Cut(slot, "|")
+				if roles != nil && i == 3 && role != "Type" {
+					t.signatureSlots = nil // Local generics and lifetimes cannot borrow signature or value slots.
+				}
 				t.metadataSlots[name] = t.metadataSlots[name] || call && key == "Key"
 				if (glyph == "O" || glyph == "OB") && (key == "Value" || key == "Values") ||
 					storage && glyph == "E" && key == "Statement" {
@@ -610,10 +598,12 @@ func (t *DefinitionTemplate) hasDeclarationName() bool {
 	return found && strings.HasSuffix(strings.TrimSpace(form), "OB") && !strings.ContainsAny(form, "^*(") && (key == "Key" && value == "~" || key == "Keys" && value == "~&[")
 }
 
+func (s DefinitionSlot) variadic() bool { return s.Type == "Atoms" || s.Type == "Results" }
+
 func (t *DefinitionTemplate) valueSlot(slot DefinitionSlot) bool {
 	_, metadata := t.metadataSlots[slot.Name]
 	kind, _ := parseDefinitionArgKindFolded(slot.Type)
-	return metadata && (slot.Type == "" || slot.Type == "Atoms" || slot.Type == "Callable" || strings.ToLower(slot.Type) == "thing" || kind.scalar())
+	return metadata && (slot.Type == "" || slot.variadic() || strings.ToLower(slot.Type) == "thing" || kind.scalar())
 }
 
 func (t *DefinitionTemplate) wraps(form string) bool {
@@ -637,17 +627,6 @@ func (t *DefinitionTemplate) Instantiate(bindings map[string]DefinitionArgument)
 	if t.dynamicFrame {
 		return DefinitionInstance{}, t.failure(lerrors.TypeMismatch.Errorf("definition slots require fixed glyph and field names"))
 	}
-	if len(t.Slots) == 2 && t.Slots[0].Type == "Callable" {
-		target, _ := bindings[t.Slots[0].Name].boundResult()
-		arguments := bindings[t.Slots[1].Name]
-		if arguments.atoms == nil {
-			return DefinitionInstance{}, t.failure(lerrors.TypeMismatch.Errorf("Atoms requires an ordered metadata atom list"))
-		}
-		if err := target.validateCallable(*arguments.atoms); err != nil {
-			return DefinitionInstance{}, t.failure(err)
-		}
-		instance.call = target.callable
-	}
 	values := make(map[string]string, len(t.Slots))
 	var lifetime string
 	identity, word := t.identitySlot() != nil, t.wraps("W^")
@@ -665,8 +644,8 @@ func (t *DefinitionTemplate) Instantiate(bindings map[string]DefinitionArgument)
 			lifetime = argument.lifetime
 		}
 		target, metadata := t.metadataSlots[slot.Name]
-		if target && slot.Type != "Callable" {
-			return DefinitionInstance{}, t.failure(lerrors.TypeMismatch.Errorf("Function call target requires a checked Callable slot"))
+		if target {
+			return DefinitionInstance{}, t.failure(lerrors.TypeMismatch.Errorf("dynamic Callable targets require a typed binding"))
 		}
 		if slot.Type == "Type" {
 			if !metadata {
@@ -826,9 +805,6 @@ func appendDefinitionSequence(children []DefinitionInstance, child DefinitionIns
 }
 
 func (argument DefinitionArgument) renderFor(slot DefinitionSlot) (string, error) {
-	if slot.Type == "Callable" {
-		return argument.referenceAtom()
-	}
 	expected, actual := strings.ToLower(slot.Type), strings.ToLower(argument.Kind)
 	kind, _ := parseDefinitionArgKindFolded(argument.Kind)
 	if slot.Type == "Label" {
@@ -844,7 +820,7 @@ func (argument DefinitionArgument) renderFor(slot DefinitionSlot) (string, error
 	if slot.Type == "Type" && argument.typeAtom != "" {
 		return argument.metadataAtom()
 	}
-	if expected == "" || expected == "syllable" || slot.Type == "Atoms" {
+	if expected == "" || expected == "syllable" || slot.variadic() {
 		if argument.atoms != nil {
 			if argument.Text != "" || argument.reference != "" || argument.typeAtom != "" || argument.Definition != nil || len(argument.sequence) != 0 || len(argument.Syllables) != 0 || len(argument.Props) != 0 || len(argument.Texts) != 0 {
 				return "", lerrors.TypeMismatch.Errorf("atom list cannot contain a definition or another value")
@@ -857,13 +833,13 @@ func (argument DefinitionArgument) renderFor(slot DefinitionSlot) (string, error
 					return "", err
 				}
 			}
-			if argument.tuple {
+			if slot.Type == "Results" && len(values) != 1 {
 				return "(" + strings.Join(values, ", ") + ")", nil
 			}
 			return strings.Join(values, ", "), nil
 		}
-		if slot.Type == "Atoms" {
-			return "", lerrors.TypeMismatch.Errorf("Atoms requires an ordered metadata atom list")
+		if slot.variadic() {
+			return "", lerrors.TypeMismatch.Errorf("%s requires an ordered metadata atom list", slot.Type)
 		}
 		if argument.typeAtom != "" {
 			return argument.metadataAtom()
@@ -996,7 +972,6 @@ func (argument DefinitionArgument) boundResult() (DefinitionArgument, []Definiti
 			before = append(before, steps...)
 		}
 		values := definitionAtomListArgument(atoms...)
-		values.tuple = argument.tuple
 		argument = values
 	}
 	return argument, before
@@ -1334,9 +1309,20 @@ func definitionNativeLiteralEnd(source string, position int) (int, bool, error) 
 				return position + end + 6, true, nil
 			}
 		}
-		if end := strings.Index(source[position+2:], "*/"); end >= 0 {
-			return position + end + 4, true, nil
+		for i, depth := position+2, 1; i+1 < len(source); i++ {
+			switch source[i : i+2] {
+			case "/*":
+				depth++
+				i++
+			case "*/":
+				depth--
+				if depth == 0 {
+					return i + 2, true, nil
+				}
+				i++
+			}
 		}
+		return 0, false, lerrors.Syntax.Errorf("unterminated native comment at byte %d", position)
 	}
 	if source[position] == 'r' {
 		quote := position + 1

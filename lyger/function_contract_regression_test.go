@@ -12,7 +12,7 @@ import (
 // Return compositions. Its marker must survive every accepted transfer.
 func functionContractSource() string {
 	return strings.Replace(alternateConstructor, "Alternate", "Routine", 1) +
-		"Define any Routine's \"Return|-s|-ed|-ing|-er\" to `<DEF>BOD^E{|Statement: ~return /* selected Routine */ <@Statement@>;~|}<DEF>`.\n\n" + identityFunction +
+		"Define any Routine's \"Return|-s|-ed|-ing|-er\" to `<DEF>BOD^E{|Statement: ~return /* selected Routine */ <@Statement|Results@>;~|}<DEF>`.\n\n" + identityFunction +
 		"    Publicly create \"Respond|-s|-ed|-ing|-er\" as a New Routine with Inputs of \"Value\" as Text and Outputs of Text.\nReturn Value.\n\n"
 }
 

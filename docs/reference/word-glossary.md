@@ -327,7 +327,7 @@ Define a verb with typed inputs, outputs and a Process body that runs when calle
 
 <!-- word-definition:builtin:function -->
 
-In [Greet](../guide/definitions.md#call-a-function), the App uses Greets twice. The same Function receives a different message each time. A [named call](../spec/applicational-types.md#functions-properties-and-operations) requires a complete verb family. Consume each declared output or use No Outputs for a standalone action.
+In [Greet](../guide/definitions.md#call-a-function), the App uses Greets twice with different messages. Each [named call](../spec/applicational-types.md#functions-properties-and-operations) requires a complete verb family. Consume every output or declare No Outputs for a standalone action.
 
 **Partial support.** Text, finite Number, Truth and noncapturing typed Function parameters can be used in a Basic App. Execution requiring captured environments remains unavailable.
 
@@ -697,11 +697,11 @@ Provide the retained native Arc clone template. The declaration does not restore
 
 <!-- word:builtin:function.return -->
 
-Return the declared results from the enclosing Function in order.
+End the enclosing call and return its declared results in order.
 
 <!-- word-definition:builtin:function.return -->
 
-**Partial support.** Return checks the [declared outputs](../spec/applicational-types.md#functions-properties-and-operations) of the selected Function, including through expanded actions. See [Exercise](../guide/native-definitions.md#apply-a-selected-native-function) for a returned call. Execution with runtime captures remains unavailable.
+**Partial support.** Lyger checks the [Results slot](../spec/definitions.md#typed-slots) through expanded actions. [Exercise](../guide/native-definitions.md#apply-a-selected-native-function) returns a call's result. Runtime captures remain unavailable.
 
 ## Run
 

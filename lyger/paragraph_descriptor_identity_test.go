@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-const paragraphDescriptorWidget = "Define \"Widget|-s|-al|-ing\" as `<DEF>" + callableType + "<DEF>`.\n"
+const paragraphDescriptorWidget = "Define \"Widget|-s|-al|-ing\" as `<DEF>" + functionDeclaration + "<DEF>`.\n"
 
 func TestParagraphDescriptorTargetDeclarationIdentity(t *testing.T) {
 	for _, target := range []string{"Widget", "Handle"} {

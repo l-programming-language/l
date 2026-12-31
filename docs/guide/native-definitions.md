@@ -4,7 +4,7 @@ Compose library algorithms in L and keep each native leaf to one bounded call, o
 
 ## Start from the existing foundation
 
-[Core](../../builtins/eng/core.l) supplies Process, Function, Main, Basic and Print. Return belongs to the selected Function constructor. Print composes a Process using its private Log action, whose native body performs one `println!` call.
+[Core](../../builtins/eng/core.l) defines Function through FW. Its Return member uses a [Results slot](../spec/definitions.md#typed-slots). Print composes a Process using private Log, which performs one `println!` call.
 
 Before adding a leaf, identify the missing target operation, the typed inputs and result, and the policy that remains in L. Inspect any native callee: a single call to a new helper can conceal an entire algorithm.
 
@@ -28,7 +28,7 @@ Read takes one native `f64`. Exercise calls it and returns the result.
 
 <!-- example:native-function -->
 
-As bare operands, `Read` and `Reader` pass a reference. Both `a New Reader of 7` and `Reader of 7` call Read. Construction requires the actor, so `a New Read of 7` and `Read of 7` reject here. A [renamed verb](../spec/names-and-scope.md#aliases-and-canonical-identity) needs its own five forms. The selected type supplies the [call template](../spec/definitions.md#typed-slots).
+As bare operands, `Read` and `Reader` pass a reference. Both `a New Reader of 7` and `Reader of 7` call Read through KY. Construction requires the actor, so `a New Read of 7` and `Read of 7` reject here. A [renamed verb](../spec/names-and-scope.md#aliases-and-canonical-identity) needs its own five forms.
 
 ## Read a complete backend witness
 

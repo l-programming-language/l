@@ -8,24 +8,25 @@ import (
 	"github.com/l-programming-language/l/lerrors"
 )
 
-const alternateConstructor = "Define \"Alternate|-s|-ive|--ing\" as `<DEF>" + callableType + "<DEF>`.\n"
+const alternateConstructor = "Define \"Alternate|-s|-ive|--ing\" as `<DEF>" + functionDeclaration + "<DEF>`.\n"
 
-func TestExitFollowsCaller(t *testing.T) {
-	alternate := strings.Replace(alternateConstructor, "Return", "End", 1) +
-		"Define any Alternate's \"End|-s|-ed|-ing|-er\" to `<DEF>BOD^E{|Statement: ~return -(<@Value@>);~|}<DEF>`.\n"
-	for _, unused := range []string{"", nativeFamilyFunction} {
-		for _, tc := range []struct{ action, body string }{
-			{"Function's Returning", "Finish 7.\nEnd 9."}, {"Function's Returning", "Finish 7."},
-			{"Processing a New Function's Returner of", "Finish 7."}, {"Function's Returning", "End 7."},
+func TestExitPreservesSelectedOperation(t *testing.T) {
+	const member = "Define any Alternate's \"End|-s|-ed|-ing|-er\" to `<DEF>BOD^E{|Statement: ~return -(<@Value|Results@>);~|}<DEF>`.\n"
+	const free = "Define \"End|-s|-ed|-ing|-er\" to `<DEF>BOD^E{|Statement: ~return <@Value|Results@>;~|}<DEF>`.\n"
+	for _, order := range []struct{ before, after string }{{member, ""}, {free + "\n" + nativeFamilyFunction, member}} {
+		for _, tc := range []struct{ action, body, want string }{
+			{"Function's Returning", "Function's Return 7.", "7.0"},
+			{"Function's Returning", "Finish 7.\nEnd 9.", "7.0"}, {"Function's Returning", "Finish 7.", "7.0"},
+			{"Processing a New Function's Returner of", "Finish 7.", "7.0"}, {"Function's Returning", "End 7.", "-7.0"},
 		} {
 			for kind, declaration := range map[string]string{"generic": exerciseHeader + tc.body + "\n", "ordinary": functionSource("Exercise|-s|-d|--ing|-r", "", "Number", tc.body)} {
 				t.Run(kind+"/"+tc.action+"/"+tc.body, func(t *testing.T) {
-					source := alternate + "Create \"Finish|-es|-ed|-ing|-er\" for " + tc.action + " any Number.\n\n" + unused + strings.Replace(declaration, "Function", "Alternate", 1)
+					source := alternateConstructor + order.before + "\nCreate \"Finish|-es|-ed|-ing|-er\" for " + tc.action + " any Number.\n\n" + strings.Replace(declaration, "Function", "Alternate", 1) + "\n" + order.after
 					c := compileDefinitionSource(t, source, "exit.l")
 					if testExportedRecord(t, c, "Exercise").function.Body[0].Kind != instructionReturn {
 						t.Error("selected exit left a continuing path")
 					}
-					testNativeDefinitionLibrary(t, c, "Exercise", "exit", `#[path="src/exit.rs"]mod generated;fn main(){assert_eq!(generated::exercise(),-7.0);}`)
+					testNativeDefinitionLibrary(t, c, "Exercise", "exit", `#[path="src/exit.rs"]mod generated;fn main(){assert_eq!(generated::exercise(),`+tc.want+`);}`)
 				})
 			}
 		}
@@ -34,10 +35,11 @@ func TestExitFollowsCaller(t *testing.T) {
 
 func TestConditionalExit(t *testing.T) {
 	for _, def := range []string{
+		"Create Alternate's \"Return|-s|-ed|-ing|-er\" for Function's Returning any Number.",
 		"Use Function's Return as Alternate's \"Return|-s|-ed|-ing|-er\".",
-		"Define any Alternate's \"Return|-s|-ed|-ing|-er\" to `<DEF>BOD^E{|Statement: ~return <@Value@>;~|}<DEF>`.",
+		"Define any Alternate's \"Return|-s|-ed|-ing|-er\" to `<DEF>BOD^E{|Statement: ~return <@Value|Results@>;~|}<DEF>`.",
 	} {
-		source := alternateConstructor + "If false, " + def + "\nCreate \"Finish|-es|-ed|-ing|-er\" for Function's Returning any Number.\n\n" + strings.Replace(exerciseHeader, "Function", "Alternate", 1) + "Finish 7.\n"
+		source := alternateConstructor + "If false, " + def + "\n" + strings.Replace(exerciseHeader, "Function", "Alternate", 1) + "Return 7.\n"
 		c := compileMemberResolutionSource(t, memberResolutionSource{main: source})
 		if !errors.Is(c.Error, lerrors.InvalidInput) || !strings.Contains(c.Error.Error(), "not definitely assigned") {
 			t.Errorf("conditional exit %s: %v", def, c.Error)
@@ -49,9 +51,8 @@ func TestRecursiveReturnRejectsUnresolvedMember(t *testing.T) {
 	source := alternateConstructor +
 		"Create \"Repeat|-s|-ed|-ing|-er\" for Repeating any Number.\nCreate Alternate's \"Return|-s|-ed|-ing|-er\" for Repeating any Number.\n\n" +
 		"    Publicly create \"Choose|-s|----se|--ing|-r\" as a Generic `choose` Alternate with No Inputs and Outputs of `f64`.\nReturn 7.\n"
-	c := NewLygerService(canonicalTestOptions()).NewCompilation([]byte(source), "composed-return-cycle.l")
-	c.Make()
-	if !errors.Is(c.Error, lerrors.UnresolvedReference) || !strings.Contains(c.Error.Error(), "Function constructor has no Return definition") {
+	c := compileMemberResolutionSource(t, memberResolutionSource{main: source})
+	if !errors.Is(c.Error, lerrors.UnresolvedReference) || !strings.Contains(c.Error.Error(), "Repeat") {
 		t.Fatalf("recursive Return member must remain unresolved: %v", c.Error)
 	}
 }
@@ -74,8 +75,10 @@ func TestFunctionActorKeepsCallerLive(t *testing.T) {
 func TestCompatibleOwnedReturn(t *testing.T) {
 	source := "    Publicly create \"Own|-s|-ed|-ing|-er\" as a Generic `owner` Function with Inputs of \"value\" as `f64` and Outputs of `f64`.\nPublicly create \"Finish|-es|-ed|-ing|-er\" for Returning any Number.\nReturn Value.\n\n" +
 		"    Publicly create \"Respond|-s|-ed|-ing|-er\" as a Generic `other` Function with No Inputs and Outputs of `f64`.\nFinish 7.\n"
-	c := compileDefinitionSource(t, source, "compatible-owned-return.l")
-	testNativeDefinitionLibrary(t, c, "Respond", "compatible_return", `#[path="src/compatible_return.rs"] mod generated; fn main(){assert_eq!(generated::other(),7.0);}`)
+	for _, program := range []string{source, alternateConstructor + "\n" + strings.NewReplacer("Generic `owner` Function", "Generic `owner` Alternate", "for Returning", "for Function's Returning", "Return Value.", "Function's Return Value.").Replace(source)} {
+		c := compileDefinitionSource(t, program, "compatible-owned-return.l")
+		testNativeDefinitionLibrary(t, c, "Respond", "compatible_return", `#[path="src/compatible_return.rs"] mod generated; fn main(){assert_eq!(generated::other(),7.0);}`)
+	}
 }
 
 func TestExactSourceFormals(t *testing.T) {
@@ -94,7 +97,8 @@ func TestExactSourceFormals(t *testing.T) {
 func TestNativeActionRejectsForeignReturn(t *testing.T) {
 	const shared = "Use Function's Return as Alternate's \"Return|-s|-ed|-ing|-er\".\n"
 	for _, test := range []struct{ name, returned, input, wrapper, caller string }{
-		{"distinct Return", "Define any Alternate's \"Return|-s|-ed|-ing|-er\" to `<DEF>BOD^E{|Statement: ~return <@Statement@>;~|}<DEF>`.\n", "Thing", "", "Finish"},
+		{"distinct Return", "Define any Alternate's \"Return|-s|-ed|-ing|-er\" to `<DEF>BOD^E{|Statement: ~return <@Statement|Results@>;~|}<DEF>`.\n", "Thing", "", "Finish"},
+		{"delegated", "Create Alternate's \"Return|-s|-ed|-ing|-er\" for Function's Returning any Number.\n", "Number", "", "Finish"},
 		{"shared Return alias", shared, "Thing", "", "Finish"},
 		{"actor", shared, "Number", "Create \"Forward|-s|-ed|-ing|-er\" for Processing a New Finisher of any Number.\n\n", "Forward"},
 	} {
@@ -102,8 +106,7 @@ func TestNativeActionRejectsForeignReturn(t *testing.T) {
 			source := alternateConstructor + test.returned + "\n" +
 				"    Publicly create \"Own|-s|-ed|-ing|-er\" as a Generic Alternate with Inputs of \"value\" as `f64` and Outputs of `f64`.\nPublicly create \"Finish|-es|-ed|-ing|-er\" for Returning any " + test.input + ".\nReturn Value.\n\n" + test.wrapper +
 				"    Publicly create \"Respond|-s|-ed|-ing|-er\" as a Generic Function with Inputs of \"value\" as `f64` and Outputs of `f64`.\n" + test.caller + " Value.\n"
-			c := NewLygerService(canonicalTestOptions()).NewCompilation([]byte(source), "foreign-native-return.l")
-			c.Make()
+			c := compileMemberResolutionSource(t, memberResolutionSource{main: source})
 			if !errors.Is(c.Error, lerrors.TypeMismatch) || !strings.Contains(c.Error.Error(), "Return belongs to a different Function constructor contract") {
 				t.Fatalf("foreign authored Return was rebound: %v", c.Error)
 			}
@@ -127,13 +130,13 @@ func TestComposedReturnDelegation(t *testing.T) {
 }
 
 func TestFunctionInvocationUsesEnclosingReturnComposition(t *testing.T) {
-	source := strings.NewReplacer("Return", "End", "<@Callee|", "/* selected invocation */ <@Job|", "Name|", "ID|", "Process@", "Body@").Replace(alternateConstructor) +
-		"Define any Alternate's \"End|-s|-ed|-ing|-er\" to `<DEF>BOD^E{|Statement: ~return /* callee */ <@Statement@>;~|}<DEF>`.\n\n" +
+	source := alternateConstructor +
+		"Define any Alternate's \"End|-s|-ed|-ing|-er\" to `<DEF>BOD^E{|Statement: ~return /* callee */ <@Statement|Results@>;~|}<DEF>`.\n\n" +
 		"    Publicly create \"Finish|-es|-ed|-ing|-er\" as a Generic `supply` Alternate with Inputs of \"value\" as `f64` and Outputs of `f64`.\nEnd Value.\n\n" +
 		"    Publicly create \"Call|-s|-ed|-ing|-er\" as a Generic `caller` Function with No Inputs and Outputs of `f64`.\nReturn a New Finisher of 7.\n"
 	c := compileDefinitionSource(t, source, "enclosing-return.l")
 	caller := composeTestDefinition(t, c, "Call")
-	if !strings.Contains(caller.Expression, "/* selected invocation */") || !strings.Contains(caller.Expression, "return ") || strings.Contains(caller.Expression, "/* callee */") {
+	if !strings.Contains(caller.Expression, "KY{|Key: ~(supply)~") || !strings.Contains(caller.Expression, "return ") || strings.Contains(caller.Expression, "/* callee */") {
 		t.Fatalf("callee Return replaced its caller's Return: %s", caller.Expression)
 	}
 	testNativeDefinitionLibrary(t, c, "Call", "enclosing_return", `#[path="src/enclosing_return.rs"]mod generated;fn main(){assert_eq!(generated::caller(),7.0);}`)

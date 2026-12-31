@@ -252,8 +252,12 @@ func (sb *subjectGram) finishDeclaration(rec *record) error {
 	label := string(sb.noun.rawBytes)
 	switch rec.Value.Type {
 	case storageLexeme:
-		if rec.Value.Lexeme.exit != "" && rec.Value.Lexeme.POS != "noun" {
-			return lerrors.Syntax.Errorf("callable roles require a nominal type")
+		word := rec.Value.Lexeme
+		if word.callable && word.POS != "noun" {
+			return lerrors.Syntax.Errorf("a callable declaration requires a nominal type")
+		}
+		if word.transfer && word.POS != "verb" {
+			return lerrors.Syntax.Errorf("Results requires a verb definition")
 		}
 		// Native projections are data bindings.
 		if err := rec.Value.Lexeme.applyLabel(label, rec.Value.Runtime == nil); err != nil {

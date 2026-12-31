@@ -24,7 +24,7 @@ Use grammatical possessives or explicitly scoped aliases. Dot-qualified authored
 
 ## Aliases and canonical identity
 
-An alias preserves its target's identity, members, signature and descriptors. A local App alias can shadow an outer name without changing it. Check visibility before following an alias. A conditional alias stays in its branch, even when its target is global. A local parameter cannot redirect a call through an alias. Qualified members need an alias for unqualified use. Private dictionary dependencies stay private.
+An alias preserves its target's identity, members, signature and descriptors. A local App alias can shadow an outer name. Check visibility before following an alias. Conditional aliases stay in their branch, even for global targets. A local parameter cannot redirect a call through an alias. Within a callable, its type's members can resolve without qualification, as in [Return](definitions.md#process-function-and-return). Private dictionary dependencies stay private.
 
 Only removing qualification from an unchanged canonical root inherits its validated family. Renames need a complete local family. Selecting an actor requires an explicit noun family even with the same spelling. These checks follow the entire alias chain.
 

@@ -11,8 +11,8 @@ import (
 )
 
 func TestComposedFunctionMembers(t *testing.T) {
-	const original = "Define any Function's \"Return|-s|-ed|-ing|-er\" to `<DEF>BOD^E{|Statement: ~return <@Statement@>;~|}<DEF>`."
-	const returned = "Define \"Finish|-es|-ed|-ing|-er\" to `<DEF>BOD^E{|Statement: ~return /* composed_return */ <@Statement@>;~|}<DEF>`.\nCreate Function's \"Return|-s|-ed|-ing|-er\" for Processing a New Finisher."
+	const original = "Define any Function's \"Return|-s|-ed|-ing|-er\" to `<DEF>BOD^E{|Statement: ~return <@Values|Results@>;~|}<DEF>`."
+	const returned = "Define \"Finish|-es|-ed|-ing|-er\" to `<DEF>BOD^E{|Statement: ~return /* composed_return */ <@Values|Results@>;~|}<DEF>`.\nCreate Function's \"Return|-s|-ed|-ing|-er\" for Processing a New Finisher."
 	const program = "Create \"Invoke|-s|-d|--ing|--er\" for Printing any Text.\nCreate \"Words\" as a Dictionary.\n\n" +
 		"    Publicly create Words's \"Mark|-s|-ed|-ing|-er\" as a Generic `mark` Function with No Inputs and No Outputs.\nPrint `called`.\n\n" +
 		"    Publicly create Words's \"Echo|-es|-ed|-ing|-er\" as a Generic `echo` Function with Inputs of \"value\" as `f64` and Outputs of `f64`.\nWords's Mark.\nReturn Value.\n\n" +
@@ -20,51 +20,47 @@ func TestComposedFunctionMembers(t *testing.T) {
 	for _, tc := range []struct{ old, replacement, want string }{
 		{"", "", ""},
 		{"composed_", "changed_", ""},
-		{"Target|Callable", "Callee|Callable", ""},
-		{`Define "Finish`, `Define "Conclude`, "no Return definition"},
-		{`"exit":"Return"`, `"exit":"Missing"`, "no Missing definition"},
-		{returned, "", "no Return definition"},
-		{returned, `Use Print as Function's "Return|-s|-ed|-ing|-er".`, "exit alias"},
-		{returned, strings.Replace(original, `Return|-s|-ed|-ing|-er" to`, `Return|-s|-like|-ing" as`, 1), "no Return definition"},
+		{"Values|Results", "Items|Results", ""},
+		{`Define "Finish`, `Define "Dismiss`, "unresolved"},
+		{returned, "", "unresolved"},
+		{returned, `Use Print as Function's "Return|-s|-ed|-ing|-er".`, "does not return"},
+		{returned, strings.Replace(original, `Return|-s|-ed|-ing|-er" to`, `Return|-s|-like|-ing" as`, 1), "Results"},
 		{"(<@Process@>)", "(W^BOD^E{|Statement: ~return;~|}*<@Process@>)", "callable"},
-		{`"call"`, `"unknown"`, "role"},
-		{", Inputs: ~&[<@Arguments|Atoms@>]&~", "", "Callable"},
-		{"Target|Callable", "Target", "Callable"},
-		{"Key: ~(/* composed_call */", "Receiver: ~(", "Callable"},
-		{"Inputs: ~&[<@Arguments|Atoms@>]&~", "Receiver: ~&[<@Arguments|Atoms@>]&~", "Callable"},
-		{"<@Arguments|Atoms@>", "<@Arguments|Atoms@>, <@Arguments|Atoms@>", "Callable"},
-		{"KY{|Key: ~(/* composed_call */", "BOM^KY{|Key: ~(", "Callable"},
-		{"<@Target|Callable@>", "/* <@Target|Callable@> */ mark", "Callable"},
-		{"<@Arguments|Atoms@>", "/* <@Arguments|Atoms@> */ 7", "Callable"},
 	} {
 		t.Run(tc.old, func(t *testing.T) {
 			files := dictionaryIndexFilesystem(t)
 			core := files["builtins/eng/core.l"]
-			source := strings.NewReplacer("<@Target|", "/* composed_call */ <@Target|", original, returned).Replace(string(core.Data))
-			source = strings.ReplaceAll(source, tc.old, tc.replacement)
-			core.Data = []byte(strings.Replace(source, "Arguments|Atoms", "Values|Atoms", 1))
+			source := strings.Replace(string(core.Data), original, returned, 1)
+			if source == string(core.Data) || !strings.Contains(source, tc.old) {
+				t.Fatal("provider mutation did not match")
+			}
+			core.Data = []byte(strings.ReplaceAll(source, tc.old, tc.replacement))
 			before := bytes.Clone(core.Data)
 			service := NewLygerService(Options{Resources: files})
+			app := identityFunction + "Create \"Child\" as a New Basic App.\nThe App Prints a New Echoer of `hello`.\n"
+			if _, err := service.Compile([]byte(app), "app.l"); (err == nil) != (tc.want == "") || err != nil && !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("App expected %q, got %v", tc.want, err)
+			}
+			members := program
+			if tc.want == "does not return" {
+				members = strings.Replace(program, "Return Value.", "Return `ignored`.", 1)
+			}
+			c := service.NewCompilation([]byte(members), "members.l")
+			c.Make()
 			if tc.want != "" {
-				appWant := tc.want
-				if tc.old == `Define "Finish` {
-					appWant = "unresolved references" // The delegate must bind before lowering Main.
+				err := c.Error
+				if err == nil {
+					_, err = c.ComposeLibrary("Words", "members")
 				}
-				for body, want := range map[string]string{program: tc.want, "Create \"Child\" as a New Basic App.\nThe App Prints `hello`.\n": appWant} {
-					if _, err := service.Compile([]byte(body), "members.l"); err == nil || !strings.Contains(err.Error(), want) {
-						t.Errorf("expected %s, got %v", want, err)
-					}
+				if err == nil || !strings.Contains(err.Error(), tc.want) {
+					t.Fatalf("expected %s, got %v", tc.want, err)
 				}
 				return
 			}
-			c := service.NewCompilation([]byte(program), "members.l")
-			c.Make()
 			aml, bundle := generateTestLibrary(t, c, "Words", "members")
-			for _, marker := range []string{"composed_return", "composed_call"} {
-				marker = strings.ReplaceAll(marker, tc.old, tc.replacement)
-				if !bytes.Contains(aml, []byte(marker)) || strings.Count(generatedRustSource(bundle), marker) != 2 {
-					t.Fatalf("selected composition %s missing or duplicated", marker)
-				}
+			marker := strings.ReplaceAll("composed_return", tc.old, tc.replacement)
+			if !bytes.Contains(aml, []byte(marker)) || strings.Count(generatedRustSource(bundle), marker) != 2 || bytes.Count(aml, []byte("KY{|Key: ~(")) != 2 {
+				t.Fatalf("selected transfer or call missing or duplicated: %s", aml)
 			}
 			if !bytes.Equal(core.Data, before) {
 				t.Fatal("composition mutated selected definitions")
@@ -74,7 +70,6 @@ func TestComposedFunctionMembers(t *testing.T) {
 }
 
 func TestCheckedFunctionTarget(t *testing.T) {
-	parseTestDefinition(t, strings.Replace(callableType, callTemplate, "(KY){|Key: ~(<@Callee|Callable@>)~, Inputs: ~&[ <@Args|Atoms@> ]&~|}", 1))
 	const declarations = nativeFamilyFunction + "Use Reader as \"Task|-s|-like|-ing\".\n" +
 		"Define \"Forward|-s|-ed|-ing|-er\" to `<DEF><@Value@><DEF>`.\n" +
 		"Define \"Hold|-s|----eld|-ing|-er\" to `<DEF>OB{|Key: ~<@Name|Label@>~, Value: ~<@Value@>~|}<DEF>`.\n"
@@ -272,9 +267,9 @@ func TestNestedEntryUsesSelectedType(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ variant, old, replacement, want string }{
-		{"selected", "<@Target|Callable@>", "/* entry */ <@Callee|Callable@>", ""},
-		{"missing", `"call"`, `"other"`, "role"},
-		{"invalid", "Target|Callable", "Target|Text", "Callable"},
+		{"selected", "", "", ""},
+		{"missing", ", Inputs: <@Inputs|Props@>", "", "callable"},
+		{"invalid", "Outputs|Texts", "Outputs|Text", "callable"},
 		{"input", "No Inputs", "Inputs of \"Value\" as `f64`", "main"},
 		{"output", "No Outputs", "Outputs of `f64`", "main"},
 	} {
@@ -291,7 +286,7 @@ func TestNestedEntryUsesSelectedType(t *testing.T) {
 				}
 				return
 			}
-			if c.Error != nil || bytes.Count(c.ASMBytes, []byte("BOM^KY{|Key: ~(/* entry */ outer::middle::leaf::main::main)~")) != 1 {
+			if c.Error != nil || bytes.Count(c.ASMBytes, []byte("BOM^KY{|Key: ~(outer::middle::leaf::main::main)~")) != 1 {
 				t.Fatalf("missing selected tail call: %v\n%s", c.Error, c.ASMBytes)
 			}
 		})

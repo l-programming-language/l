@@ -111,10 +111,15 @@ func (r semanticResolver) lookup(tok *token) (*tokenBinding, lookupState, error)
 			}
 			return binding, state, err
 		}
-		if function := scope.function; function != nil && function.Return != nil {
-			prefix := function.Return.ID[:strings.LastIndex(function.Return.ID, ".")+1]
-			if binding, ok := function.Return.binding(newBindingQuery([]byte(prefix + string(tok.rawBytes)))); ok {
-				return binding, lookupFound, nil
+		if function := scope.function; function != nil && function.Definition != nil {
+			owner := function.Definition
+			if binding, state, err := r.lookupMember(owner, tok.rawBytes); binding != nil || err != nil {
+				return binding, state, err
+			}
+			for _, d := range scope.unitRoot().reserved([]byte(owner.ID + "'s " + string(tok.rawBytes))) {
+				if d.Record == nil {
+					return nil, lookupPending, nil
+				}
 			}
 		}
 		// A local owner commits the remaining path to that namespace, even

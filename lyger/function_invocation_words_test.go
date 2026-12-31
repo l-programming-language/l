@@ -9,11 +9,9 @@ func TestFunctionInvocationWords(t *testing.T) {
 	for _, source := range []string{
 		identityFunction + "Echo `direct` as \"Result\".\nShow Result.\n",
 		identityFunction + "Define \"Replay|-s|-ed|-ing|-er\" as Echo.\nReplay `copy` as \"Result\".\nShow Result.\n",
-		functionSource("Echo|-es|-ed|-ing|-er", "\"Value\" as Text", "Text", "Return Value.") + "Echo `direct` as \"Result\".\nShow Result.\n",
 		functionSource("Complete|-s|-d|--ing|--er", "", "", "Show `done`.") + "Complete.\n",
 	} {
-		c := executableTestResult(t, memberResolutionSource{main: source}).Compilation
-		requireOrchestrationPlan(t, c.Semantics)
+		requireFunctionPlan(t, source)
 	}
 	c := compileMemberResolutionSource(t, memberResolutionSource{main: identityFunction + "Call Echo with `unsupported` as \"Result\".\n"})
 	if c.Error == nil {
@@ -66,24 +64,6 @@ func TestFunctionMemberSentence(t *testing.T) {
 	}
 }
 
-func TestFunctionReturnUsesBoundMember(t *testing.T) {
-	c := executableTestResult(t, memberResolutionSource{main: identityFunction}).Compilation
-	for _, function := range c.Semantics.Functions {
-		if function.Definition == nil || function.Return == nil {
-			t.Fatal("Function lost its source definitions")
-		}
-		if len(function.Body) != 1 || function.Body[0].Kind != instructionReturn || function.Body[0].SourceToken.binding.Record != function.Return {
-			t.Fatal("return effect did not use the bound Function member")
-		}
-	}
-	if _, ok := c.Gram.lex.Verbs["returning"]; ok {
-		t.Fatal("parallel Return root remains")
-	}
-	if _, ok := c.Gram.lex.Verbs["invocative"]; ok {
-		t.Fatal("Call root remains")
-	}
-}
-
 func TestFunctionWordsComposeWithActions(t *testing.T) {
 	var walk = functionSource("Walk|-s|-ed|-ing|-er", "\"Location\" as Text", "", "Show Location.")
 	for name, source := range map[string]string{
@@ -113,8 +93,9 @@ func TestFunctionWordsComposeWithActions(t *testing.T) {
 	}
 }
 
-func TestFunctionReturnAliasesKeepSelectedDefinition(t *testing.T) {
+func TestFunctionReturnUsesBoundMember(t *testing.T) {
 	for name, body := range map[string]string{
+		"direct":        "Return Value.",
 		"direct alias":  "Use Return as \"Finish|-es|-ed|-ing|-er\".\nFinish Value.",
 		"chained alias": "Use Return as \"Finish|-es|-ed|-ing|-er\".\nUse Finish as \"Complete|-s|-d|--ing|--er\".\nComplete Value.",
 		"member alias":  "Use Function's Return as \"Finish|-es|-ed|-ing|-er\".\nFinish Value.",
@@ -122,16 +103,24 @@ func TestFunctionReturnAliasesKeepSelectedDefinition(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			source := strings.Replace(identityFunction, "Return Value.", body, 1) + "Echo `done` as \"Result\".\nShow Result.\n"
 			c := executableTestResult(t, memberResolutionSource{main: source}).Compilation
-			for _, function := range c.Semantics.Functions {
-				if len(function.Body) != 1 || function.Body[0].Kind != instructionReturn || function.Body[0].Function != function {
-					t.Fatal("aliased return lost its Function binding")
-				}
-				bound, err := canonicalRecord(function.Body[0].SourceToken.binding.Record, c.Semantics.Aliases)
-				if err != nil || bound != function.Return {
-					t.Fatalf("aliased return changed selected definition: %v", err)
+			requireOrchestrationPlan(t, c.Semantics)
+			fn := c.Memory["Echo"].function
+			member, err := c.builtinRecord("Function.Return")
+			if err != nil || fn.Definition == nil || member.declarationOwner != fn.Definition {
+				t.Fatalf("lost source member: %v", err)
+			}
+			if len(fn.Body) != 1 || fn.Body[0].Kind != instructionReturn || fn.Body[0].Function != fn {
+				t.Fatal("return lost its Function binding")
+			}
+			selected := fn.Body[0].SourceToken.binding.Record
+			if bound, err := canonicalRecord(selected, c.Semantics.Aliases); err != nil || bound != member || name == "direct" && selected != member {
+				t.Fatalf("return changed selected definition: %v", err)
+			}
+			for _, root := range []string{"returning", "invocative"} {
+				if _, ok := c.Gram.lex.Verbs[root]; ok {
+					t.Errorf("parallel %s root remains", root)
 				}
 			}
-			requireFunctionPlan(t, source)
 		})
 	}
 }
@@ -140,9 +129,7 @@ func TestFunctionImportedReturnAlias(t *testing.T) {
 	main := "Use Finish from `local-words.l` as \"Complete|-s|-d|--ing|--er\".\n\n" +
 		functionSource("Echo|-es|-ed|-ing|-er", "\"Value\" as Text", "Text", "Complete Value.") + "Echo `done` as \"Result\".\nShow Result.\n"
 	c := executableTestResult(t, memberResolutionSource{main: main, library: "Use Function's Return as \"Finish|-es|-ed|-ing|-er\".\n"}).Compilation
-	if _, err := planOrchestration(c.Semantics); err != nil {
-		t.Fatal(err)
-	}
+	requireOrchestrationPlan(t, c.Semantics)
 }
 
 func TestFunctionConstructorAliasKeepsCallbackContract(t *testing.T) {
@@ -155,7 +142,7 @@ func TestFunctionConstructorAliasKeepsCallbackContract(t *testing.T) {
 
 func TestFunctionEmptyCallbackKeepsBoundDefinition(t *testing.T) {
 	for _, typ := range []string{"Function", "Alternate"} {
-		source := alternateConstructor + "Use Function's Return as Alternate's \"Return|-s|-ed|-ing|-er\".\n\n" +
+		source := alternateConstructor + "\n" +
 			strings.Replace(functionSource("Complete|-s|-d|--ing|--er", "", "", "Show `done`."), "Function", typ, 1) +
 			functionSource("Apply|--ies|--ied|-ing|--ier", "\"Replay|-s|-ed|-ing|-er\" as "+typ, "", "Replay.") + "Apply Complete.\n"
 		requireFunctionPlan(t, source)

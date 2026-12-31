@@ -892,7 +892,7 @@ func (sb *clauseGram) caseBuild() error {
 		if verb := sb.verb; verb != nil && verb.binding != nil {
 			rec, rest := verb.binding.Record, sb.getUnassociatedTokens()
 			owner := verb.scope.enclosingFunction(nil)
-			callable = rec.isFunction() || owner != nil && !owner.Native && owner.bindsReturn(verb) ||
+			callable = rec.isFunction() || owner != nil && rec.transfersResults() && (!owner.Native || len(rest) == 0) ||
 				len(rest) == 0 && rec.bindingWord() != nil && len(rec.bindingWord().Inputs) == 0
 			if rec.function != nil && rec.function.Native && rec.function.Constructor != nil {
 				callable = len(rec.function.Constructor.Inputs) == 0 || slices.ContainsFunc(rest, func(tok *token) bool { return tok.hasRole("preposition", "definement.declarative") })

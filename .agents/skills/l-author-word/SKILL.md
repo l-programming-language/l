@@ -29,7 +29,7 @@ Use the [authored-name and alias rules](../../../docs/spec/names-and-scope.md#po
 
 Before reusing or deleting a similar mechanism, compare actual operands/results, target, mutability, moves/borrows, retention/destruction, demand/order, return/discard and failure behavior. Inspect its native callee and consumers. A writable buffer and an immutable empty value, or Rc and Arc retention, are not interchangeable merely because their names or bodies resemble each other.
 
-Call a [Function](../../../docs/guide/definitions.md#call-a-function) through its verb or actor. Give callable parameters and renames their own verb families. Bind or forward every result in order. Use No Outputs for a standalone call. Return belongs to the enclosing Function. Consult [Process, Function and Return](../../../docs/spec/definitions.md#process-function-and-return) and [construction](../../../docs/spec/definitions.md#descriptors-and-constructors) before extending a form.
+Call a [Function](../../../docs/guide/definitions.md#call-a-function) by verb or actor. Give callable parameters and renames their own verb families. Consume every output in order. Only No Outputs permits a standalone call. Preserve explicit selection and check [returns](../../../docs/spec/definitions.md#process-function-and-return) against the enclosing signature. Review [construction](../../../docs/spec/definitions.md#descriptors-and-constructors) before extending a form.
 
 ## Establish an exposing test
 

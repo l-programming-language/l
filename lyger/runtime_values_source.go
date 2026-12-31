@@ -196,7 +196,7 @@ func sourceTypeObject(object *objectGram) bool {
 		return false
 	}
 	tok := object.noun
-	return strings.HasPrefix(tok.tType, "type.") || tok.lexeme() != nil && tok.lexeme().exit != "" ||
+	return strings.HasPrefix(tok.tType, "type.") || tok.lexeme() != nil && tok.lexeme().callable ||
 		strings.EqualFold(string(tok.rawBytes), "Error") && (tok.binding == nil || tok.binding.Record.ID == "Error")
 }
 

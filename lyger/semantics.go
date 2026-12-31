@@ -222,8 +222,8 @@ func (c *Compilation) prepareDescriptor(stmt *lStatement, site registrationSite,
 		if err := lex.define(template.rawBytes); err != nil {
 			return err
 		}
-		if lex.exit != "" {
-			return lerrors.Syntax.Errorf("a descriptor cannot supply callable roles")
+		if lex.transfer {
+			return lerrors.Syntax.Errorf("a descriptor cannot supply Results")
 		}
 	}
 	var descriptor *descriptorDefinition
@@ -349,7 +349,9 @@ func (c *Compilation) checkAssigned(rec *record, use *lStatement) error {
 		return nil
 	}
 	alias := c.Semantics.Aliases[rec] != nil
-	inactive := len(decl.sGram.predicate.conditionals) != 0 && (use == nil || alias || c.Scope.environment(decl.source).enclosingFunction(decl) != nil)
+	word := rec.bindingWord()
+	operation := word != nil && (word.callable || word.transfer || len(word.Actions) != 0)
+	inactive := len(decl.sGram.predicate.conditionals) != 0 && (use == nil || alias || operation || c.Scope.environment(decl.source).enclosingFunction(decl) != nil)
 	// An App result needs a producer before a read, including an alias RHS.
 	early := use != nil && !alias && rec.storageScope != nil && rec.storageScope.kind == lexicalApp && c.Scope.byStatement[decl].Order > c.Scope.byStatement[use].Order
 	if !inactive && !early {

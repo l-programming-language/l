@@ -9,23 +9,16 @@ import (
 )
 
 type sourceFunction struct {
-	Native               bool
-	Constructor          *constructionNode
-	aliases              map[*record]*record
-	Definition           *record
-	Return, returnTarget *record
-	Record               *record
-	Header               *lStatement
-	Scope                *lexicalScope
-	Inputs               []*record
-	Body                 []*instruction
-	Captures             []*instructionValue
-	CaptureCalls         []*record
-}
-
-func (f *sourceFunction) bindsReturn(tok *token) bool {
-	bound, err := canonicalRecord(tok.binding.Record, f.aliases)
-	return err == nil && bound != nil && bound == f.returnTarget
+	Native       bool
+	Constructor  *constructionNode
+	Definition   *record
+	Record       *record
+	Header       *lStatement
+	Scope        *lexicalScope
+	Inputs       []*record
+	Body         []*instruction
+	Captures     []*instructionValue
+	CaptureCalls []*record
 }
 
 func runtimeRecord(tok *token, typ runtimeTypeRef, statement *lStatement) (*record, error) {
@@ -131,11 +124,11 @@ func (c *Compilation) prepareFunctionSite(statement *lStatement, site registrati
 		}
 		native = native || item.typ.cType == "text" || name != ""
 	}
-	if owner := object.noun.binding.Record.bindingWord(); owner == nil || owner.exit == "" {
+	if owner := object.noun.binding.Record.bindingWord(); owner == nil || !owner.callable {
 		if native {
 			return false, nil
 		}
-		return true, lerrors.TypeMismatch.Errorf("signature requires a Function constructor")
+		return true, lerrors.TypeMismatch.Errorf("signature requires a callable constructor")
 	}
 	if object.article.hasRole("article", "none") || object.directivePhrase() != nil || !native && object.phrase != signaturePhrase {
 		return true, lerrors.Unsupported.Errorf("unsupported Function header qualifier, operand or directive body")
@@ -166,11 +159,7 @@ func (c *Compilation) prepareFunctionSite(statement *lStatement, site registrati
 	if err != nil {
 		return true, err
 	}
-	function := &sourceFunction{Native: native, aliases: c.Semantics.Aliases, Header: statement, Scope: scope, Definition: node.Definition, Constructor: node}
-	function.Return, function.returnTarget, err = c.functionExit(node.Definition)
-	if err != nil {
-		return true, err
-	}
+	function := &sourceFunction{Native: native, Header: statement, Scope: scope, Definition: node.Definition, Constructor: node}
 	if native {
 		if !node.InputsDefined || !node.OutputsDefined {
 			return true, lerrors.InvalidInput.Errorf("Function requires an explicit signature")

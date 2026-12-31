@@ -367,7 +367,7 @@ func (r semanticResolver) unaryAction(clause *clauseGram) bool {
 	}
 	rec, err := r.reference(clause.verb)
 	word := rec.bindingWord()
-	if err != nil || word == nil || len(word.Actions) == 0 || rec.isExit() {
+	if err != nil || word == nil || len(word.Actions) == 0 {
 		return false
 	}
 	if len(word.Inputs) > 0 || clause.gram.constructorSignature == nil {
@@ -431,12 +431,11 @@ func (b *instructionBuilder) operation(clause *clauseGram, subject *subjectGram,
 	var callee *record
 	var err error
 	if clause.verb.binding != nil {
-		var isReturn bool
-		callee, isReturn, err = sourceReturnBinding(b.semantics, clause.verb, sourceReturnContext{function: ctx.function})
+		callee, err = b.semantics.sourceOperation(clause.verb)
 		if err != nil {
 			return nil, err
 		}
-		if isReturn {
+		if callee.transfersResults() {
 			return b.functionOperation(clause, ctx, instructionReturn)
 		}
 		if clause.verb.binding.Record.isFunction() {
@@ -573,7 +572,7 @@ func (b *instructionBuilder) staticOperation(clause *clauseGram, nested bool) bo
 	if err != nil || rec == nil || b.activeCalls[rec] {
 		return false
 	}
-	if rec.isFunction() || rec.isExit() {
+	if rec.isFunction() || rec.transfersResults() {
 		return nested // Keep a forwarding action's formals with its call or exit.
 	}
 	shape, err := b.semantics.selectedDefinition(rec)

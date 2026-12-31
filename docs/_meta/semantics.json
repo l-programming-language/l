@@ -5,30 +5,31 @@
   ],
   "executedStages": [],
   "sourceHashes": {
-    "builtins/eng/core.l": "62a412d5146fa06f0b71454e31f45dfa71d978f618c309850e5200de76086531",
+    "builtins/eng/core.l": "f0678545b5ac8bd81038e18de2f5c836b775557714d0a713747920f82f59ce65",
     "lexicon/eng/vocabulary.json": "813f9a15964c30ba66c95b4537ee1700589fac22a874016198d1353d9596fe9c",
     "lyger/authored_names.go": "62c89f7e5ad9651e34db707347fd103776b51c2b4b13c5aa02f8d07dc9fd36a3",
-    "lyger/binding.go": "5a3a043bc543de9c51308905079641a9b1df2e3c383922941857a6c62b18aff0",
+    "lyger/binding.go": "20727eeb41d53cfd3044e0208d3b5f40b85eca090338893c5c64b652e057597b",
     "lyger/builder.go": "62964b71f110d8ca51c725d708eedd150945d43b5233b96089f0ab6adda56738",
-    "lyger/builtin_bindings.go": "7056871fc6e410c7e5d4a2d116b840b708ef0f4c4536f2dfa0b880db2a071a9c",
-    "lyger/definition_bindings.go": "d21e79ad4ff296326ab88a6967b89043d1f98c3bb12765ad221ae738cced0b44",
+    "lyger/builtin_bindings.go": "10b53a30d66ee0e7914c9ff7920135426d1cbc9c40a3869048cd88f6f208d838",
+    "lyger/definition_bindings.go": "4418cae32959895ffb8cd63b8898d9abc1ff9a2d0be29a9d235430db74a2003e",
     "lyger/function_composition.go": "9d5e86cdec3f19ef9d852ebab6f7452b347b1c21a0f24d2c6f708bf5ec7639bf",
-    "lyger/function_definitions.go": "e3bd767f9b21f505584d1e504883340abd9214c52f27ba1cb88242eb699159ce",
+    "lyger/function_definitions.go": "dd70c31806ae5bd58034e0bf8541105d567c8399cd48dd6c2c77024aed178b6d",
     "lyger/grammar.go": "a70f120dea002e1bf256a520e14c01e9cd6a30c99871e18e728d6acb8d77618d",
-    "lyger/grammar_extraction.go": "55375492d4d48a01fbd3a4e32502ff86e2615ccb4b0b3343342bb5ab7491ca3e",
-    "lyger/grammar_types.go": "e52a1ecc452aeee87182b6a4c435537789e839cb4cb5a8a751df003487af9be7",
-    "lyger/lexical_types.go": "a499628fd64792bc82490bd3ce1d41114ecd84e3cf5731d6a712187c82b07362",
-    "lyger/lowering.go": "a44fb9f03abb23d47ae370ef38e2cf85e8c052b4c7d3e15df85ac8447a0f0ac1",
-    "lyger/native_bindings.go": "edfdf78c4b5d9b38208226c7ad839fb4465379585b8d59c0392296de48705ca7",
-    "lyger/native_composition.go": "130406bc878de114120dce864748245fcb1cffa54912458325828b6c2b9f006f",
+    "lyger/grammar_extraction.go": "2a732bf1897111a62e0f6660392e09c77029def4d15dcb5c16805b0cdd2d404c",
+    "lyger/grammar_types.go": "eae6d76956316b71bd19046ab652d192365bf6681bdfa31317bed695d66dd0e0",
+    "lyger/lexical_types.go": "6a620ce08bd4e3e4e69aad944559db86d37c1dd4bf87438822ea1d6c613141ab",
+    "lyger/lowering.go": "71c267066c7b2e811e9d1154a919ecc8ce7d47d0c0151dcd421df88dec4e4ddc",
+    "lyger/native_bindings.go": "9b05fe72751e7cce6278bdc732a4a870870160dbcdcd7d8309ad67f9073956f6",
+    "lyger/native_composition.go": "cbe5ba732a2c3fa3d1f74d57ed2e3bae265d95af45f010d84234079d36adb0a0",
     "lyger/registration.go": "d85e378ac2cbc0051daacc76a2d284b72e8ff731cf8cfba9efeaf6f273762c17",
-    "lyger/runtime_types.go": "63981dd9a80a4aeed911e701642f92e67c78d9f78682adfc0f292c8244ecc2d5",
-    "lyger/runtime_values_source.go": "3338563f8603fe582cd735fc7f19cebeaa898ae23f39cde6607b4f80bf777992",
+    "lyger/runtime_types.go": "22758131872b9741f5f7437e00d852ef52faa67b77c87ee2665d30ee48c5f7ab",
+    "lyger/runtime_values_source.go": "cc25e0d2cfe075594bfe776a42007076b4c09180732056198a5311ed59483d8e",
     "lyger/scope.go": "39a71c97561bdc8be6f6b94f09e98e0811010d690a27bcf6efc06b6fec7f1c5f",
-    "lyger/semantics.go": "f3a17c4e5d82ac8437d87c7c819d1f69f77f0ff5bb27a0f778239355a535db90",
-    "lyger/source_descriptors.go": "495491a08a7301ffdc98cc23b3276e3099820d0c14c21a1bd6f3a6128b3ffb5f",
-    "lyger/source_functions.go": "9cf650625a80393869078ef1205bf0411234824d795090e474b82f3b292c8766",
+    "lyger/semantics.go": "9c20c26d4513753b02a84444c6be9aba1fee650bd336774de366cbfe86460646",
+    "lyger/source_descriptors.go": "42528bd56da85bd2cdf4e28b33a30db2975ce0f1da7628828cc35f8b4c49f789",
+    "lyger/source_functions.go": "ae0ed767fa0d1d100afb87a05c326208dabe6eb2a3f3b6c343500959c7b68846",
     "lyger/source_hierarchy.go": "f81cc7ebfff71da4a3be24895d9ce9e4bd42e0f40a06223049adf84be10f8afb",
+    "lyger/source_return_context.go": "d0ad41742c67abb1412a03f18b7319c98bca390f0dda2c3829d117cfa1d33fae",
     "lyger/source_units_topology.go": "ad745ca070430fd5c2372988939c239bd4a458b681ff0530a168b392b477d80b",
     "lyger/standalone.go": "40c3bfb5db87e5c1b22483d5bf9d11ad1a533d4915d8c583fbc4c82a13b717ad",
     "lyger/token_forms.go": "5b7700f6f57f2d3d122310241e572579156a739785ada163ef2d07f80eda13c9",
@@ -719,7 +720,7 @@
         "cmd/l/core_hello_world_test.go",
         "lyger/source_functions_test.go"
       ],
-      "notes": "Named calls require a five-form verb on the selected binding, including actor construction and callbacks. Plain labels and noun aliases carry references. The callable type defines declaration, call and exit roles. Only the call role accepts Callable and terminal Atoms.",
+      "notes": "Lyger checks the selected binding's five-form verb and FW signature before applying KY, including for actors and callbacks. Plain labels and noun aliases carry references.",
       "evidence": "static-declaration-inspection; no-execution-claim",
       "wordRef": "builtin:function"
     },
@@ -1838,7 +1839,7 @@
         "lyger/source_functions_test.go"
       ],
       "evidence": "static-declaration-inspection; no-execution-claim",
-      "notes": "The core Function noun constructs a typed callable. Its verb and actor share one declared family. A Basic App may pass Text, finite Number, Truth and noncapturing Functions with matching signatures.",
+      "notes": "Function defines a typed operation through FW. Each named operation’s verb and actor share a family. A Basic App may pass Text, finite Number, Truth and noncapturing Functions with matching signatures.",
       "word": {
         "partOfSpeech": "noun",
         "formRoles": {
@@ -1885,7 +1886,10 @@
       "doc": "docs/reference/word-glossary.md#functionreturn",
       "sources": [
         "builtins/eng/core.l",
-        "lyger/source_functions.go"
+        "lyger/source_functions.go",
+        "lyger/source_return_context.go",
+        "lyger/definition_bindings.go",
+        "lyger/builtin_bindings.go"
       ],
       "witnesses": [
         "lyger/function_return_composition_test.go",
@@ -1893,7 +1897,7 @@
         "lyger/source_functions_test.go"
       ],
       "evidence": "static-declaration-inspection; no-execution-claim",
-      "notes": "Return belongs to the selected Function constructor. Declared outputs require complete consumers in order, including through aliases and expanded actions. A native tuple or explicit unit can be one declared output.",
+      "notes": "The selected Results verb transfers the enclosing call's outputs in order, including through expanded actions. Explicit qualification preserves the selected definition. A native tuple or explicit unit can be one output.",
       "word": {
         "partOfSpeech": "verb",
         "formRoles": {

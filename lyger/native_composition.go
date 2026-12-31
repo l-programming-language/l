@@ -7,7 +7,7 @@ import (
 )
 
 // Native instruction composition uses the checked semantic plan and the frozen
-// AML control/operand interface. Source definitions still own calls and returns.
+// AML control/operand interface. Source definitions own declarations and result transfers.
 type nativeInstructionComposer struct {
 	compilation     *Compilation
 	active, dynamic map[*record]bool

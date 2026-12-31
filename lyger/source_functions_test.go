@@ -129,9 +129,7 @@ func functionSource(name, inputs, outputs, body string) string {
 func requireFunctionPlan(t *testing.T, source string) *orchestrationPlan {
 	t.Helper()
 	plan, err := compileFunctionPlan(t, source)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireFrontendSuccess(t, err)
 	return plan
 }
 
@@ -140,8 +138,11 @@ func TestNaturalFunctionResults(t *testing.T) {
 		functionSource("Apply|--ies|--ied|-ing|--ier", "\"Replay|-s|-ed|-ing|-er\" as Echo and \"Message\" as Text", "Text", "Replay Message as \"Nested\".\nReturn Nested.") +
 		pairFunction +
 		functionSource("Exercise|-s|-d|--ing|--er", "\"Message\" as Text and \"Alternate\" as Text and \"Ready\" as Truth", "Text and Number", "Define \"Flag\" as Ready.\nIf Flag is false, Return Alternate and 0.\nApply Echo and Message as \"Reply\".\nPair Reply and 7 as \"Left\" and \"Right\".\nDefine \"Count\" as Right.\nReturn Left and Count.")
-	c := compileDefinitionSource(t, source, "natural.l")
-	testNativeDefinitionLibrary(t, c, "Exercise", "natural", `#[path="src/natural.rs"] mod generated;
+	routine := "Define \"Routine|-s|-like|--ing\" as `<DEF>FW{|Func{Key: <@ID|Text@>, Inputs: <@Params|Props@>, Outputs: <@Types|Texts@>}Func|}^(<@Body@>)<DEF>`.\n" +
+		"Define any Routine's \"End|-s|-ed|-ing|-er\" to `<DEF>BOD^E{|Statement: ~return <@Items|Results@>;~|}<DEF>`.\n\n"
+	for _, program := range []string{source, routine + strings.NewReplacer("New Function", "New Routine", "Return ", "End ", "Replay Message", "Replay a New Echoer of Message").Replace(source)} {
+		c := compileDefinitionSource(t, program, "natural.l")
+		testNativeDefinitionLibrary(t, c, "Exercise", "natural", `#[path="src/natural.rs"] mod generated;
 fn main() {
     let message = String::from("hello 雪");
     let (text, number) = generated::exercise(&message, "other", true);
@@ -149,6 +150,7 @@ fn main() {
     assert_eq!(text.as_ptr(), message.as_ptr());
     assert_eq!(generated::exercise(&message, "other", false),("other",0.0));
 }`)
+	}
 }
 
 func TestNaturalStatementSequence(t *testing.T) {
@@ -221,7 +223,7 @@ func TestNaturalNativeResult(t *testing.T) {
 		{"Create \"Packed\" as a New Binder of a New Writer.\nReturn Packed.", "()", "one result, got 0"},
 		{"Pass a New Reader.\nReturn 9.", "f64", "requires 1 result"},
 		{"Create \"Packed\" as a New Binder of a New Reader.\nReturn Packed.", "f64", ""},
-		{"Return 7 and 8.", "(f64,f64)", "Return requires 1"}, {"Print `ok`.", "()", "does not return"},
+		{"Return.", "()", "Return requires 1"}, {"Return 7 and 8.", "(f64,f64)", "Return requires 1"}, {"Print `ok`.", "()", "does not return"},
 		{"Return a New Supplier.", "f64` and `f64", "Return requires 2"},
 		{"Return a New Read.", "f64", "actor form"}, {"Return a New Reader with No Outputs.", "f64", "signature"},
 		{"Read as \"Value\".\nReturn Value.", "f64", ""},

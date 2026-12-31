@@ -306,14 +306,13 @@ func (c *Compilation) callableTemplate(node *constructionNode, active map[*recor
 			return true
 		})
 	}
-	if err != nil || template == nil || template.call == nil {
+	if err != nil || template == nil || !template.IsFunction() {
 		return nil, nil, 0, err
 	}
 	wrappers, selected, err := c.constructionTemplates(node)
 	if selected < 0 {
 		selected = len(wrappers)
 	} else if replacement := wrappers[selected]; replacement != nil {
-		replacement.call, replacement.exit = template.call, template.exit
 		template = replacement
 	} else {
 		return nil, nil, 0, err
@@ -352,7 +351,6 @@ func (c *Compilation) atomArgument(argument DefinitionArgument) (DefinitionArgum
 			}
 		}
 		values := definitionAtomListArgument(atoms...)
-		values.tuple = argument.tuple
 		return values, nil
 	}
 	if argument.Definition == nil || argument.Definition.result != nil {
@@ -379,6 +377,20 @@ func (c *Compilation) instantiateTemplate(template *DefinitionTemplate, argument
 		defer c.definitionScope()()
 	}
 	bindings := maps.Clone(arguments)
+	if template.transfersResults() {
+		fn, values := c.definitionReturn.function, bindings[template.Slots[0].Name].atoms
+		if fn == nil || values == nil {
+			return DefinitionInstance{}, lerrors.InvalidInput.Errorf("Results requires a callable body and its ordered values")
+		}
+		if len(*values) != len(fn.Constructor.Outputs) {
+			return DefinitionInstance{}, lerrors.TypeMismatch.Errorf("Return requires %d values, got %d", len(fn.Constructor.Outputs), len(*values))
+		}
+		if !fn.Native {
+			if err := checkArguments("Return value", fn.Constructor.signature.Outputs, *values); err != nil {
+				return DefinitionInstance{}, err
+			}
+		}
+	}
 	for _, slot := range template.Slots {
 		if _, ok := bindings[slot.Name]; ok && template.valueSlot(slot) {
 			argument, err := c.atomArgument(bindings[slot.Name])
@@ -421,7 +433,7 @@ func (c *Compilation) instantiateTemplate(template *DefinitionTemplate, argument
 			return DefinitionInstance{}, err
 		}
 	}
-	returns := template.selection || template.paired
+	returns := template.transfersResults() || template.selection || template.paired
 	for _, group := range template.branches {
 		var arms definitionArms
 		for _, child := range group {

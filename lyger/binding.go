@@ -15,6 +15,7 @@ type tokenBinding struct {
 	POS        string
 	Form       string
 	Possessive bool
+	qualified  bool // An explicit owner pins the selected operation across expansion.
 }
 
 // cloneUse isolates mutable invocation arguments from the stored definition.
@@ -292,6 +293,9 @@ func (r semanticResolver) bindStatementMembers(statement *lStatement) (bool, err
 		}
 		member.mem = resolved.Value
 		member.binding, member.tType, member.defined = resolved.Binding, resolved.Type, resolved.Binding != nil
+		if member.binding != nil {
+			member.binding.qualified = true
+		}
 		member.bindingError = nil
 	}
 	// A grammatical subject selects its action namespace just as a possessive

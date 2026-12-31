@@ -69,7 +69,7 @@ Dot-qualified names are not valid authored L. Use grammatical possessives or exp
 
 Basic constructs an App around the Main Service/Object/Function composition supplied by core. The CLI validates one standalone App and compiles that App's actual source bundle. Multiple Apps, additional Service libraries and runtime-dependent top-level effects reject.
 
-The selected [callable type](spec/definitions.md#process-function-and-return) supplies declaration, call and exit roles. Lyger checks the calling binding and emits each referenced body once. Nested Main retains its owning Object and checked signature. A generated path alone cannot authorize a call.
+Lyger checks the [FW signature](spec/definitions.md#process-function-and-return) and selected binding, composes calls through KY and emits each referenced body once. Nested Main retains its owning Object and checked signature. A generated path alone cannot authorize a call.
 
 For [source signatures](../lyger/runtime_types.go), Lyger lowers Text to borrowed `&str`, Number to `f64`, Truth to `bool` and noncapturing Function parameters to typed function pointers. When a Text result could borrow from several Text inputs, the signature shares a lifetime across them. Without a Text input, a Text result must outlive the call as `&'static str`.
 

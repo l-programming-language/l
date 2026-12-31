@@ -58,20 +58,19 @@ func TestNamedOperandComposition(t *testing.T) {
 }
 
 func TestNamedOperandsEvaluateOnce(t *testing.T) {
-	for _, tc := range []struct{ word, file, expression, source string }{
-		{"Answer", "named-values.l", "return 7_f64;",
-			"Use Function's Return as \"Return\".\nCreate \"Answer|-s|-ed|-ing|-er\" for Returning 7.\n"},
-		{"Apply", "named-once.l", "Key: ~next~",
-			"Define \"Next|-s|-like|-ing\" as `<DEF>KY{|Key: ~next~|}<DEF>`.\n" +
-				"Define \"Pair|-s|-wise|-ing\" as `<DEF>KY{|Key: ~pair~, Inputs: ~&[<@Value@>, <@Value@>]&~|}<DEF>`.\n" +
-				"Define \"Copy|--ies|--ied|-ing\" as a New Pair.\nCreate \"Apply|-s|-ed|-ing|-er\" for Processing a New Copy of a New Next.\n"},
-	} {
-		t.Run(tc.word, func(t *testing.T) {
-			c := compileDefinitionSource(t, tc.source, tc.file)
-			bound, err := c.instantiateDefinition(testExportedRecord(t, c, tc.word), nil)
-			if err != nil || strings.Count(bound.Expression, tc.expression) != 1 {
-				t.Fatalf("expected one %q in %s: %v", tc.expression, bound.Expression, err)
-			}
-		})
+	const answer = "Use Function's Return as \"Return\".\nCreate \"Answer|-s|-ed|-ing|-er\" for Returning 7.\n"
+	c := compileDefinitionSource(t, answer+exerciseHeader+"Answer.\n", "named-values.l")
+	if _, err := c.ComposeDefinition("Answer"); err == nil {
+		t.Fatal("transfer expanded outside its callable")
+	}
+	if got := composeTestDefinition(t, c, "Exercise"); strings.Count(got.Expression, "return 7_f64;") != 1 {
+		t.Fatalf("expected one return in %s", got.Expression)
+	}
+	source := "Define \"Next|-s|-like|-ing\" as `<DEF>KY{|Key: ~next~|}<DEF>`.\n" +
+		"Define \"Pair|-s|-wise|-ing\" as `<DEF>KY{|Key: ~pair~, Inputs: ~&[<@Value@>, <@Value@>]&~|}<DEF>`.\n" +
+		"Define \"Copy|--ies|--ied|-ing\" as a New Pair.\nCreate \"Apply|--ies|--ied|-ing|--ier\" for Processing a New Copy of a New Next.\n"
+	c = compileDefinitionSource(t, source, "named-once.l")
+	if got := composeTestDefinition(t, c, "Apply"); strings.Count(got.Expression, "Key: ~next~") != 1 {
+		t.Fatalf("expected one evaluation in %s", got.Expression)
 	}
 }

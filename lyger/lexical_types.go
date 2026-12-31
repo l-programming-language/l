@@ -12,7 +12,8 @@ import (
 
 // lexeme is the base structure of any Keyword in L
 type lexeme struct {
-	exit        string       // A callable noun declares its exit member.
+	callable    bool
+	transfer    bool
 	ID          string       `json:"id,omitempty"`
 	Root        string       `json:"root,omitempty"`
 	POS         string       `json:"pos,omitempty"`
@@ -300,7 +301,7 @@ func (l *lexeme) define(definition []byte) error {
 	if err != nil {
 		return err
 	}
-	l.exit = template.exit
+	l.callable, l.transfer = template.IsFunction(), template.transfersResults()
 	for _, slot := range template.Slots {
 		input := slot.Name
 		if slot.Type != "" {

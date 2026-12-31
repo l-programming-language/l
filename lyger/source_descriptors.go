@@ -133,7 +133,7 @@ func templateHeader(template *DefinitionTemplate, constructor, named bool) defin
 		if constructor && template.IsFunction() && template.signatureSlots[slot.Name] != "" {
 			continue
 		}
-		header.fixed = header.fixed && slot.Type != "Syllables" && slot.Type != "Atoms"
+		header.fixed = header.fixed && slot.Type != "Syllables" && !slot.variadic()
 		header.parameters = append(header.parameters, definitionParameter{DefinitionSlot: slot, Forward: template.identitySlot() != nil, Value: template.valueSlot(slot)})
 	}
 	return header
@@ -183,7 +183,7 @@ func (header definitionHeader) parameter(index int) *definitionParameter {
 	if index < n {
 		return &header.parameters[index]
 	}
-	if n > 0 && header.parameters[n-1].Type == "Atoms" {
+	if n > 0 && header.parameters[n-1].variadic() {
 		return &header.parameters[n-1]
 	}
 	return nil

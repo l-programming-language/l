@@ -143,14 +143,13 @@ func (s *lexicalScope) reserved(raw []byte) []*scopeDeclaration {
 func (d *scopeDeclaration) surfaceForms() []string {
 	prefix := ""
 	if d.Owner != nil {
-		// Owned members use their owner's table. Native type namespaces
-		// instead reserve the qualified form in the lexical environment.
-		name, _ := possessiveOwner(string(d.Owner.rawBytes))
-		kind, _ := checkType([]byte(name))
-		if kind == "Unknown" {
-			return nil
+		// Keep owner-member reservations distinct from native qualified
+		// names and dotted numeric tokens in the lexical namespace.
+		name := newBindingQuery(d.Owner.rawBytes).word
+		prefix = name + "'s "
+		if _, kind := checkType([]byte(name)); kind != storageUnknown {
+			prefix = name + "."
 		}
-		prefix = strings.ToLower(kind) + "."
 	}
 	label, err := parseDeclarationLabel(string(d.Token.rawBytes))
 	if err != nil {

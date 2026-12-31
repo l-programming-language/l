@@ -33,7 +33,7 @@ func (instance *DefinitionInstance) operand() DefinitionArgument {
 
 // A native expression without a source signature stays an untyped reference.
 func (name *DefinitionArgument) inheritType(value DefinitionArgument) {
-	if value.atoms != nil && len(*value.atoms) == 1 && !value.tuple {
+	if value.atoms != nil && len(*value.atoms) == 1 {
 		value = (*value.atoms)[0]
 	}
 	if value.Kind != definitionArgDefinition.String() {

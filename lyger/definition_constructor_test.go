@@ -9,7 +9,7 @@ import (
 	Logiceme "github.com/l-programming-language/l/logiceme"
 )
 
-const parametricConstructorSource = "Define \"Parameterised|-s|-like|---ing\" as `<DEF>{\"declaration\":\"FW{|Func{Key: <@Name|Text@>, Inputs: <@Inputs|Props@>, Outputs: <@Outputs|Texts@>}Func, GenericTypes: ~<@Types|Type@>~|}^(<@Process@>)\",\"call\":\"" + callTemplate + "\",\"exit\":\"Return\"}<DEF>`.\n" +
+const parametricConstructorSource = "Define \"Parameterised|-s|-like|---ing\" as `<DEF>FW{|Func{Key: <@Name|Text@>, Inputs: <@Inputs|Props@>, Outputs: <@Outputs|Texts@>}Func, GenericTypes: ~<@Types|Type@>~|}^(<@Process@>)<DEF>`.\n" +
 	"Use Function's Return as Parameterised's \"Return|-s|-ed|-ing|-er\".\n"
 
 func TestConstructorLabelArity(t *testing.T) {

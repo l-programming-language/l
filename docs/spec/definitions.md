@@ -36,35 +36,33 @@ Ordinary value, parameter and result labels, and names of non-callable applicati
 
 When the selected construction header starts with an unscoped Label, that slot names its result, regardless of spelling. Transparent source forwarding inherits this contract, including zero-operand constructors and descriptor replacements. Multi-stage compositions require explicit results. Scoped pattern and iteration labels keep their binding roles; forwarding preserves App capture rejection.
 
-Descriptors bind nominal identities to ordered construction rules. A source noun can bind typed formals and fixed operands to another constructor, with explicit fixed operands. A replacement constructs directly from those operands. A wrapper explicitly names the base result and retains its evaluation. Matching rules apply in authored order. Same-named private declarations remain distinct, and aliases preserve identity. Missing constructors and recursive expansion reject.
+Descriptors bind nominal identities to construction rules, applied in authored order. A replacement constructs directly from typed formals and fixed operands. A [wrapper](../guide/native-definitions.md#compose-a-wrapper) names the base result and preserves its evaluation. Same-named private declarations remain distinct. Aliases preserve identity. Missing constructors and recursive expansion reject.
 
 The [authoring guide](../guide/definitions.md#compose-a-source-action) describes source actions and grammatical design. <a id="new"></a>[New](../reference/word-glossary.md#word-builtin-new) selects construction, <a id="generic"></a>[Generic](../reference/word-glossary.md#word-builtin-generic) participates in source composition and Public controls visibility. None infers Rust lifetimes or generic arguments.
-
-Main constructs a Function inside an Object inside a Service. Basic supplies that Main Service to an App. These rules define `New Basic App`.
 
 ## Process, Function, and Return
 
 <!-- example:definitions-callable-core -->
 
-Process composes ordered Syllables through W. A callable type declares three roles in one framed JSON object. In core Function, `declaration` supplies FW with the name, signature and Process, `call` supplies KY for verb and actor calls, and `exit` names the constructor's Return member. Each key must occur exactly once. The selected declaration, including any descriptor, must preserve the name, inputs and outputs and supply exactly one Process body. Main follows the same rules.
+[Process](../reference/word-glossary.md#word-builtin-process) composes ordered Syllables through W. Typed Inputs stay inside their pattern or iteration [body](../guide/native-definitions.md#keep-branch-data-inside-its-process). A Process has no callable outputs or capture runtime.
 
-Calls evaluate arguments once in order. A zero-input actor takes no operands from its enclosing action. Return checks [results](applicational-types.md#functions-properties-and-operations) against its enclosing declaration. An external action uses the caller's selected exit. A nested action retains its lexical exit. Grouping an expression or assigning it to a wildcard does not consume a required result.
+A callable noun defines an operation through FW. Its Func record binds Key, Inputs and Outputs to distinct Text, Props and Texts slots, respectively, with one Process body. Slot names can vary. Descriptors must preserve this structure. An FW fragment alone grants no call permission.
 
-A structured Process can declare typed Inputs for a selected pattern or iteration body. The [Process contract](../reference/word-glossary.md#word-builtin-process) specifies scope, cardinality and native type/borrow checking. The [native guide](../guide/native-definitions.md#keep-branch-data-inside-its-process) explains their ownership. A Process has no callable outputs or capture runtime.
+Lyger applies the selected operation through KY. Verb and actor calls evaluate arguments once in order. A zero-input actor takes no operands from its enclosing action. Grouping leaves [required outputs](applicational-types.md#functions-properties-and-operations) unconsumed.
 
-Native Function constructors accept explicit generic parameter atoms before the signature. [Wrappers](../guide/native-definitions.md#compose-a-wrapper) on actors retain the base result and signature. Replacements supply their own signature. Transparent forwarding inherits remaining parameters and evaluates operands once in order, without cloning or moving a body out of its execution context. Each declaration owns its body and inputs even in a shared sentence. Rust checks moves and borrows.
+Return ends the current path through a [Results slot](#typed-slots). Lyger checks each transfer against the enclosing signature, including through helpers. An unqualified transfer in a nested action requires the same callable constructor at its declaration and use. Explicit `Function's Returning` keeps its definition even when the action runs in a different callable type. Calling another Function leaves the caller's path open.
+
+Native Function constructors accept explicit generic parameters before the signature. Transparent forwarding inherits remaining parameters and evaluates operands once in order without cloning. Each declaration owns its body and inputs even in a shared sentence. Rust checks moves and borrows.
 
 <!-- example:main-descriptor -->
 
-Each `It describes` refines Main. App construction selects its Service, Object and Function rules. Main supplies no inputs or outputs. [Ordinary Functions](applicational-types.md#functions-properties-and-operations) supply their declared signatures and bodies. A standalone Main Service remains structural. Methods, overloads and variadic signatures are not introduced.
+Each `It describes` refines Main. `New Basic App` selects a Main Service containing an Object with a Function that takes no inputs and supplies no outputs. A standalone Main Service remains structural. Methods, overloads and variadic signatures remain unsupported.
 
 ## Framing and escaping
 
 Source definitions use backtick Text with one complete outer `<DEF>…<DEF>` pair. Both markers are spelled `<DEF>`, and neither is an XML closing tag. Interior/incomplete markers remain exact ordinary Text. The [framing helper](../../lyger/definition_bindings.go) inspects quoted/unquoted frames without decoding bodies or validating glyphs. Explicit internal template parsing accepts markerless interiors and rejects malformed, empty or nested definitions. Those internal interfaces do not remove source backticks.
 
-Core's private Log definition demonstrates a complete frame and one bounded output call. That native body is not a pattern for embedding orchestration or error policy.
-
-Alongside [callable types](#process-function-and-return), a body may be one expression, a JSON string array representing a word, or an array of word arrays. Grouping preserves any unconsumed result. Expanded display and template parsing decode quote, backslash and backtick escapes once at their respective boundaries. Lexeme storage preserves encoding and quote presence. Native escapes such as `\n` survive, and arguments are not decoded again.
+A body may be one expression, a JSON string array representing a word, or an array of word arrays. Expanded display and template parsing decode quote, backslash and backtick escapes once at their respective boundaries. Lexeme storage preserves encoding and quote presence. Native escapes such as `\n` survive, and arguments are not decoded again.
 
 ## Typed slots
 
@@ -81,18 +79,18 @@ Alongside [callable types](#process-function-and-return), a body may be one expr
 | Props | Typed native property records |
 | Texts | Ordered native type/output text collection |
 | Type | Native type atom or selected source type declaration, retaining its dependency |
-| Callable | Checked Function target selected through a complete verb family |
+| Results | The enclosing call’s declared outputs, rendered as `()` for No Outputs, the value for one or an ordered tuple for several |
 | Atoms | Ordered scalar/name/reference arguments, never an executable body |
 | Label | Validated result identifier, distinct from an assignment target |
 | Definition | Instantiated definition with identity and grouping |
 
-Native Thing slots accept Text, Number, Truth and Null without converting them to strings. Core Log requires Text for its single output call. Preserve explicit [value ownership](values.md#conversion-and-aliasing-boundaries); a generic slot does not provide removed runtime values.
+A transfer verb takes a single `Results` slot, used once in the Statement of a `BOD^E` leaf. It requires an enclosing callable at expansion. Lyger trusts this declaration for [control flow](control-flow.md#exit-and-return). The leaf must actually return. Rust checks native types.
 
-Templates with slots require fixed glyph and field names. Grouping preserves slot checks, identity and dependencies. Local results cannot shadow inputs or earlier results, even with explicit native labels. A call stored in a compiler temporary still needs a [result consumer](applicational-types.md#functions-properties-and-operations).
+Thing slots accept Text, Number, Truth and Null without string conversion. Core Log takes Text. Preserve [ownership](values.md#conversion-and-aliasing-boundaries) and keep runtime policy out of native leaves.
 
-Only a callable type's `call` role may use Callable. Its KY template has exactly two slots, Callable in `Key` followed by terminal Atoms in `Inputs`. Supply one atom per input or an empty list for zero inputs. A dynamic call requires a typed binding with a complete verb family. Text and Type slots cannot select callees. Raw Rust function pointers can be stored, forwarded or returned to Rust, but cannot authorize calls in L. See the [native example](../guide/native-definitions.md#apply-a-selected-native-function).
+Templates with slots require fixed glyph and field names. Grouping preserves slot checks, identity and dependencies. Local results cannot shadow inputs or earlier results, even with explicit native labels.
 
-A fixed host call may use a bare name if no visible binding can capture it. Qualify the path (for example, `self::job`) to distinguish it from a local pointer. A pattern binds only in its matching body. A result label becomes visible after its initializer. Use checked Label slots for Process pattern bindings.
+A [dynamic call](../guide/native-definitions.md#apply-a-selected-native-function) requires a typed binding with a complete verb family. Slots cannot select callees. Raw Rust function pointers can be stored, forwarded or returned to Rust, but cannot authorize calls in L. A fixed host call can use a bare name when no visible binding can capture it. Qualify the path (`self::job`) otherwise. Checked Label slots bind patterns only in their own body and results after initialization.
 
 Definition arguments use a finite binary64 encoder.
 It emits the shortest round-trip decimal with an explicit `_f64` suffix,
